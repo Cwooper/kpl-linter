@@ -179,6 +179,9 @@ test("declarations go below the word that starts their list", () => {
 test("tokens have one space between them, or none", () => {
   const lines = {
     "foo(a,b)": "foo (a, b)",
+    "x=self!=y": "x = self != y",
+    "x=a arraySize!=b asInteger-1": "x = a arraySize != b asInteger - 1",
+    'x="a\\n"*2': 'x = "a\\n" * 2',
     "p . foo( )": "p.foo ()",
     "x=a [i+1]* - 2": "x = a[i + 1] * -2",
     "* p = & q": "*p = &q",
@@ -195,6 +198,11 @@ test("tokens have one space between them, or none", () => {
   for (const [before, after] of Object.entries(lines)) {
     inFunction(`${before}\n`, `${after}\n`);
   }
+});
+
+test("a '*' after a string that spans lines starts a statement", () => {
+  const before = 'code T\nfunction f ()\nx="a\nb" *p=1\nendFunction\nendCode\n';
+  assert.match(format(before), /\nb" \*p = 1\n/);
 });
 
 test("no space goes away that keeps two tokens apart", () => {
@@ -267,6 +275,199 @@ test("the rest of a statement stays where it is aligned", () => {
   );
 });
 
+test("the rest of a statement moves with what it is aligned with", () => {
+  inFunction(
+    dedent`
+      total=total+a+
+            b
+      ok=a==1&&
+         b==2
+      foo(a,
+          b+c+
+            d)
+      x=a+(b+
+           c)+
+        d
+    `,
+    dedent`
+      total = total + a +
+              b
+      ok = a == 1 &&
+           b == 2
+      foo (a,
+           b + c +
+               d)
+      x = a + (b +
+               c) +
+          d
+    `
+  );
+});
+
+test("a value may start below its 'return', if there has to be one", () => {
+  const before = dedent`
+    code T
+      function f () returns bool
+        return
+          a == 1 ||
+          b == 2
+      endFunction
+      function g ()
+        debug
+        return
+          x = 1
+      endFunction
+    endCode
+  `;
+  const after = before.replace("      x = 1", "    x = 1");
+  assert.equal(format(before), after);
+});
+
+test("a method with keywords can go on in the next line", () => {
+  const before = dedent`
+    header T
+      class C
+        superclass Object
+        methods
+          at: (x: int)
+             put: (y: int) returns int
+          foo (x: ptr to function (int))
+             at: (x: int) returns ptr to function (int)
+             baz: (x: int)
+      endClass
+      interface I
+        messages
+          at: (x: ptr to function (int))
+             put: (y: int)
+      endInterface
+    endHeader
+  `;
+  const after = before
+    .replace("         at: (x: int) returns", "      at: (x: int) returns")
+    .replace("         baz:", "      baz:");
+  assert.equal(format(before), after);
+});
+
+test("packages line up, and so do the names that one gets", () => {
+  const before = dedent`
+    header T
+      uses List renaming Add to ListAdd,
+             Remove to ListRemove,
+         System renaming
+             a to b,
+           c to d,
+         Thread
+    endHeader
+  `;
+  const after = dedent`
+    header T
+      uses List renaming Add to ListAdd,
+                         Remove to ListRemove,
+           System renaming
+             a to b,
+             c to d,
+           Thread
+    endHeader
+  `;
+  assert.equal(format(before), after);
+});
+
+test("a record on the line of a 'var' is level with what follows", () => {
+  const before = dedent`
+    code T
+      type A = record
+        x: int
+      endRecord
+           B = record
+        x: int
+      endRecord
+      type C = record
+             x: int
+           endRecord
+      function f ()
+        var g: ptr to function () = function ()
+            debug
+          endFunction
+            y: int
+        y = 1
+      endFunction
+    endCode
+  `;
+  const after = dedent`
+    code T
+      type A = record
+             x: int
+           endRecord
+           B = record
+             x: int
+           endRecord
+      type C = record
+        x: int
+      endRecord
+      function f ()
+        var g: ptr to function () = function ()
+              debug
+            endFunction
+            y: int
+        y = 1
+      endFunction
+    endCode
+  `;
+  assert.equal(format(before), after);
+});
+
+test("lists hold more than one name in a line, and types of functions", () => {
+  const before = dedent`
+    header T
+      class C
+        superclass Object
+        fields
+         a, b: int
+         c: int
+        methods
+         each (f: ptr to function (ptr to T))
+         next ()
+      endClass
+    endHeader
+  `;
+  assert.equal(format(before), before.replace(/^ {5}(?=\w)/gm, "      "));
+  inFunction(
+    dedent`
+      var
+       i, j: int
+       k: int
+      debug
+    `,
+    dedent`
+      var
+        i, j: int
+        k: int
+      debug
+    `
+  );
+});
+
+test("the statements of a 'case' go below it", () => {
+  inFunction(
+    dedent`
+      switch x
+      case 1:
+      debug
+      default:
+            debug
+      endSwitch
+    `,
+    dedent`
+      switch x
+        case 1:
+          debug
+        default:
+          debug
+      endSwitch
+    `
+  );
+});
+
 test("comments behind code stay aligned with each other", () => {
   inFunction(
     dedent`
@@ -278,6 +479,13 @@ test("comments behind code stay aligned with each other", () => {
       endIf
       x = 1  -- alone
       y = 2--close
+
+      foo(1)    -- in a paragraph
+      z = 3
+
+      x=1+2     -- in another one
+      debug --  -- why
+                -- and why not
     `,
     dedent`
       foo (1)      -- one
@@ -288,6 +496,13 @@ test("comments behind code stay aligned with each other", () => {
       endIf
       x = 1  -- alone
       y = 2 --close
+
+      foo (1)    -- in a paragraph
+      z = 3
+
+      x = 1 + 2     -- in another one
+      debug --  -- why
+                -- and why not
     `
   );
 });
@@ -300,6 +515,13 @@ test("tables stay tables, and other spaces go", () => {
         LONG     = 2
         B =    3
       var  x  :   int
+      type
+        A= record
+          id     : int
+          name   :char
+          longest: ptr to   int
+          a : int
+        endRecord
     endCode
   `;
   const after = dedent`
@@ -309,8 +531,21 @@ test("tables stay tables, and other spaces go", () => {
         LONG     = 2
         B = 3
       var x: int
+      type
+        A = record
+          id     : int
+          name   : char
+          longest: ptr to int
+          a: int
+        endRecord
     endCode
   `;
+  assert.equal(format(before), after);
+});
+
+test("aligned colons that end up with one space in front lose it", () => {
+  const before = "code T\nvar a,b  : int\n    abcd : int\nendCode\n";
+  const after = "code T\n  var a, b: int\n      abcd: int\nendCode\n";
   assert.equal(format(before), after);
 });
 
@@ -355,6 +590,44 @@ test("a comment goes with the code it was level with", () => {
   );
 });
 
+test("a comment goes with a list whose last record is further in", () => {
+  const text = dedent`
+    header T
+      type
+        A = int
+        B =
+            record
+              x: int
+            endRecord
+        -- about the types
+      class C
+        superclass D
+        methods
+          foo (a: int,
+               b: record
+                 x: int
+               endRecord) returns ptr to
+            int
+          -- about the methods
+      endClass
+    endHeader
+  `;
+  assert.equal(format(text), text);
+});
+
+test("a comment goes in below a block that ends behind other code", () => {
+  const text = dedent`
+    switch x
+      case 1:
+        switch y
+          case 1: debug
+          default: endSwitch
+        -- about the rest of case 1
+    endSwitch
+  `;
+  inFunction(text, text);
+});
+
 test("what is commented out moves as a whole or not at all", () => {
   const before = dedent`
     code T
@@ -393,6 +666,22 @@ test("what is commented out moves as a whole or not at all", () => {
   assert.equal(format(before), after);
 });
 
+test("what is below code after a long comment moves along with it", () => {
+  assert.equal(
+    format("code T\nvar /* a\n*/ x: int\n y: int\nendCode\n"),
+    "code T\n  var /* a\n  */ x: int\n     y: int\nendCode\n"
+  );
+});
+
+test("a comment in the first column stays unless the code is there", () => {
+  assert.equal(
+    format(
+      "code T\n-- x\nvar x: int\n-- f\n function f ()\nendFunction\nendCode\n"
+    ),
+    "code T\n  -- x\n  var x: int\n-- f\n  function f ()\n  endFunction\nendCode\n"
+  );
+});
+
 test("there is at most one blank line, and none at the ends", () => {
   assert.equal(
     format("\n\ncode T   \n\n \t\n\n  -- x\t \n\nendCode\n\n\n"),
@@ -410,6 +699,11 @@ test("line endings, tabs, and a missing last line break", () => {
     format("code T\nvar x: int\n    y: int\nendCode -- é", TABS),
     "code T\n\tvar x: int\n\t\ty: int\nendCode -- é\n"
   );
+  // With spaces, a tab in the file counts as 8.
+  assert.equal(
+    format("code T\n  const A = 1 +\n\t    2\n /* a\n\t*/\nendCode\n"),
+    "code T\n  const A = 1 +\n            2\n  /* a\n         */\nendCode\n"
+  );
 });
 
 test("a file with a syntax error, or in C, stays as it is", () => {
@@ -417,6 +711,7 @@ test("a file with a syntax error, or in C, stays as it is", () => {
     "code T\n  function f ()\n  if a\n    x=1\n  endFunction\nendCode\n",
     'code T\n  var s: String =   "é"\nendCode\n',
     "code T\n  var x:   int  \u00e9\nendCode\n",
+    "code T\n  var c: char =   'é'\nendCode\n",
     "code T\nendCode\nmore   more\n",
     "code T /* never closed\nendCode\n",
     "#include <stdio.h>\n  int   main ();\n",
@@ -425,6 +720,22 @@ test("a file with a syntax error, or in C, stays as it is", () => {
   ]) {
     assert.deepEqual(formatKpl(text, SPACES), []);
   }
+});
+
+test("the longest lines, lists, and comments are no problem", () => {
+  const inBody = (body) =>
+    `code T\nfunction f ()\n${body}endFunction\nendCode\n`;
+  const line = `${"debug  ".repeat(50000)}-- c\n`;
+  const start = performance.now();
+  for (const text of [
+    inBody(line + line),
+    inBody(`x =\n${"    a +\n".repeat(20000)}    a\n`),
+    `code T\n/*\n${"  x\n".repeat(200000)}*/\nendCode\n`,
+  ]) {
+    assert.notEqual(format(text), text);
+  }
+  // Seconds more if the time grows with the square of the length.
+  assert.ok(performance.now() - start < 2500);
 });
 
 test("only what differs is replaced", () => {

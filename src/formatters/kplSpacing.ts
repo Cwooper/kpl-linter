@@ -1,3 +1,4 @@
+import { extractLineNumber } from "../parsers/kpl/compiler/lexer";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { SourceTokens } from "../parsers/kpl/sourceTokens";
 
@@ -22,13 +23,15 @@ const NONE_BEFORE = new Set([
 
 /**
  * Whether an operator stands between two values.  This is the parser's rule:
- * a "*" is a multiplication only on the line of the value before it.
+ * a "*" is a multiplication only on the line where the token before starts.
  */
 export function isInfix(source: SourceTokens, i: number): boolean {
+  const { tokens } = source;
   return (
     source.type(i) === Op.OPERATOR &&
     ENDS_OPERAND.has(source.type(i - 1)) &&
-    !(source.textAt(i) === "*" && source.startsLine(i))
+    (source.textAt(i) !== "*" ||
+      extractLineNumber(tokens[i]) === extractLineNumber(tokens[i - 1]))
   );
 }
 

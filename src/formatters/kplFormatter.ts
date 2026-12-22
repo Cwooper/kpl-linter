@@ -1,10 +1,11 @@
+import { ReturnStmt } from "../parsers/kpl/compiler/ast";
 import { extractLineNumber, initScanner } from "../parsers/kpl/compiler/lexer";
 import { parseCode, parseHeader } from "../parsers/kpl/compiler/parser";
 import { CompilerStopped } from "../parsers/kpl/compiler/reporting";
 import { g, resetState } from "../parsers/kpl/compiler/state";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { SourceTokens } from "../parsers/kpl/sourceTokens";
-import { FormatOptions, Layout, Piece } from "./kplLayout";
+import { FormatOptions, Layout, Program } from "./kplLayout";
 
 const MAX_BLANK_LINES = 1;
 
@@ -13,12 +14,6 @@ export interface Edit {
   readonly start: number;
   readonly end: number;
   readonly text: string;
-}
-
-/** A KPL file without syntax errors, with offsets as in the editor. */
-interface Program {
-  readonly source: SourceTokens;
-  readonly typeNames: ReadonlySet<number>;
 }
 
 /**
@@ -35,10 +30,9 @@ export function formatKpl(text: string, options: FormatOptions): Edit[] {
   if (!program) {
     return [];
   }
-  const { source, typeNames } = program;
-  const edits = editsFor(text, new Layout(source, typeNames, options), options);
+  const edits = editsFor(text, new Layout(program, options), options);
   const result = new SourceTokens("", plainText(applyEdits(text, edits)));
-  if (g.reports.length || !isSameProgram(source, result)) {
+  if (g.reports.length || !isSameProgram(program.source, result)) {
     console.error("kpl-linter: formatting would have changed the program");
     return [];
   }
@@ -58,8 +52,8 @@ export function applyEdits(text: string, edits: readonly Edit[]): string {
 /**
  * The text for the lexer, with one character for each in the editor, so that
  * offsets are the same.  The characters that KPL does not have are fine in
- * comments and errors anywhere else.  The line break is for a comment at the
- * very end.
+ * comments; between the tokens and in a string they stay errors, but not in a
+ * character constant.  The line break is for a comment at the very end.
  */
 function plainText(text: string): string {
   return text.replace(/\r\n/g, " \n").replace(/[^\x00-\x7f]/g, "\x7f") + "\n";
@@ -92,6 +86,11 @@ function parse(text: string): Program | undefined {
         .filter((node) => node.op === op)
         .map(({ tokn }) => tokn.start)
     );
+  const valueReturns = new Set(
+    state.parsedNodes
+      .filter((node) => node.op === Op.RETURN_STMT && (node as ReturnStmt).expr)
+      .map(({ tokn }) => tokn.start)
+  );
   const typeNames = new Set([
     ...offsetsOf(Op.NAMED_TYPE),
     ...offsetsOf(Op.CLASS_DEF),
@@ -99,10 +98,13 @@ function parse(text: string): Program | undefined {
   ]);
   const functionTypes = offsetsOf(Op.FUNCTION_TYPE);
   const source = new SourceTokens("", plain, functionTypes);
+  const hasBadCharacter = source.tokens.some(({ start, end }) =>
+    /[^\x00-\x7f]/.test(text.slice(start, end))
+  );
   // The parser does not look at what follows the end of the program.
-  return state.reports.length || g.reports.length
+  return state.reports.length || g.reports.length || hasBadCharacter
     ? undefined
-    : { source, typeNames };
+    : { source, typeNames, valueReturns };
 }
 
 function editsFor(
@@ -131,23 +133,6 @@ function editsFor(
     const tabs = insertSpaces ? 0 : Math.floor(columns / tabSize);
     return "\t".repeat(tabs) + " ".repeat(columns - tabs * tabSize);
   };
-  /** Moves the other lines of a comment by as much as the first. */
-  const moveRest = ({ start, end, column }: Piece, to: number) => {
-    const lines = [...text.slice(start, end).matchAll(/\n([ \t]*)(?=\S)/g)].map(
-      (match) => {
-        const at = start + (match.index ?? 0) + 1;
-        const { length } = match[1];
-        return { at, length, width: layout.advance(0, at, at + length) };
-      }
-    );
-    const room = Math.min(...lines.map(({ width }) => width));
-    const by = Math.max(to - column, -room);
-    if (by !== 0) {
-      for (const { at, length, width } of lines) {
-        replace(at, at + length, indentation(width + by));
-      }
-    }
-  };
 
   let end = 0;
   for (const line of layout.lines) {
@@ -158,11 +143,15 @@ function editsFor(
       } else {
         const breaks = text.slice(end, piece.start).match(/\r?\n/g) ?? [];
         const kept = breaks.slice(0, line.above ? MAX_BLANK_LINES + 1 : 0);
-        space = kept.join("") + indentation(layout.indentOf(line));
+        space = kept.join("") + indentation(layout.columnOf(piece));
       }
       replace(end, piece.start, space);
-      if (piece.token === undefined && layout.spansLines(piece)) {
-        moveRest(piece, layout.columnOf(piece));
+      const margins = layout.movingLines(piece);
+      const shift = margins.length ? layout.shiftOf(piece) : 0;
+      if (shift !== 0) {
+        margins.forEach(({ start, end, width }) =>
+          replace(start, end, indentation(width + shift))
+        );
       }
       end = piece.end;
     }
