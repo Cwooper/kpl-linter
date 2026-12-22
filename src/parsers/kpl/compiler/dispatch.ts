@@ -463,10 +463,11 @@ export function addAllSuperAbstracts(
     return;
   }
 
-  // Put this abstract into the set if it is not already there...
-  if (!supersInThisPackage.alreadyDefined(abs)) {
-    supersInThisPackage.enter(abs, abs);
-  }
+  // Put this abstract into the set if it is not already there.  If it is,
+  // its supers are in too.  The C++ goes on regardless and overflows its
+  // stack when a class or interface is its own super.
+  if (supersInThisPackage.alreadyDefined(abs)) return;
+  supersInThisPackage.enter(abs, abs);
 
   if (abs.op === Op.CLASS_DEF) {
     const cl = abs as ClassDef;

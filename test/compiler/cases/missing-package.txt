@@ -1,0 +1,7 @@
+--- T.h
+header T
+  uses U, T, U
+endHeader
+--- T.k
+code T
+endCode

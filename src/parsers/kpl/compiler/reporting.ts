@@ -284,7 +284,7 @@ export function escapeChar(c: number): string {
 /** printf's "%.16g" */
 export function formatDouble(value: number): string {
   if (Number.isNaN(value)) {
-    return "nan";
+    return "-nan"; // x86 sets the sign bit on a NaN it creates
   } else if (!Number.isFinite(value)) {
     return value > 0 ? "inf" : "-inf";
   } else if (value === 0) {

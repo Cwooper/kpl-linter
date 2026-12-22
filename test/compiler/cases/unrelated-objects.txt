@@ -1,0 +1,57 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+  endClass
+  class Rock
+    superclass Object
+  endClass
+  class Person
+    superclass Object
+    fields
+      age: int
+  endClass
+  interface Named
+    messages
+      name ()
+  endInterface
+  class Pair [T: Object, U: Object]
+    superclass Object
+  endClass
+  functions
+    f (p: ptr to Person, r: ptr to Rock, n: ptr to Named) returns Rock
+endHeader
+--- T.k
+code T
+  function f (p: ptr to Person, r: ptr to Rock, n: ptr to Named) returns Rock
+    var
+      b: bool
+      p1: Person = * r
+      p2: Person = * p
+      i: int = * p
+      c: Person
+      d: Rock
+      nn: Named
+      * n = nn
+      * r = nn
+      b = * p == * r
+      b = * p == * p
+      b = * p == * n
+      b = * p != 1
+      b = c == d
+      b = c != c
+      b = p == r
+      b = p == n
+      p2 = * n
+      * n = p2
+      * n = * n
+      * p = * n
+      i = i asPtrTo Named
+      p = r
+      p = n
+      if * p i = 1 endIf
+      return * p
+    endFunction
+endCode

@@ -1,0 +1,30 @@
+options: unsafe
+--- T.h
+header T
+  var
+    n: int
+  type
+    A = array [n] of int
+    B = array [3] of int
+  functions
+    f (a: ptr to A, b: ptr to B)
+    f2 (a: array [3] of int, b: array [n] of int)
+endHeader
+--- T.k
+code T
+  function f (a: ptr to A, b: ptr to B)
+    var
+      c: ptr to array [n] of int
+      d: array [n] of int
+      e: array [3] of int
+      a = b
+      b = a
+      c = a
+      * a = * b
+      f2 (d, e)
+      f2 (e, d)
+      * b = * a
+      d = e
+      e = d
+    endFunction
+endCode

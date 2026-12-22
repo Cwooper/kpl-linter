@@ -1,0 +1,11 @@
+--- T.h
+header T
+  class A
+    superclass Object
+    fields
+    methods : int
+  endClass
+endHeader
+--- T.k
+code T
+endCode

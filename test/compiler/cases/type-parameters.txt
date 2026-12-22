@@ -1,0 +1,55 @@
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+  endClass
+  class Big [T: anyType]
+    superclass Object
+    fields
+      item: T
+    methods
+      put (x: T)
+  endClass
+  class NotRestricted [T: anyType]
+    superclass Object
+    fields
+      item: ptr to T
+      fn: ptr to function (T) returns T
+    methods
+      foo ()
+  endClass
+  class Use
+    superclass Object
+    fields
+      a: Big [int]
+      b: Big [double]
+      c: Big [array of int]
+      d: NotRestricted [double]
+  endClass
+  functions
+    f (posInf: int, a: ptr to Object, b: Big [double])
+endHeader
+--- T.k
+code T
+  function f (posInf: int, a: ptr to Object, b: Big [double])
+    var
+      x: Big [double]
+      n: ptr to NotRestricted [double]
+      negInf: int
+      posInf = 1
+      negInf = 2
+      n = new Big [double]
+    endFunction
+  behavior NotRestricted
+    method foo ()
+      var x: int
+        x = sizeOf T
+        x = sizeOf ptr to T
+        item = new T
+        item = alloc T
+        if item isInstanceOf T x = 1 endIf
+        if item isKindOf T x = 1 endIf
+      endMethod
+  endBehavior
+endCode

@@ -1,0 +1,57 @@
+--- T.h
+header T
+  uses A, 3, B C
+  interface I [T: int U]
+    extends 3, J
+    methods
+      foo ()
+      junk
+      bar () returns int
+  endInterface
+  interface I2 [T int
+    messages
+      3
+  endInterface
+  behavior X
+  endBehavior
+  functions
+    external 3
+    foo () returns void
+    bar () return int
+    baz returns int
+  type
+    3
+  type
+    A = record x: int endRecord
+    B = record endRecord
+    C = ptr int
+    D = array int
+    E = array [3 of int
+    F = array [3] int
+    G = array [ ) ] of int
+    H = function (x: int) returns void
+    I = function (int int)
+    J = List [int int]
+    K int
+  const
+    3
+  const
+    A = 1
+    B 2
+  errors
+    3
+  errors
+    E1 (a: int)
+    E2 (a int b: int)
+    E3 (a: int returns int)
+  enum A = 1, B = 2, C
+  enum 3
+  var
+    a, 3, b: int
+    c, 3: int
+    d int
+    e: = 3
+endHeader junk
+--- T.k
+code T
+endCode junk

@@ -1,0 +1,103 @@
+options: unsafe
+--- T.h
+header T
+  const
+    A = 1 / 0
+    B = 1 % 0
+    E = 2147483647 + 1
+    F = 0x80000000 - 1
+    G = - 0x80000000
+    H = 65536 * 65536
+    I = 1 << 32
+    J = 1 >> -1
+    K = 1 >>> 40
+    L = 1.0 / 0.0
+    M = 0.0 / 0.0
+    N = 1e308 * 1e308 * 0.0
+    O = posInf () + negInf ()
+    P = posInf () - posInf ()
+    Q = intToChar (300)
+    R = intToChar (-129)
+    S = intToChar (65)
+    T0 = charToInt ('a')
+    U = doubleToInt (1.5)
+    V = doubleToInt (1e99)
+    W = intToDouble (3)
+    X = intToDouble ()
+    Y = intToDouble (1.0)
+    Z = doubleToInt (true)
+    A1 = doubleToInt ()
+    B1 = charToInt ()
+    C1 = charToInt (1)
+    D1 = intToChar ()
+    E1 = intToChar (true)
+    F1 = ptrToBool ()
+    G1 = ptrToBool (1)
+    H1 = posInf (1)
+    I1 = negInf (1)
+    J1 = negZero (1)
+    K1 = iIsZero ()
+    L1 = iNotZero ()
+    M1 = iIsZero (1)
+    N1 = 7 / -2 + -7 % 2 + 7 % -2 + -7 / 2
+    O1 = 1 < 2 && 3 >= 4 || ! true
+    P1 = true == false || true != false
+    Q1 = 1.5 < 2.5
+    R1 = 'a' < 'b'
+    S1 = 1 == 1 && 1 != 2
+    T1 = ~ 5 & 3 | 8 ^ 1
+    U1 = -8 >> 1
+    V1 = -8 >>> 28
+    W1 = V1 * 3 - 2 << 4
+    X1 = 1 + true
+    Y1 = NOPE
+    Z1 = Z2
+    Z2 = Z1
+    A2 = "abc"
+    B2 = null
+    C2 = sizeOf int + sizeOf array [3] of int + sizeOf bool
+    D2 = 3 + 4.5
+    E2 = - 1.5
+    F2 = 3 * 'a'
+    G2 = 0 == null
+  enum FIRST = 10, SECOND, THIRD
+  enum ONE, TWO
+  type
+    A3 = array [N1] of int
+    A4 = array [-1] of int
+    A5 = array [1000000000] of int
+    A6 = array [TWO] of char
+    A7 = array [Q1] of int
+    A8 = array [vv] of int
+    A9 = array [3] of array [*] of int
+    B3 = record a: char b: double c: array [3] of char d: bool endRecord
+  var
+    v1: A3
+    v2: A4
+    v3: A5
+    v4: A6
+    v5: A7
+    v6: A8 = 3
+    v7: A9
+    vv: int = 1 / 0
+    v8: int = foo ()
+    v9: int = vv
+    w1: ptr to int = & vv
+    w2: array [2] of int = new array of int { 1, 2 }
+    w3: B3 = new B3 { a = 'a', b = 1.0 }
+    w4: char = 300
+    w5: double = 1
+  functions
+    foo () returns int
+    main (a: int) returns int
+    external ex ()
+endHeader
+--- T.k
+code T
+  function foo () returns int
+      return 1
+    endFunction
+  function main (a: int) returns int
+      return 1
+    endFunction
+endCode

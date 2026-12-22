@@ -1,0 +1,98 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class Person
+    superclass Object
+  endClass
+  class Student
+    superclass Person
+  endClass
+  interface Base
+    messages
+      m1 (a: ptr to Person) returns ptr to Person
+      m2 (a: int)
+      m3 ()
+      infix ++ (a: ptr to Person) returns ptr to Person
+      at: (i: int) put: (x: int)
+  endInterface
+  interface Sub
+    extends Base
+    messages
+      m1 (a: ptr to Student) returns ptr to Object
+      m2 (a: int, b: int)
+      m3 () returns int
+  endInterface
+  interface Left
+    messages
+      same (a: ptr to Person) returns int
+      ret () returns int
+      num (a: int)
+      dup ()
+  endInterface
+  interface Right
+    messages
+      same (a: ptr to Student) returns int
+      ret () returns bool
+      num (a: int, b: int)
+      dup ()
+  endInterface
+  interface Both
+    extends Left, Right
+  endInterface
+  class Impl
+    implements Base
+    superclass Object
+    methods
+      m1 (a: ptr to Student) returns ptr to Object
+      m2 ()
+      m3 () returns int
+      hash () returns bool
+      isEqual (other: ptr to Person) returns bool
+  endClass
+  class Impl2
+    implements Left, Right
+    superclass Object
+    methods
+      same (a: ptr to Object) returns int
+      ret () returns int
+  endClass
+  class Over
+    superclass Impl
+    methods
+      m1 (a: ptr to Person, b: int) returns ptr to Object
+      m2 () returns int
+      m3 ()
+      hash (a: int) returns bool
+  endClass
+endHeader
+--- T.k
+code T
+  behavior Object
+    method hash () returns int
+        return 1
+      endMethod
+    method isEqual (other: ptr to Object) returns bool
+        return true
+      endMethod
+  endBehavior
+  behavior Impl
+    method m1 (a: ptr to Person) returns ptr to Person
+        return null
+      endMethod
+    method m2 (a: int)
+      endMethod
+  endBehavior
+  behavior Over
+    method prefix ! () returns int
+        return 1
+      endMethod
+    method hash () returns bool
+        return 1
+      endMethod
+  endBehavior
+endCode

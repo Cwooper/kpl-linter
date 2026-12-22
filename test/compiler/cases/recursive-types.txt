@@ -1,0 +1,41 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+  endClass
+  type
+    R1 = record next: ptr to R1 val: int endRecord
+    R2 = record next: ptr to R2 val: int endRecord
+    F1 = ptr to function (int) returns F1
+    F2 = ptr to function (int) returns F2
+    G1 = ptr to function (G1)
+    G2 = ptr to function (G2)
+    A1 = ptr to array of A1
+    A2 = ptr to array of A2
+    P1 = ptr to P1
+    P2 = ptr to P2
+    S = record self1: S endRecord
+    B1 = array [3] of B1
+  functions
+    f ()
+endHeader
+--- T.k
+code T
+  function f ()
+    var
+      r1: ptr to R1
+      r2: ptr to R2
+      f1: F1
+      f2: F2
+      a1: A1
+      a2: A2
+      p1: P1
+      p2: P2
+      r1 = r2
+      f1 = f2
+      a1 = a2
+      p1 = p2
+    endFunction
+endCode

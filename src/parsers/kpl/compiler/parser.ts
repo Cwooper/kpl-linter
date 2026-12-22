@@ -3680,6 +3680,7 @@ export function parseGlobalVarDecls(): Global {
   let first: Global = (last = NULL);
   scan(); // VAR
   for (;;) {
+    const firstToken = g.token;
     // Pick up a list of ID's
     let idListFirst: Global = (idListLast = NULL);
     do {
@@ -3750,6 +3751,10 @@ export function parseGlobalVarDecls(): Global {
     ) {
       break;
     }
+    // Not in the C++, which loops forever on "fields methods :".
+    if (g.token === firstToken) {
+      scan();
+    }
   }
   return first;
 }
@@ -3768,6 +3773,7 @@ export function parseClassFields(): ClassField {
 
   let first: ClassField = (last = NULL);
   for (;;) {
+    const firstToken = g.token;
     // Pick up a list of ID's
     let idListFirst: ClassField = (idListLast = NULL);
     do {
@@ -3829,6 +3835,10 @@ export function parseClassFields(): ClassField {
       token2Type() !== Op.COLON
     ) {
       break;
+    }
+    // Not in the C++, which loops forever on "fields methods :".
+    if (g.token === firstToken) {
+      scan();
     }
   }
   return first;

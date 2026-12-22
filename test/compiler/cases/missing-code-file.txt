@@ -1,0 +1,3 @@
+--- T.h
+header T
+  const A = 1

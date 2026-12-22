@@ -1,0 +1,14 @@
+--- T.h
+header T
+  uses A renaming x to ( ) renaming
+  class B
+    implements I ( (
+    superclass Object
+  endClass
+endHeader
+--- T.k
+code T
+  function f ()
+      do x = 1 until ) )
+    endFunction
+endCode

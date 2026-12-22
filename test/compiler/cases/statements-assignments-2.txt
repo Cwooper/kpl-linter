@@ -1,0 +1,116 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  interface Named
+    messages
+      name () returns ptr to array [*] of char
+  endInterface
+  class Person
+    implements Named
+    superclass Object
+    fields
+      age: int
+      next: ptr to Person
+    methods
+      name () returns ptr to array [*] of char
+      init (a: int) returns ptr to Person
+      grow ()
+      at: (i: int) put: (x: char)
+      infix + (o: ptr to Person) returns int
+      prefix - () returns int
+  endClass
+  class Student
+    superclass Person
+    fields
+      gpa: double
+  endClass
+  class Rock
+    superclass Object
+  endClass
+  class Box [T: ptr to Object]
+    superclass Object
+    fields
+      item: T
+    methods
+      set (x: T)
+      get () returns T
+  endClass
+  type
+    Point = record x: int y: int endRecord
+    Fn = ptr to function (int, int) returns int
+    Self1 = record next: ptr to Self1 endRecord
+    Self2 = record next: ptr to Self2 endRecord
+  errors
+    Bad (num: int, who: ptr to Person)
+    Worse ()
+  functions
+    add (a: int, b: int) returns int
+    noArgs ()
+    main ()
+endHeader
+--- T.k
+code T
+  var
+    gi: int
+    gp: ptr to Person
+  function add (a: int, c: bool) returns bool
+      return a
+    endFunction
+  function noArgs (a: int)
+      return
+    endFunction
+  function main ()
+    var
+      i, j: int
+      c: char = 'a'
+      b: bool = true
+      d: double = 1.5
+      p: ptr to Person = null
+      s: ptr to Student
+      r: ptr to Rock
+      n: ptr to Named
+      per: Person
+      stu: Student
+      rock: Rock
+      pt: Point
+      pp: ptr to Point = & pt
+      arr: array [3] of int
+      arr4: array [4] of int
+      arrs: array [2] of array [3] of int
+      arrp: ptr to array of int
+      box: Box [ptr to Person]
+      fn: Fn = add
+      s1: Self1
+      s2: Self2
+      v: ptr to void
+      any: ptr to anyType
+      str: ptr to array [*] of char = "abc"
+      * n = per
+      per = * n
+      * p = * n
+      per = i
+      rock = * p
+      * r = per
+      pt = * pp
+      pt = i
+      arr = arr4
+      arr = * arrp
+      * arrp = arr
+      * arrp = arr4
+      arr = arrs [1]
+      s1 = s2
+      str = "x"
+      str = 'x'
+      fn = noArgs
+      fn = null
+      5 = i
+      add (1, 2) = 3
+      i + 1 = 2
+      add = null
+    endFunction
+endCode

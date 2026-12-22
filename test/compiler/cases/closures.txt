@@ -1,0 +1,44 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class C
+    superclass Object
+    fields
+      x: int
+    methods
+      m (a: int)
+  endClass
+  var
+    f: ptr to function (int) returns int = null
+    g: ptr to function (int) returns int = add
+  functions
+    h ()
+endHeader
+--- T.k
+code T
+  function h ()
+    var
+      i: int
+      q: ptr to function () returns int
+      q = function () returns int return i endFunction
+      q = function () returns int return true endFunction
+      q = function () returns int i = 1 endFunction
+      q = h
+      i = q ()
+    endFunction
+  behavior C
+    method m (a: int)
+      var
+        q: ptr to function ()
+        x: bool
+        q = function () x = 1 self.x = 2 a = 3 endFunction
+        q = function () var a: int a = 1 return endFunction
+        q = m
+      endMethod
+  endBehavior
+endCode

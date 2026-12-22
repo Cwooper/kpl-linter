@@ -1,0 +1,8 @@
+--- T.h
+header T
+  functions
+    external main ()
+endHeader
+--- T.k
+code T
+endCode
