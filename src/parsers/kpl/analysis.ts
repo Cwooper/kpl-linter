@@ -76,7 +76,8 @@ const USES = new Set<Op>([
 export class Analysis {
   readonly state: CompilerState;
   private readonly sources = new Map<string, SourceText>();
-  private readonly wanted = new Set<string>();
+  /** The text of every file it asked for; undefined for a missing one. */
+  private readonly texts = new Map<string, string | undefined>();
   private names: Map<string, NameAt[]> | undefined;
 
   constructor(readonly options: AnalysisOptions) {
@@ -85,8 +86,8 @@ export class Analysis {
       unsafe: options.unsafe,
       keepGoing: true,
       readFile: (name) => {
-        this.wanted.add(name);
         const text = options.readFile(name);
+        this.texts.set(name, text);
         if (text === undefined) {
           return undefined;
         }
@@ -97,9 +98,18 @@ export class Analysis {
     });
   }
 
-  /** Whether the result depends on this file, which may be missing. */
-  dependsOn(name: string): boolean {
-    return this.wanted.has(name);
+  /** The files that the result depends on, with those that are missing. */
+  get wantedFiles(): string[] {
+    return [...this.texts.keys()];
+  }
+
+  /** Whether running it again with these options would change nothing. */
+  isCurrent({ packageName, unsafe, readFile }: AnalysisOptions): boolean {
+    return (
+      packageName === this.options.packageName &&
+      unsafe === this.options.unsafe &&
+      [...this.texts].every(([name, text]) => readFile(name) === text)
+    );
   }
 
   source(name: string): SourceText | undefined {

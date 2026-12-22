@@ -205,6 +205,29 @@ test("a header that stops being KPL takes its errors with it", async () => {
   editor.close(bar);
 });
 
+test("a package is only checked again if something it reads changed", async () => {
+  const files = { "Zoo.h": text("Zoo.h"), "Base.h": text("Base.h") };
+  const wrong = text("Zoo.k").replace("return sum", "return zork");
+  const { at, write } = onDisk({ ...files, "Zoo.k": wrong });
+  const other = onDisk(files);
+  const code = editor.open(at("Zoo.k"), wrong);
+  await settle();
+  const [error] = editor.collections.kpl.get("Zoo.k");
+
+  // Saved, and a file with the same name in another directory.
+  editor.changedOnDisk(at("Zoo.k"));
+  const header = editor.open(other.at("Zoo.h"), text("Zoo.h"));
+  editor.edit(header, "header Zoo\nendHeader\n");
+  await settle();
+  assert.equal(editor.collections.kpl.get("Zoo.k")[0], error);
+
+  editor.changedOnDisk(write("Base.h", "header Base\nendHeader\n"));
+  await settle();
+  assert.notEqual(editor.collections.kpl.get("Zoo.k")[0], error);
+  editor.close(header);
+  editor.close(code);
+});
+
 test("text that was never saved is forgotten with its document", async () => {
   const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
   const header = editor.open(path.join(FIXTURES, "Zoo.h"), text("Zoo.h"));

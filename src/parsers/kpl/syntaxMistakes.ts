@@ -1,9 +1,16 @@
 import type { Analysis } from "./analysis";
-import { keywords, initScanner, Token } from "./compiler/lexer";
+import { MethOrFunction } from "./compiler/ast";
+import {
+  extractFileIndex,
+  keywords,
+  initScanner,
+  Token,
+} from "./compiler/lexer";
 import { parseCode, parseHeader } from "./compiler/parser";
 import { CompilerStopped } from "./compiler/reporting";
 import { resetState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
+import { nameOf } from "./program";
 import { SourceTokens, sourceTokens } from "./sourceTokens";
 import { closestName } from "./spelling";
 
@@ -33,8 +40,9 @@ export function syntaxMistakes(
   last: number
 ): Set<number> {
   const { text } = sourceTokens(analysis, file);
+  const short = withoutCleanBodies(analysis, file, text);
   const mistakes = new Set<number>();
-  let current = repaired(file, text, (offset) => offset);
+  let current = repaired(file, short.text, short.origin);
   let line = -1;
   while (current.next && mistakes.size < MAX_MISTAKES) {
     const at = current.origin(current.next.start);
@@ -51,6 +59,65 @@ export function syntaxMistakes(
     current = better;
   }
   return mistakes;
+}
+
+/** From there on the compiler takes the operator for a name. */
+const OPERATOR_IN_STRING = /"[-+*/\\!@#$%^&~`|?<>=]+"/;
+
+/**
+ * The text of a file without the bodies of the routines that have no syntax
+ * error and are not next to one that does.  Every repair parses all there is,
+ * and in a long file that adds up to a second.  The neighbors stay whole because
+ * a repair can join two bodies by taking out the "endMethod" between them, and
+ * after an empty body more would fit than after the real one.
+ */
+function withoutCleanBodies(
+  { state }: Analysis,
+  file: string,
+  text: string
+): Pick<Repair, "text" | "origin"> {
+  const isHere = (token: Token) =>
+    state.files[extractFileIndex(token)]?.name === file;
+  const errors = state.reports
+    .filter(({ kind, token }) => kind === "syntax" && isHere(token))
+    .map(({ token }) => token.start);
+  const routines = state.parsedNodes.filter(
+    (node) =>
+      (node.op === Op.FUNCTION || node.op === Op.METHOD) &&
+      nameOf(node) && // Not a closure.
+      isHere(node.tokn)
+  ) as MethOrFunction[];
+
+  const cuts: { readonly at: number; readonly length: number }[] = [];
+  let kept = "";
+  let end = 0;
+  let previous: Op | undefined;
+  routines.forEach(({ op, localsTokn, endTokn }, i) => {
+    const from = routines[i - 1]?.tokn.start ?? 0;
+    const to = routines[i + 2]?.tokn.start ?? text.length;
+    // Two of a kind in a row become one, without what is between them.
+    const start = op === previous ? end : localsTokn?.start;
+    if (
+      !endTokn ||
+      errors.some((at) => from <= at && at <= to) ||
+      OPERATOR_IN_STRING.test(text.slice(start, endTokn.start))
+    ) {
+      previous = undefined;
+      return;
+    }
+    kept += text.slice(end, start);
+    end = endTokn.start;
+    cuts.push({ at: kept.length, length: end - start });
+    previous = op;
+  });
+  return {
+    text: kept + text.slice(end),
+    origin: (offset) =>
+      cuts.reduce(
+        (sum, { at, length }) => (at <= offset ? sum + length : sum),
+        offset
+      ),
+  };
 }
 
 function repaired(

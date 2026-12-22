@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { Analysis, Span } from "../parsers/kpl/analysis";
+import { Analysis, AnalysisOptions, Span } from "../parsers/kpl/analysis";
 import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
 import { initScanner, tokenType } from "../parsers/kpl/compiler/lexer";
 import { resetState } from "../parsers/kpl/compiler/state";
@@ -20,10 +20,11 @@ interface OpenPackage {
   stale: boolean;
   /** Whether the diagnostics are from an older analysis. */
   unchecked: boolean;
-  /** Where the analysis looked for files. */
-  directories: readonly string[];
-  /** The path of a file such as "List.h". */
-  fileOf: (file: string) => string;
+  searchPrefix: string | undefined;
+  /** Where the analysis found files such as "List.h", or would have. */
+  paths: ReadonlyMap<string, string>;
+  /** The analysis that the diagnostics are from. */
+  diagnosed: Analysis | undefined;
   diagnostics: Map<string, vscode.Diagnostic[]>;
 }
 
@@ -38,6 +39,8 @@ export class KplLanguageService implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [this.collection];
   /** By directory, for those outside of the workspace. */
   private readonly watchers = new Map<string, vscode.Disposable>();
+  /** The files that show errors now. */
+  private shown: vscode.Uri[] = [];
   private timer: NodeJS.Timeout | undefined;
 
   constructor() {
@@ -129,8 +132,9 @@ export class KplLanguageService implements vscode.Disposable {
         analysis: undefined,
         stale: true,
         unchecked: true,
-        directories: [],
-        fileOf: (file) => path.join(directory, file),
+        searchPrefix: undefined,
+        paths: new Map(),
+        diagnosed: undefined,
         diagnostics: new Map(),
       };
       this.packages.set(key, open);
@@ -148,9 +152,9 @@ export class KplLanguageService implements vscode.Disposable {
   private fileChanged(file: string): void {
     const { dir, base } = path.parse(file);
     let isUsed = false;
+    const isMakefile = /^makefile$/i.test(base);
     for (const open of this.packages.values()) {
-      const uses = !open.analysis || open.analysis.dependsOn(base);
-      if (/^makefile$/i.test(base) ? dir === open.directory : uses) {
+      if (isMakefile ? dir === open.directory : isUsedBy(open, file)) {
         open.stale = open.unchecked = true;
         isUsed = true;
       }
@@ -173,7 +177,9 @@ export class KplLanguageService implements vscode.Disposable {
   private watchDirectories(): void {
     const wanted = new Set(
       [...this.packages.values()]
-        .flatMap(({ directories }) => directories)
+        .flatMap(({ directory, searchPrefix }) =>
+          candidates(directory, "x.h", searchPrefix).map(path.dirname)
+        )
         .filter((d) => !vscode.workspace.getWorkspaceFolder(vscode.Uri.file(d)))
     );
     for (const [directory, watcher] of this.watchers) {
@@ -206,21 +212,27 @@ export class KplLanguageService implements vscode.Disposable {
   private analyze(open: OpenPackage): void {
     const { directory, name } = open;
     const { unsafe, searchPrefix } = this.buildOptions(directory, name);
-    const fileOf = (file: string) => locate(directory, file, searchPrefix);
+    const pathOf = (file: string) => locate(directory, file, searchPrefix);
+    const options: AnalysisOptions = {
+      packageName: name,
+      unsafe,
+      readFile: (file) => readFile(pathOf(file)),
+    };
     open.stale = false;
-    open.fileOf = fileOf;
-    open.directories = [directory];
-    if (searchPrefix !== undefined) {
-      const withPrefix = path.resolve(directory, `${searchPrefix}x.h`);
-      open.directories = [directory, path.dirname(withPrefix)];
-    }
+    open.searchPrefix = searchPrefix;
     this.watchDirectories();
+    // Such as when a file is saved, which changes nothing in the editor.
+    if (
+      open.analysis?.isCurrent(options) &&
+      [...open.paths].every(([file, found]) => pathOf(file) === found)
+    ) {
+      return;
+    }
     try {
-      open.analysis = new Analysis({
-        packageName: name,
-        unsafe,
-        readFile: (file) => readFile(fileOf(file)),
-      });
+      open.analysis = new Analysis(options);
+      open.paths = new Map(
+        open.analysis.wantedFiles.map((file) => [file, pathOf(file)])
+      );
     } catch (error) {
       console.error(`kpl-linter: cannot check ${name}:`, error);
       open.analysis = undefined;
@@ -232,13 +244,16 @@ export class KplLanguageService implements vscode.Disposable {
       this.analyze(open);
     }
     open.unchecked = false;
-    open.diagnostics = new Map();
-    try {
-      if (open.analysis) {
-        open.diagnostics = this.toDiagnostics(open.analysis, open.fileOf);
+    if (open.diagnosed !== open.analysis) {
+      open.diagnosed = open.analysis;
+      open.diagnostics = new Map();
+      try {
+        if (open.analysis) {
+          open.diagnostics = this.toDiagnostics(open.analysis, open.paths);
+        }
+      } catch (error) {
+        console.error(`kpl-linter: cannot check ${open.name}:`, error);
       }
-    } catch (error) {
-      console.error(`kpl-linter: cannot check ${open.name}:`, error);
     }
     this.show();
   }
@@ -261,9 +276,9 @@ export class KplLanguageService implements vscode.Disposable {
 
   private toDiagnostics(
     analysis: Analysis,
-    fileOf: (name: string) => string
+    paths: ReadonlyMap<string, string>
   ): Map<string, vscode.Diagnostic[]> {
-    const uri = (file: string) => vscode.Uri.file(fileOf(file));
+    const uri = (file: string) => vscode.Uri.file(paths.get(file) ?? file);
     const result = new Map<string, vscode.Diagnostic[]>();
     for (const found of diagnosticsOf(analysis)) {
       const diagnostic = new vscode.Diagnostic(
@@ -303,9 +318,18 @@ export class KplLanguageService implements vscode.Disposable {
         all.set(uri, merged);
       }
     }
-    this.collection.clear();
-    for (const [uri, merged] of all) {
-      this.collection.set(vscode.Uri.parse(uri), [...merged.values()]);
+    const gone = this.shown.filter((uri) => !all.has(uri.toString()));
+    const entries = [...all].map(([uri, merged]) => {
+      const list = [...merged.values()];
+      return [vscode.Uri.parse(uri), list] as [vscode.Uri, vscode.Diagnostic[]];
+    });
+    this.shown = entries.map(([uri]) => uri);
+    if (gone.length || entries.length) {
+      // In one message to the editor, so that nothing flickers.
+      this.collection.set([
+        ...gone.map((uri) => [uri, undefined] as [vscode.Uri, undefined]),
+        ...entries,
+      ]);
     }
   }
 
@@ -358,21 +382,43 @@ function isKpl(document: vscode.TextDocument): boolean {
   return tokenType() === Op.HEADER;
 }
 
+/** Where a file can be, in the order in which the compiler looks for it. */
+function candidates(
+  directory: string,
+  file: string,
+  searchPrefix: string | undefined
+): string[] {
+  const inDirectory = path.join(directory, file);
+  return searchPrefix === undefined
+    ? [inDirectory]
+    : [inDirectory, path.resolve(directory, searchPrefix + file)];
+}
+
 function locate(
   directory: string,
   file: string,
   searchPrefix: string | undefined
 ): string {
-  const inDirectory = path.join(directory, file);
-  if (
-    searchPrefix === undefined ||
+  const [inDirectory, withPrefix] = candidates(directory, file, searchPrefix);
+  const isThere =
+    withPrefix === undefined ||
     fs.existsSync(inDirectory) ||
     // About to be saved there.
-    openDocument(inDirectory)?.isDirty
-  ) {
-    return inDirectory;
-  }
-  return path.resolve(directory, searchPrefix + file);
+    openDocument(inDirectory)?.isDirty;
+  return isThere ? inDirectory : withPrefix;
+}
+
+/** Whether a package has to be checked again after a change to a file. */
+function isUsedBy(
+  { analysis, directory, searchPrefix }: OpenPackage,
+  file: string
+): boolean {
+  return (
+    !analysis ||
+    analysis.wantedFiles.some((name) =>
+      candidates(directory, name, searchPrefix).includes(file)
+    )
+  );
 }
 
 function openDocument(file: string): vscode.TextDocument | undefined {
