@@ -40,6 +40,9 @@ the words differ. For `if total`, the compiler says that "the conditional
 expression in this IF statement does not have type 'bool'"; the extension says
 that "an 'if' condition must be 'bool', but this is 'int'".
 
+An error about the value of a constant is the exception: the compiler reports it
+where the constant is defined, and the extension shows it where it is used.
+
 The compiler often reports one mistake several times: without an `endFunction`,
 the rest of the file makes no sense to it. The extension shows the first error
 of each mistake, so there can be fewer errors than the compiler prints.

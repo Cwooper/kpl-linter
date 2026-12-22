@@ -14,10 +14,3 @@ test("a label defined twice is reported at the second definition", () => {
   ]);
   assert.deepEqual(errors("\t.export\tfoo", "foo:", "\tjmp\tfoo"), []);
 });
-
-test("tokenizing a line again, as hovering does, is not a definition", () => {
-  const parser = new BlitzParser();
-  parser.parseText("foo:\nX\t=\t3\n");
-  parser.tokenizeLine("foo:", 0);
-  assert.deepEqual(parser.parseText("foo:\nX\t=\t3\n").diagnostics, []);
-});

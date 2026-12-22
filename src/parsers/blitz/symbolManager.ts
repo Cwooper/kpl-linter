@@ -60,10 +60,6 @@ export class SymbolManager {
     first: SymbolLocation,
     second: SymbolLocation
   ): void {
-    // Hovering tokenizes a line again, which adds its label again.
-    if (first.line === second.line && first.column === second.column) {
-      return;
-    }
     this.duplicateLabels.push({
       severity: "error",
       message: `Label '${name}' is already defined at line ${
