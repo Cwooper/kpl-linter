@@ -1199,6 +1199,7 @@ export function parseFunction(expectingID: number): FunctionDef {
   } else {
     fun.retType = new VoidType();
   }
+  fun.localsTokn = g.token;
   fun.locals = parseLocalVarDecls();
   fun.bodyTokn = g.token;
   fun.stmts = parseStmtList(
@@ -1288,6 +1289,7 @@ export function parseMethod(): Method {
     syntaxError("Expecting method body");
     return meth;
   }
+  meth.localsTokn = g.token;
   meth.locals = parseLocalVarDecls();
   meth.bodyTokn = g.token;
   meth.stmts = parseStmtList(

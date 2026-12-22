@@ -25,6 +25,12 @@ export class AstNode {
   tokn: Token;
   /** Last token of a construct with a body.  Not in the C++; may be NULL. */
   endTokn: Token = NULL;
+  /**
+   * For the value of a constant that was put in place of its name: where the
+   * name was.  The compiler reports errors at the constant itself.  Not in
+   * the C++; otherwise NULL.
+   */
+  usedAt: Token = NULL;
   /** What "checkTypes" returned for this node.  Not in the C++. */
   checkedType: Type = NULL;
   constructor(public op: Op) {
@@ -33,6 +39,7 @@ export class AstNode {
   }
   positionAt(node: AstNode): void {
     this.tokn = node.tokn;
+    this.usedAt = node.usedAt;
   }
   positionAtToken(tok: Token): void {
     this.tokn = tok;
@@ -342,7 +349,9 @@ export class MethOrFunction extends AstNode {
   catchStackSave: Local = NULL;
   /** List of all catches in this function */
   catchList: Catch = NULL;
-  /** First token after the declarations.  Not in the C++; may be NULL. */
+  /** First token after the parameters.  Not in the C++; may be NULL. */
+  localsTokn: Token = NULL;
+  /** First token after the variables.  Not in the C++; may be NULL. */
   bodyTokn: Token = NULL;
   constructor(op: Op) {
     super(op);

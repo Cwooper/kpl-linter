@@ -3,6 +3,7 @@ import {
   AstNode,
   Constructor,
   FieldAccess,
+  MethOrFunction,
   SendExpr,
   Type,
 } from "./compiler/ast";
@@ -72,6 +73,11 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       const what = report.opener ? openerName(report.opener.op) : "";
       current.related.push({ span: opener, message: `${what} starts here` });
     }
+    const constant = report.usedAt && analysis.spanOf(report.token);
+    if (constant) {
+      const message = "The compiler reports this here, at the constant";
+      current.related.push({ span: constant, message });
+    }
     drafts.push(current);
   });
 
@@ -116,15 +122,15 @@ function sameSpan(a: Span, b: Span): boolean {
  * With a syntax error anywhere, the compiler stops before it checks types.
  * While a statement is being typed that would hide every other error in the
  * file and bring it back a moment later.  So as long as the syntax errors are
- * inside routines that the parser got to the end of, the errors in the other
- * routines are still shown.
+ * in the bodies of routines that the parser got to the end of, the errors in
+ * the other routines are still shown.
  */
 function isHeldBack(report: Report, analysis: Analysis): boolean {
   if (report.kind !== "error") {
     return false;
   }
   const damaged = damagedRoutines(analysis);
-  const span = damaged && analysis.spanOf(report.token);
+  const span = damaged && spanOfReport(report, analysis);
   if (!damaged || !span) {
     return false;
   }
@@ -133,7 +139,10 @@ function isHeldBack(report: Report, analysis: Analysis): boolean {
 
 const damagedCache = new WeakMap<Analysis, Span[] | undefined>();
 
-/** The routines with syntax errors, or undefined if any are elsewhere. */
+/**
+ * The routines with syntax errors in their bodies, or undefined if there are
+ * any elsewhere.  Those can take away a declaration that the rest needs.
+ */
 function damagedRoutines(analysis: Analysis): Span[] | undefined {
   if (!damagedCache.has(analysis)) {
     damagedCache.set(analysis, findDamagedRoutines(analysis));
@@ -143,12 +152,18 @@ function damagedRoutines(analysis: Analysis): Span[] | undefined {
 
 function findDamagedRoutines(analysis: Analysis): Span[] | undefined {
   const { state } = analysis;
-  const routines: Span[] = [];
-  for (const { op, tokn, endTokn } of state.parsedNodes) {
-    const start = analysis.spanOf(tokn);
-    const end = analysis.spanOf(endTokn);
-    if ((op === Op.FUNCTION || op === Op.METHOD) && start && end) {
-      routines.push({ ...start, end: end.end });
+  const routines: { whole: Span; body: Span }[] = [];
+  for (const node of state.parsedNodes) {
+    if (node.op !== Op.FUNCTION && node.op !== Op.METHOD) {
+      continue;
+    }
+    const name = analysis.spanOf(node.tokn);
+    const body = analysis.spanOf((node as MethOrFunction).localsTokn);
+    const end = analysis.spanOf(node.endTokn)?.end;
+    if (name && body && end !== undefined) {
+      // An error at the first token may be about the parameters before it.
+      const inside = { file: body.file, start: body.end, end };
+      routines.push({ whole: { ...name, end }, body: inside });
     }
   }
   const damaged: Span[] = [];
@@ -160,13 +175,19 @@ function findDamagedRoutines(analysis: Analysis): Span[] | undefined {
     const routine =
       ["syntax", "lexical"].includes(report.kind) &&
       span &&
-      routines.find((r) => contains(r, span));
-    if (!routine) {
+      routines.find(({ body }) => contains(body, span));
+    if (!routine || swallowsAnother(routine.body, analysis)) {
       return undefined;
     }
-    damaged.push(routine);
+    damaged.push(routine.whole);
   }
   return damaged;
+}
+
+/** Whether the parser missed the end of a routine and took a later one. */
+function swallowsAnother({ file, start, end }: Span, analysis: Analysis) {
+  const text = analysis.source(file)?.text.slice(start, end) ?? "";
+  return /^\s*(method\b|function\s+\w)/m.test(text);
 }
 
 function contains(outer: Span, inner: Span): boolean {
@@ -178,7 +199,7 @@ function contains(outer: Span, inner: Span): boolean {
 }
 
 function spanOfReport(report: Report, analysis: Analysis): Span | undefined {
-  const span = analysis.spanOf(report.token);
+  const span = analysis.spanOf(report.usedAt ?? report.token);
   if (span) {
     return span;
   }

@@ -85,6 +85,16 @@ test("a misspelled name comes with the name that was meant", () => {
   }
 });
 
+test("an error about a constant is shown where the constant is used", () => {
+  const files = edited("Zoo.k", "total > MAX_ANIMALS", "MAX_ANIMALS");
+  const [{ span, related }] = diagnosticsOf(analyze(files));
+  const text = (s) => files[s.file].slice(s.start, s.end);
+  assert.equal(`${span.file}: ${text(span)}`, "Zoo.k: MAX_ANIMALS");
+  assert.ok(
+    related.some((r) => `${r.span.file}: ${text(r.span)}` === "Zoo.h: 10")
+  );
+});
+
 test("a missing end refers back to what it should end", () => {
   const files = edited("Zoo.k", "endIf\n", "\n");
   const [missing] = diagnosticsOf(analyze(files));
@@ -168,10 +178,7 @@ test("hover shows the declaration, where it is, and its comment", () => {
   assert.equal(max.signature, "const MAX_ANIMALS = 10");
   assert.equal(max.kind, "constant");
   const send = at("Zoo.k", "a a|t: 1 put", hoverAt);
-  assert.equal(
-    send.signature,
-    "method at: (place: int) put: (food: char)"
-  );
+  assert.equal(send.signature, "method at: (place: int) put: (food: char)");
   const local = at("Zoo.k", "if to|tal", hoverAt);
   assert.equal(local.signature, "total: int");
   assert.equal(local.kind, "local variable");

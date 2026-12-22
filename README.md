@@ -27,7 +27,23 @@ Links:
   - Parameterized classes
   - Function types and pointers
 - A formatter for the `blitz-asm` language files
-- A basic parser for the `kpl` language
+- For KPL, a port of the front end of the KPL compiler:
+  - The errors that the compiler reports, in its words, as you type, with the
+    types involved, where they were declared, and the name you probably meant
+  - Completion, including the fields and methods after a `.`
+  - Hover, go to definition, and an outline
+
+### Errors in KPL files
+
+A package is checked the way `kpl Package` would compile it, with the header
+files of the packages it uses. Whether the `-unsafe` option applies is taken
+from the line in the `makefile` next to the files that compiles the package.
+For a package that no makefile mentions, the setting `kpl-linter.unsafe`
+decides; it is on by default.
+
+The compiler checks types only once a package has no syntax errors. The
+extension does the same, with one exception: if all the syntax errors are
+inside functions or methods, the errors in the other ones are still shown.
 
 ## Installation
 
@@ -47,6 +63,21 @@ Please report any issues on the [GitHub repository](https://github.com/Cwooper/k
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+
+`src/parsers/kpl/compiler` is a port of the compiler's C++ source, function by
+function and with its names and comments, so that the two can be read side by
+side. Its errors are meant to be exactly the compiler's: anything the compiler
+does not say belongs outside of that directory, in `diagnostics.ts`.
+
+`npm test` compares the port with recorded output of the original compiler and
+does not need the compiler. To change a case in `test/compiler/cases`, or to
+compare the two on more programs, build the compiler as described in
+`test/compiler/oracle.js`, then:
+
+```sh
+node test/compiler/record.js path/to/kpl     # Record its output
+node test/compiler/compare.js path/to/kpl    # Compare on mutated programs
+```
 
 ## Release Notes
 
@@ -109,18 +140,16 @@ Features
 - [x] Auto-closing statements (e.g., `if` and `endIf`)
 - [x] Auto-completion for common statements/fields
 - [x] `kpl` formatter
-- [x] Parse `kpl` into an ast
-  - [x] `tokenizer` with look aheads based on rules for `kpl` CFL
-  - [x] basic token validation
-  - [ ] store tokens into `symbolTable`
-  - [ ] code auto-completion
-  - [ ] hover support
+- [x] Parse and check `kpl` as the compiler does
+- [x] Code auto-completion, hover support, and go to definition
 
 Bugs
 
 - [x] add `clr` `blitz-asm` command
-- [ ] fix duplicating labels in `blitz-asm` `symbolManager`
+- [x] fix duplicating labels in `blitz-asm` `symbolManager`
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for `src/parsers/kpl/compiler`, which is ported from the
+KPL compiler, Copyright 2002-2007, Harry H. Porter III. His terms are at the
+top of each file there.

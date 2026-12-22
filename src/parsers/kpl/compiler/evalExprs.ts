@@ -19,6 +19,7 @@
 import { error, programLogicError } from "./reporting";
 import { primitiveSymbolOf } from "./strings";
 import { g } from "./state";
+import type { Token } from "./lexer";
 import { NULL, Op } from "./symbols";
 import {
   AstNode,
@@ -1295,7 +1296,7 @@ export function evalExprsIn(node: AstNode): AstNode {
             constDecl.expr.op === Op.STRING_CONST
           ) {
             g.changed = true;
-            return constDecl.expr;
+            return valueUsedAt(constDecl.expr, varExpr.tokn);
           } else {
             // Otherwise, we must do nothing; perhaps it will be resolved on
             // a subsequent pass.
@@ -1428,6 +1429,16 @@ export function isDoubleConst(node: AstNode): boolean {
     return true;
   }
   return false;
+}
+
+// valueUsedAt (value, tokn) --> value
+//
+// Not in the C++, which shares the node.  This returns a copy that remembers
+// where the name of the constant was.
+//
+function valueUsedAt(value: Expression, tokn: Token): Expression {
+  const copy = Object.create(Object.getPrototypeOf(value)) as Expression;
+  return Object.assign(copy, value, { usedAt: tokn });
 }
 
 // divide (a, b)

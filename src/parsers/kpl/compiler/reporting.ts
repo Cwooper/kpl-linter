@@ -56,6 +56,8 @@ export interface Report {
   readonly type?: Type;
   /** For a missing "endIf" and the like: the node it should end. */
   readonly opener?: AstNode;
+  /** For an error at a constant: where its name is used. */
+  readonly usedAt?: Token;
   /** Exactly what the compiler writes to stderr, without the newline. */
   readonly text: string;
 }
@@ -72,7 +74,7 @@ function report(
   token: Token,
   message: string,
   text: string,
-  extra: { type?: Type; opener?: AstNode } = {}
+  extra: Pick<Report, "type" | "opener" | "usedAt"> = {}
 ): void {
   g.reports.push({ kind, token, message, text, ...extra });
 }
@@ -88,7 +90,9 @@ function fileName(token: Token): string {
 /** An error about a node.  The compiler carries on. */
 export function error(node: AstNode, message: string): void {
   g.errorsDetected++;
-  doMessage("error", node.tokn, "*****  ERROR", message);
+  doMessage("error", node.tokn, "*****  ERROR", message, {
+    usedAt: node.usedAt ?? undefined,
+  });
 }
 
 /** Additional information after an "error". */
@@ -109,7 +113,9 @@ export function syntaxErrorWithToken(
   // If the last message was on this token, then suppress this message.
   if (token.tokenPos !== g.tokenPosOfLastError) {
     g.errorsDetected++;
-    doMessage("syntax", token, "*****  SYNTAX ERROR", message, opener);
+    doMessage("syntax", token, "*****  SYNTAX ERROR", message, {
+      opener: opener ?? undefined,
+    });
   }
   g.tokenPosOfLastError = token.tokenPos;
 }
@@ -169,14 +175,14 @@ function doMessage(
   token: Token,
   prefix: string,
   message: string,
-  opener: AstNode = NULL
+  extra: Pick<Report, "opener" | "usedAt"> = {}
 ): void {
   report(
     kind,
     token,
     message,
     `${position(token)} ${prefix} at ${describeToken(token)}: ${message}`,
-    { opener: opener ?? undefined }
+    extra
   );
   if (g.errorsDetected >= g.maxErrors) {
     const tooMany = "Too many errors - I'm giving up";
