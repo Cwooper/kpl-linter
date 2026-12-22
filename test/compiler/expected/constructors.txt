@@ -1,0 +1,81 @@
+T.h:20: *****  ERROR at 'f1': The code file is missing a definition for this function
+T.h:21: *****  ERROR at 'f2': The code file is missing a definition for this function
+T.h:22: *****  ERROR at 'f3': The code file is missing a definition for this function
+T.h:23: *****  ERROR at 'f4': The code file is missing a definition for this function
+T.h:24: *****  ERROR at 'f5': The code file is missing a definition for this function
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.k:4: *****  ERROR at 'j': This variable was never used in this function; please eliminate it or comment it out
+T.k:5: *****  ERROR at 'e': This variable was never used in this function; please eliminate it or comment it out
+T.k:8: *****  ERROR at 'c': This variable was never used in this function; please eliminate it or comment it out
+T.k:10: *****  ERROR at 'i': The expression in this FREE statement is not a pointer
+T.k:10: *****  ERROR at FREE: Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:11: *****  ERROR at FREE: Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:12: *****  ERROR at FREE: Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:14: *****  ERROR at NEW: The expression on the righthand side of this assignment does not have the correct type
+T.k:14:              The type of the expression is: Person
+T.k:6:              The expected type is: ptr to Person
+T.k:15: *****  ERROR at NEW: The expression on the righthand side of this assignment does not have the correct type
+T.k:15:              The type of the expression is: Person
+T.k:6:              The expected type is: ptr to Person
+T.k:16: *****  ERROR at 'age': You are assigning to this field more than once
+T.k:16: *****  ERROR at 'nope': This is not a field in this class
+T.k:16: *****  ERROR at NEW: You have failed to provide an initial value for some field in this class
+T.h:11:              at 'next': Here is the missing field
+T.k:16: *****  ERROR at NEW: The expression on the righthand side of this assignment does not have the correct type
+T.k:16:              The type of the expression is: Person
+T.k:6:              The expected type is: ptr to Person
+T.k:17: *****  ERROR at TRUE: This expression does not have the type expected by this field
+T.k:0:              The type of the expression is: bool
+T.h:10:              The expected type is: int
+T.k:17: *****  ERROR at NEW: You have failed to provide an initial value for some field in this class
+T.h:11:              at 'next': Here is the missing field
+T.k:17: *****  ERROR at NEW: The expression on the righthand side of this assignment does not have the correct type
+T.k:17:              The type of the expression is: Person
+T.k:6:              The expected type is: ptr to Person
+T.k:18: *****  ERROR at ALLOC: You have failed to provide an initial value for some field in this class
+T.h:11:              at 'next': Here is the missing field
+T.k:19: *****  ERROR at '1': Use count-value lists for array constructors; this is a class constructor
+T.k:20: *****  ERROR at '1': Use count-value lists for array constructors; this is a class constructor
+T.k:20: *****  ERROR at NEW: The expression on the righthand side of this assignment does not have the correct type
+T.k:20:              The type of the expression is: Person
+T.k:6:              The expected type is: ptr to Person
+T.k:22: *****  ERROR at 'x': You are assigning to this field more than once
+T.k:22: *****  ERROR at 'z': This is not a field in this record
+T.k:22: *****  ERROR at ALLOC: You have failed to provide an initial value for some field in this record
+T.h:14:              at 'y': Here is the missing field
+T.k:23: *****  ERROR at ALLOC: You have failed to provide an initial value for some field in this record
+T.h:14:              at 'y': Here is the missing field
+T.k:24: *****  ERROR at TRUE: This expression does not have the type expected by this field
+T.k:0:              The type of the expression is: bool
+T.h:14:              The expected type is: int
+T.k:25: *****  ERROR at '1': Use count-value lists for array constructors; this is a record constructor
+T.k:25: *****  ERROR at ALLOC: You have failed to provide an initial value for some field in this record
+T.h:14:              at 'x': Here is the missing field
+T.k:25: *****  ERROR at ALLOC: You have failed to provide an initial value for some field in this record
+T.h:14:              at 'y': Here is the missing field
+T.k:26: *****  ERROR at ALLOC: You have failed to provide an initial value for some field in this record
+T.h:14:              at 'x': Here is the missing field
+T.k:26: *****  ERROR at ALLOC: You have failed to provide an initial value for some field in this record
+T.h:14:              at 'y': Here is the missing field
+T.k:29: *****  ERROR at ALLOC: This is an array constructor for an array with a known size but the number of initial values you have provided is incorrect
+T.k:31: *****  ERROR at TRUE: In array constructor, the count expression is not an int
+T.k:0:              The type of the expression is: bool
+T.k:0:              The expected type is: int
+T.k:32: *****  ERROR at TRUE: In array constructor, this value expression does not have the correct type
+T.k:0:              The type of the expression is: bool
+T.k:32:              The expected type is: int
+T.k:33: *****  ERROR at 'x': Use field-init lists for classes or records; this is an array constructor
+T.k:33: *****  ERROR at ALLOC: This is an array constructor; you must have a count-value list
+T.k:33: *****  ERROR at ALLOC: This is an array constructor for an array with a known size but the number of initial values you have provided is incorrect
+T.k:34: *****  ERROR at ALLOC: This is an array constructor; you must have a count-value list
+T.k:35: *****  ERROR at ALLOC: This is an array constructor; you must have a count-value list
+T.k:35: *****  ERROR at ALLOC: This is an array constructor for an array with a known size but the number of initial values you have provided is incorrect
+T.k:36: *****  ERROR at ALLOC: The type in a constructor must be either a class, record, or array type
+T.k:37: *****  ERROR at NEW: The type in a constructor must be either a class, record, or array type
+T.k:38: *****  ERROR at ALLOC: The expression on the righthand side of this assignment does not have the correct type
+T.k:38:              The type of the expression is: ptr to Object
+T.k:6:              The expected type is: ptr to Person
+T.k:40: *****  ERROR at 'i': This statement is unreachable (dead code) and will never be executed
+
+**********  50 errors detected!  **********

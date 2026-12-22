@@ -1,0 +1,39 @@
+--- U.h
+header U
+  class Object
+    methods
+      hash () returns int
+  endClass
+  interface J1
+    messages
+      shared ()
+      j1 ()
+  endInterface
+  interface J2
+    messages
+      j2 ()
+      shared ()
+  endInterface
+endHeader
+--- T.h
+header T
+  uses U
+  interface K0
+    messages
+      shared ()
+  endInterface
+  interface K1
+    extends K0, J1
+    messages
+      shared ()
+  endInterface
+  interface K2
+    extends K0, J2
+    messages
+      shared ()
+      extra ()
+  endInterface
+endHeader
+--- T.k
+code T
+endCode

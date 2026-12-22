@@ -1,0 +1,144 @@
+options: unsafe
+--- U.h
+header U
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class Shared
+    superclass Object
+  endClass
+  functions
+    helper (a: int) returns int
+    other ()
+  errors
+    SharedError ()
+  const
+    LIMIT = 5
+endHeader
+--- V.h
+header V
+  uses U
+  const
+    LIMIT = 6
+  errors
+    SharedError ()
+endHeader
+--- T.h
+header T
+  uses U renaming helper to helper2, helper to helper3, other to intToChar, nope to zork,
+       V,
+       V renaming LIMIT to VLIMIT
+  const
+    A = 1
+    A = 2
+    intToDouble = 3
+    LIMIT = 9
+  errors
+    E1 ()
+    E1 ()
+    SharedError ()
+    charToInt ()
+  var
+    A: int
+    g: int
+    g: int
+    doubleToInt: int
+  type
+    A = int
+    MyT = int
+    posInf = int
+  functions
+    A ()
+    f ()
+    f ()
+    external f ()
+    external ext ()
+    ptrToBool ()
+    notDefined ()
+    helper2 ()
+  interface A
+  endInterface
+  interface iIsZero
+  endInterface
+  interface I
+    messages
+      m ()
+      m ()
+  endInterface
+  class A
+    superclass Object
+  endClass
+  class negInf
+    superclass Object
+  endClass
+  class C
+    superclass Object
+    fields
+      a: int
+      a: int
+      posInf: int
+      negZero: int
+    methods
+      m ()
+      m ()
+      n ()
+      iNotZero ()
+  endClass
+  class D
+    superclass C
+    fields
+      a: int
+  endClass
+endHeader
+--- T.k
+code T
+  const
+    A = 1
+    P = 1
+  errors
+    E1 ()
+    P2 ()
+  var
+    A: int
+    g2: int
+  type
+    A = int
+    T2 = int
+  interface A
+  endInterface
+  class A
+    superclass Object
+  endClass
+  function f ()
+    endFunction
+  function f ()
+    endFunction
+  function ext ()
+    endFunction
+  function private ()
+    endFunction
+  function intToDouble ()
+    endFunction
+  function A ()
+    endFunction
+  behavior C
+    method m ()
+      endMethod
+    method m ()
+      endMethod
+    method extra ()
+      endMethod
+  endBehavior
+  behavior C
+    method n ()
+      endMethod
+  endBehavior
+  behavior Nope
+  endBehavior
+  behavior I
+  endBehavior
+  behavior Shared
+  endBehavior
+endCode

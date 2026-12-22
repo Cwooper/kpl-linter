@@ -1,0 +1,9 @@
+T.k:3: *****  SYNTAX ERROR at R_PAREN: Expecting a boolean expression after 'until'
+T.k:3: *****  SYNTAX ERROR at R_PAREN: Expecting 'endFunction'
+T.h:2: *****  SYNTAX ERROR at L_PAREN: Expecting ID2 in Renaming 'ID1 to ID2'
+T.h:3:        Skipping 3 tokens...
+T.h:4: *****  SYNTAX ERROR at L_PAREN: Expecting SUPER_CLASS, FIELDS, METHODS, or END_CLASS in a class definition
+T.h:4: *****  SYNTAX ERROR at L_PAREN: Expecting SUPER_CLASS, FIELDS, METHODS, or END_CLASS in a class definition
+A.h:0: *****  LEXICAL ERROR: File could not be opened for reading
+
+**********  6 errors detected!  **********

@@ -1,0 +1,76 @@
+--- U.h
+header U
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  interface I1
+    messages
+      a1 ()
+      a2 ()
+  endInterface
+  interface I2
+    messages
+      b1 ()
+      b2 ()
+  endInterface
+  interface J1
+    messages
+      shared ()
+      j1 ()
+  endInterface
+  interface J2
+    messages
+      j2 ()
+      shared ()
+  endInterface
+endHeader
+--- T.h
+header T
+  uses U
+  class C
+    implements I1, I2
+    superclass Object
+    methods
+      a1 ()
+      a2 ()
+      b1 ()
+      b2 ()
+  endClass
+  class D
+    implements J1, J2
+    superclass Object
+    methods
+      shared ()
+      j1 ()
+      j2 ()
+  endClass
+  interface K
+    extends I2
+    messages
+      a1 ()
+  endInterface
+  class E
+    implements K, I1
+    superclass Object
+    methods
+      a1 ()
+      a2 ()
+      b1 ()
+      b2 ()
+  endClass
+endHeader
+--- T.k
+code T
+  behavior C
+    method a1 ()
+      endMethod
+    method a2 ()
+      endMethod
+    method b1 ()
+      endMethod
+    method b2 ()
+      endMethod
+  endBehavior
+endCode

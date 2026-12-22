@@ -1,0 +1,15 @@
+--- U.h
+header U
+  const LIMIT = 5
+endHeader
+--- V.h
+header V
+  const LIMIT = 6
+endHeader
+--- T.h
+header T
+  uses U, V
+endHeader
+--- T.k
+code T
+endCode

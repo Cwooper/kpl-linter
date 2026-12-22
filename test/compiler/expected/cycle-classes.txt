@@ -1,0 +1,5 @@
+T.h:7: *****  ERROR at 'C1': Circularity in superclass hierarchy (this class appears to be a subclass of itself, possibly indirectly)
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+
+**********  3 errors detected!  **********

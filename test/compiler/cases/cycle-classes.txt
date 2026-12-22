@@ -1,0 +1,18 @@
+crashes: it follows the cycle until it is out of stack
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class C1
+    superclass C2
+  endClass
+  class C2
+    superclass C1
+  endClass
+endHeader
+--- T.k
+code T
+endCode

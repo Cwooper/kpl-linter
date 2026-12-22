@@ -1,0 +1,29 @@
+T.k:5: *****  SYNTAX ERROR at END_FUNCTION: Expecting 'endIf'
+T.k:9: *****  SYNTAX ERROR at END_FUNCTION: Expecting 'endFor'
+T.k:13: *****  SYNTAX ERROR at END_FUNCTION: Expecting in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'
+T.k:17: *****  SYNTAX ERROR at END_FUNCTION: Expecting 'until' in 'do StmtList until Expr'
+T.k:18: *****  SYNTAX ERROR at 'semicolon': Not expecting ID after 'function' in closure
+T.k:19: *****  SYNTAX ERROR at SEMI_COLON: Unexpected SEMI_COLON; statements are not terminated with ';' in this language
+T.k:20: *****  SYNTAX ERROR at SEMI_COLON: Unexpected SEMI_COLON; statements are not terminated with ';' in this language
+T.k:22: *****  SYNTAX ERROR at 'breakOutsideOfLoop': Not expecting ID after 'function' in closure
+T.k:24: *****  SYNTAX ERROR at BREAK: This BREAK is not within a WHILE, DO, FOR, or SWITCH statement
+T.k:26: *****  SYNTAX ERROR at BREAK: This BREAK is not within a WHILE, DO, FOR, or SWITCH statement
+T.k:22: *****  SYNTAX ERROR at FUNCTION: Unexpected expression when expecting a statement
+T.k:28: *****  SYNTAX ERROR at 'noIndex': Not expecting ID after 'function' in closure
+T.k:29: *****  SYNTAX ERROR at EQUAL: Expecting an L-Value after 'for'
+T.k:29: *****  SYNTAX ERROR at TO: Expecting '=' in 'for lvalue = Expr to Expr...'
+T.k:30: *****  SYNTAX ERROR at END_FOR: Expecting 'to' in 'for lvalue = Expr to Expr...'
+T.k:31: *****  SYNTAX ERROR at END_FUNCTION: Expecting 'endFor'
+T.k:28: *****  SYNTAX ERROR at FUNCTION: Unexpected expression when expecting a statement
+T.k:32: *****  SYNTAX ERROR at 'noError': Not expecting ID after 'function' in closure
+T.k:33: *****  SYNTAX ERROR at '3': Expecting ID after 'throw'
+T.k:32: *****  SYNTAX ERROR at FUNCTION: Unexpected expression when expecting a statement
+T.k:35: *****  SYNTAX ERROR at 'noPointer': Not expecting ID after 'function' in closure
+T.k:37: *****  SYNTAX ERROR at END_FUNCTION: Expecting an expression after 'free'
+T.k:38: *****  SYNTAX ERROR at 'noArgument': Not expecting ID after 'function' in closure
+T.k:39: *****  SYNTAX ERROR at R_PAREN: Expecting the next argument after comma
+T.k:40: *****  SYNTAX ERROR at END_FUNCTION: Expecting ',' or ')' in ArgList
+T.k:41: *****  SYNTAX ERROR at END_CODE: Expecting a statement here
+T.k:42: *****  SYNTAX ERROR: Unexpected EOF... aborting
+
+**********  26 errors detected!  **********

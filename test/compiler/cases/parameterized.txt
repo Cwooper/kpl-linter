@@ -1,0 +1,93 @@
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class Big [T: anyType]
+    superclass Object
+    fields
+      item: T
+      arr: array [3] of T
+    methods
+      put (x: T)
+      get () returns T
+  endClass
+  class Small [T: anyType, T: int, U: T]
+    superclass Object
+    fields
+      p: ptr to T
+      q: T [int]
+  endClass
+  class Lst [T: Object]
+    superclass Object
+    fields
+      next: ptr to Lst [T]
+    methods
+      add (x: ptr to T)
+  endClass
+  class Use
+    superclass Object
+    fields
+      a: Big [int]
+      b: Big [double]
+      c: Big [char]
+      d: Big [Object]
+      e: Lst [Use]
+      f: Lst [int]
+      g: Lst [T]
+      h: Small [int, int, int]
+      i: Big [array [3] of int]
+  endClass
+  class Sub [T: Object]
+    superclass Lst [T]
+  endClass
+  functions
+    f (x: ptr to Sub [Use], y: ptr to Lst [Use], z: ptr to Lst [Object])
+endHeader
+--- T.k
+code T
+  function f (x: ptr to Sub [Use], y: ptr to Lst [Use], z: ptr to Lst [Object])
+    var
+      b: Big [int]
+      u: ptr to Use
+      i: int
+      y = x
+      x = y
+      z = y
+      z = x
+      y.add (u)
+      y.add (i)
+      z.add (u)
+      b.put (1)
+      b.put (true)
+      i = b.get ()
+      u = b.get ()
+      i = b.item
+      y = y.next
+      z = y.next
+      i = x isInstanceOf Lst [Use]
+    endFunction
+  behavior Big
+    method put (x: T)
+      var
+        y: T
+        z: int
+        item = x
+        y = x
+        z = x
+        z = sizeOf T
+        arr [1] = x
+      endMethod
+    method get () returns T
+        return null
+      endMethod
+  endBehavior
+  behavior Lst
+    method add (x: ptr to T)
+        x.hash ()
+        next = x
+      endMethod
+  endBehavior
+endCode

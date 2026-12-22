@@ -1,0 +1,37 @@
+--- T.h
+header T
+endHeader
+--- T.k
+code T
+  const
+    A = 'a
+    B = '\q'
+    C = "\x4Z \xG \
+ \x
+ \x4
+ tab	in string"
+    D = 0x
+    E = 0x123456789
+    F = 2147483648
+    G = 4294967297
+    H = 1.
+    I = 1e
+    J = 1e99999999999
+    K = 1e400
+    L = 1.5E-3
+    M = 2e+2
+    N = 0e999
+    O = _
+    P = '
+    Q = "==>"
+    R = 1 ==> 2
+    S = 1 <+> 2
+    T = 'ab'
+    U = "\0\a\b\t\n\v\f\r\"\'\\\xfF" junk
+    V = '\xAb' junk
+    W = 1.25 junk
+    X = '"' junk
+    Y = 1234567890123456789012345678901234567890
+    /* nested /* comment */ still */
+    Z = “quotes”
+endCode

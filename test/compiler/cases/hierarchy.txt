@@ -1,0 +1,72 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  interface I3
+    extends Object, Nope
+  endInterface
+  class C3
+    superclass I3
+  endClass
+  class C4
+    superclass Nope
+  endClass
+  class C5
+    implements Object, Nope
+    superclass Object
+  endClass
+  interface P [T: anyType]
+    messages
+      get () returns T
+  endInterface
+  interface Q
+    extends P, P [int, int], P [int]
+  endInterface
+  class C6 [T: anyType]
+    implements P [T, T]
+    superclass Object
+  endClass
+  class C7
+    superclass C6
+  endClass
+  class C8
+    superclass C6 [int, int]
+  endClass
+  class C9
+    implements P
+    superclass Object [int]
+  endClass
+  type
+    Alias = int
+    Circ1 = Circ2
+    Circ2 = Circ1
+    R1 = record
+           next: ptr to R1
+         endRecord
+    R2 = record
+           self1: R2
+         endRecord
+  var
+    a: Alias [int]
+    b: C6
+    c: C6 [int, int]
+    d: Circ1
+    e: C6 [double]
+    f: P [int]
+    h: ptr to P [int]
+    i: void
+    j: anyType
+    k: R1
+endHeader
+--- T.k
+code T
+  behavior C6
+    method get () returns T
+      return 0
+      endMethod
+  endBehavior
+endCode

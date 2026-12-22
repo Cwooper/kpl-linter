@@ -1,0 +1,4 @@
+T.h:3: *****  ERROR at "/": During the compile-time evaluation of this integer division operation, overflow occurred
+T.h:4: *****  ERROR at "%": During the compile-time evaluation of this integer remainder operation, overflow occurred
+
+**********  2 errors detected!  **********

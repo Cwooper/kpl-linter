@@ -1,0 +1,72 @@
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:23: *****  ERROR at "-": There is no method for this method prototype
+T.h:38: *****  ERROR at 'set': There is no method for this method prototype
+T.h:39: *****  ERROR at 'get': There is no method for this method prototype
+T.k:13: *****  ERROR at 'j': This variable was never used in this function; please eliminate it or comment it out
+T.k:14: *****  ERROR at 'c': This variable was never used in this function; please eliminate it or comment it out
+T.k:15: *****  ERROR at 'b': This variable was never used in this function; please eliminate it or comment it out
+T.k:16: *****  ERROR at 'd': This variable was never used in this function; please eliminate it or comment it out
+T.k:17: *****  ERROR at 'p': This variable was never used in this function; please eliminate it or comment it out
+T.k:18: *****  ERROR at 's': This variable was never used in this function; please eliminate it or comment it out
+T.k:19: *****  ERROR at 'r': This variable was never used in this function; please eliminate it or comment it out
+T.k:20: *****  ERROR at 'n': This variable was never used in this function; please eliminate it or comment it out
+T.k:21: *****  ERROR at 'per': This variable was never used in this function; please eliminate it or comment it out
+T.k:22: *****  ERROR at 'stu': This variable was never used in this function; please eliminate it or comment it out
+T.k:23: *****  ERROR at 'rock': This variable was never used in this function; please eliminate it or comment it out
+T.k:25: *****  ERROR at 'pp': This variable was never used in this function; please eliminate it or comment it out
+T.k:26: *****  ERROR at 'arr': This variable was never used in this function; please eliminate it or comment it out
+T.k:27: *****  ERROR at 'arr4': This variable was never used in this function; please eliminate it or comment it out
+T.k:28: *****  ERROR at 'arrs': This variable was never used in this function; please eliminate it or comment it out
+T.k:29: *****  ERROR at 'arrp': This variable was never used in this function; please eliminate it or comment it out
+T.k:30: *****  ERROR at 'box': This variable was never used in this function; please eliminate it or comment it out
+T.k:31: *****  ERROR at 'fn': This variable was never used in this function; please eliminate it or comment it out
+T.k:32: *****  ERROR at 's1': This variable was never used in this function; please eliminate it or comment it out
+T.k:33: *****  ERROR at 's2': This variable was never used in this function; please eliminate it or comment it out
+T.k:34: *****  ERROR at 'v': This variable was never used in this function; please eliminate it or comment it out
+T.k:35: *****  ERROR at 'any': This variable was never used in this function; please eliminate it or comment it out
+T.k:36: *****  ERROR at 'str': This variable was never used in this function; please eliminate it or comment it out
+T.k:48: *****  ERROR at 'i': This variable name is undefined at this point
+T.k:43: *****  ERROR at 'b': The name of this parameter does not match the name of the corresponding parameter in the method prototype
+T.h:19:              at 'a': Here is the name used in the method prototype
+T.k:60: *****  ERROR at 'x': The type of this parameter fails to match the type of the corresponding parameter in the prototype (perhaps the type is not general enough)
+T.h:21:              at 'at': Here is the method prototype
+T.k:60:              The type of the method parameter is: int
+T.h:21:              The expected type is: char
+T.k:5: *****  ERROR at 'c': The type of this parameter does not match the type of the corresponding parameter in the prototype
+T.k:5:              at 'add': Here is the function
+T.k:5:              The parameter type in the function is: bool
+T.h:50:              The parameter type in the function prototype is: int
+T.k:5: *****  ERROR at 'c': The name of this parameter does not match the name of the corresponding parameter in the function prototype
+T.k:5:              at 'add': Here is the function
+T.h:50:              at 'b': Here is the name used in the function prototype
+T.k:5: *****  ERROR at 'add': The return type of this function does not match the corresponding prototype
+T.k:5:              The return type in the function is: bool
+T.h:50:              The return type in the function prototype is: int
+T.k:6: *****  ERROR at 'a': The value in this RETURN statement does not have the type being returned by this method/function
+T.k:5:              The type of the expression is: int
+T.k:5:              The expected type is: bool
+T.k:8: *****  ERROR at 'noArgs': This function does not have the same number of parameters as the corresponding prototype
+T.h:51:              at 'noArgs': Here is the prototype
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+T.k:41: *****  ERROR at 'age': The value in this RETURN statement does not have the type being returned by this method/function
+T.h:15:              The type of the expression is: int
+T.k:40:              The expected type is: ptr to array [*] of char
+T.k:46: *****  ERROR at 'init': This message was not overridden in this class; use 'self' not 'super'
+T.k:46: *****  ERROR at 'init': This message is not understood by this type of receiver (2)
+T.h:11:              The type of the receiver is: Person
+T.k:47: *****  ERROR at 'hash': This message was not overridden in this class; use 'self' not 'super'
+T.k:47: *****  ERROR at 'hash': This message is not understood by this type of receiver (2)
+T.h:11:              The type of the receiver is: Person
+T.k:48: *****  ERROR at 'hash': This message was not overridden in this class; use 'self' not 'super'
+T.k:48: *****  ERROR at 'hash': This message is not understood by this type of receiver (2)
+T.h:11:              The type of the receiver is: Person
+T.k:49: *****  ERROR at "*": Dereferencing super is not allowed; either use '* self' or use super directly, as in 'super.meth (x)' or 'super at: x put: y' or 'super ++ x'
+T.k:50: *****  ERROR at SUPER: Super may only be used as the target of a message send; use 'self' instead
+T.k:50: *****  ERROR at SUPER: The lefthand side of this assignment is not an l-value; it is not something that can be assigned to
+T.k:51: *****  ERROR at SELF: The lefthand side of this assignment is not an l-value; it is not something that can be assigned to
+T.k:52: *****  ERROR at 'nope': There is no function with this name (nor is there a variable with this name known at this point)
+T.k:53: *****  ERROR at 'grow': There is no function with this name (nor is there a variable with this name known at this point)
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+T.k:62: *****  ERROR at "+": Execution may fall through the bottom of this method; please add a RETURN statement (with return-expression)
+
+**********  51 errors detected!  **********

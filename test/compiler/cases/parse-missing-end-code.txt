@@ -1,0 +1,5 @@
+--- T.h
+header T
+endHeader
+--- T.k
+code T const A = 1

@@ -1,0 +1,811 @@
+// Ported from check.cc of the KPL Compiler.
+//
+// Copyright 2002-2007, Harry H. Porter III
+//
+// This file may be freely copied, modified and compiled, on the sole
+// condition that if you modify it...
+//   (1) Your name and the date of modification is added to this comment
+//       under "Modifications by", and
+//   (2) Your name and the date of modification is added to the printHelp()
+//       routine in file "main.cc" under "Modifications by".
+//
+// Original Author:
+//   06/15/02 - Harry H. Porter III
+//
+// Modifications by:
+//   03/15/06 - Harry H. Porter III
+//   12/22/26 - Cooper Morgan - Ported to TypeScript for the kpl-linter extension
+
+import { error, error2, programLogicError } from "./reporting";
+import { primitiveSymbolOf } from "./strings";
+import { Mapping } from "./mapping";
+import { NULL, Op } from "./symbols";
+import {
+  AstNode,
+  Header,
+  Uses,
+  Interface,
+  ClassDef,
+  TypeDef,
+  ConstDecl,
+  ErrorDecl,
+  FunctionProto,
+  MethodProto,
+  FunctionDef,
+  Method,
+  TypeParm,
+  TypeArg,
+  Type,
+  PtrType,
+  ArrayType,
+  RecordType,
+  FunctionType,
+  NamedType,
+  IfStmt,
+  AssignStmt,
+  CallStmt,
+  SendStmt,
+  WhileStmt,
+  DoStmt,
+  ReturnStmt,
+  ForStmt,
+  SwitchStmt,
+  TryStmt,
+  ThrowStmt,
+  FreeStmt,
+  Case,
+  Catch,
+  Global,
+  Local,
+  Parameter,
+  ClassField,
+  RecordField,
+  CallExpr,
+  SendExpr,
+  FieldAccess,
+  ArrayAccess,
+  Constructor,
+  VariableExpr,
+  AsPtrToExpr,
+  AsIntegerExpr,
+  ArraySizeExpr,
+  IsInstanceOfExpr,
+  IsKindOfExpr,
+  SizeOfExpr,
+  Argument,
+  CountValue,
+  FieldInit,
+  nextInList,
+} from "./ast";
+
+/**
+ * Sets the "myDef" of every variable and call, and enters the variables into
+ * their scopes.  A Header needs no "varMapping", since it has its own.
+ */
+export function bindVarNames(
+  node: AstNode,
+  varMapping: Mapping<string, AstNode>
+): void {
+  for (; node !== NULL; node = nextInList(node)) {
+    bindVarNamesIn(node, varMapping);
+  }
+}
+
+function bindVarNamesIn(
+  node: AstNode,
+  varMapping: Mapping<string, AstNode>
+): void {
+  switch (node.op) {
+    case Op.HEADER: {
+      const header = node as Header;
+      if (header.packageMapping === NULL) return;
+      bindVarNames(header.uses, header.packageMapping);
+      bindVarNames(header.consts, header.packageMapping);
+      bindVarNames(header.errors, header.packageMapping);
+      bindVarNames(header.globals, header.packageMapping);
+      bindVarNames(header.typeDefs, header.packageMapping);
+      bindVarNames(header.functionProtos, header.packageMapping);
+      bindVarNames(header.functions, header.packageMapping);
+      bindVarNames(header.closures, header.packageMapping);
+      bindVarNames(header.interfaces, header.packageMapping);
+      bindVarNames(header.classes, header.packageMapping);
+      return;
+    }
+
+    case Op.CODE: {
+      return;
+    }
+
+    case Op.USES: {
+      const uses = node as Uses;
+      bindVarNames(uses.renamings, varMapping);
+      return;
+    }
+
+    case Op.RENAMING:
+      return;
+
+    case Op.INTERFACE: {
+      const inter = node as Interface;
+      bindVarNames(inter.typeParms, varMapping);
+      bindVarNames(inter.extends, varMapping);
+      bindVarNames(inter.methodProtos, varMapping);
+      return;
+    }
+
+    case Op.CLASS_DEF: {
+      const cl = node as ClassDef;
+      const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        varMapping
+      );
+      for (
+        let classField: ClassField = cl.fields;
+        classField;
+        classField = classField.next as ClassField
+      ) {
+        const def: AstNode = newMap.find(classField.id);
+        if (def) {
+          error(
+            classField,
+            "The name you have chosen for this field is already in use at this point; please choose a different name"
+          );
+          error2(def, "Here is something else with the same name");
+        } else {
+          newMap.enter(classField.id, classField);
+        }
+      }
+      bindVarNames(cl.typeParms, varMapping);
+      bindVarNames(cl.implements, varMapping);
+      bindVarNames(cl.superclass, varMapping);
+      bindVarNames(cl.fields, varMapping);
+      bindVarNames(cl.methodProtos, newMap);
+      bindVarNames(cl.methods, newMap);
+      return;
+    }
+
+    case Op.BEHAVIOR:
+      return;
+
+    case Op.TYPE_DEF: {
+      const typeDef = node as TypeDef;
+      bindVarNames(typeDef.type, varMapping);
+      return;
+    }
+
+    case Op.CONST_DECL: {
+      const constDecl = node as ConstDecl;
+      bindVarNames(constDecl.expr, varMapping);
+      return;
+    }
+
+    case Op.ERROR_DECL: {
+      const errorDecl = node as ErrorDecl;
+      const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        varMapping
+      );
+      for (
+        let parm: Parameter = errorDecl.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        const def: AstNode = newMap.find(parm.id);
+        if (def) {
+          error(
+            parm,
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
+          );
+          error2(def, "Here is something else with the same name");
+        } else {
+          newMap.enter(parm.id, parm);
+        }
+      }
+      bindVarNames(errorDecl.parmList, varMapping);
+      return;
+    }
+
+    case Op.FUNCTION_PROTO: {
+      const functionProto = node as FunctionProto;
+
+      const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        varMapping
+      );
+      for (
+        let parm: Parameter = functionProto.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        const def: AstNode = newMap.find(parm.id);
+        if (def) {
+          error(
+            parm,
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
+          );
+          error2(def, "Here is something else with the same name");
+        } else {
+          newMap.enter(parm.id, parm);
+          if (primitiveSymbolOf(parm.id)) {
+            error(
+              parm,
+              "This happens to be the name of a built-in primitive function; please select a different name"
+            );
+          }
+        }
+      }
+      bindVarNames(functionProto.parmList, varMapping);
+      bindVarNames(functionProto.retType, varMapping);
+      return;
+    }
+
+    case Op.FUNCTION: {
+      const fun = node as FunctionDef;
+
+      const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        varMapping
+      );
+      for (
+        let parm: Parameter = fun.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        const def: AstNode = newMap.find(parm.id);
+        if (def) {
+          error(
+            parm,
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
+          );
+          error2(def, "Here is something else with the same name");
+        } else {
+          newMap.enter(parm.id, parm);
+          if (primitiveSymbolOf(parm.id)) {
+            error(
+              parm,
+              "This happens to be the name of a built-in primitive function; please select a different name"
+            );
+          }
+        }
+      }
+
+      bindVarNames(fun.parmList, varMapping);
+      bindVarNames(fun.retType, varMapping);
+      bindVarNames(fun.locals, newMap);
+      bindVarNames(fun.stmts, newMap);
+
+      for (let local: Local = fun.locals; local; local = local.next as Local) {
+        if (!local.wasUsed) {
+          error(
+            local,
+            "This variable was never used in this function; please eliminate it or comment it out"
+          );
+        }
+      }
+      return;
+    }
+
+    case Op.METHOD_PROTO: {
+      const methodProto = node as MethodProto;
+
+      const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        varMapping
+      );
+      for (
+        let parm: Parameter = methodProto.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        const def: AstNode = newMap.find(parm.id);
+        if (def) {
+          error(
+            parm,
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
+          );
+          error2(def, "Here is something else with the same name");
+        } else {
+          newMap.enter(parm.id, parm);
+          if (primitiveSymbolOf(parm.id)) {
+            error(
+              parm,
+              "This happens to be the name of a built-in primitive function; please select a different name"
+            );
+          }
+        }
+      }
+
+      bindVarNames(methodProto.parmList, varMapping);
+      bindVarNames(methodProto.retType, varMapping);
+      return;
+    }
+
+    case Op.METHOD: {
+      const meth = node as Method;
+      const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        varMapping
+      );
+      for (
+        let parm: Parameter = meth.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        const def: AstNode = newMap.find(parm.id);
+        if (def) {
+          error(
+            parm,
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
+          );
+          error2(def, "Here is something else with the same name");
+        } else {
+          newMap.enter(parm.id, parm);
+          if (primitiveSymbolOf(parm.id)) {
+            error(
+              parm,
+              "This happens to be the name of a built-in primitive function; please select a different name"
+            );
+          }
+        }
+      }
+      bindVarNames(meth.parmList, varMapping);
+      bindVarNames(meth.retType, varMapping);
+      bindVarNames(meth.locals, newMap);
+      bindVarNames(meth.stmts, newMap);
+
+      for (let local: Local = meth.locals; local; local = local.next as Local) {
+        if (!local.wasUsed) {
+          error(
+            local,
+            "This variable was never used in this method; please eliminate it or comment it out"
+          );
+        }
+      }
+      return;
+    }
+
+    case Op.TYPE_PARM: {
+      const typeParm = node as TypeParm;
+      bindVarNames(typeParm.type, varMapping);
+      return;
+    }
+
+    case Op.TYPE_ARG: {
+      const typeArg = node as TypeArg;
+      bindVarNames(typeArg.type, varMapping);
+      return;
+    }
+
+    case Op.CHAR_TYPE:
+      return;
+
+    case Op.INT_TYPE:
+      return;
+
+    case Op.DOUBLE_TYPE:
+      return;
+
+    case Op.BOOL_TYPE:
+      return;
+
+    case Op.VOID_TYPE:
+      return;
+
+    case Op.TYPE_OF_NULL_TYPE:
+      return;
+
+    case Op.ANY_TYPE:
+      return;
+
+    case Op.PTR_TYPE: {
+      const pType = node as PtrType;
+      bindVarNames(pType.baseType, varMapping);
+      return;
+    }
+
+    case Op.ARRAY_TYPE: {
+      const aType = node as ArrayType;
+      bindVarNames(aType.sizeExpr, varMapping);
+      bindVarNames(aType.baseType, varMapping);
+
+      setFourByteRestricted(aType.baseType);
+      return;
+    }
+
+    case Op.RECORD_TYPE: {
+      const rType = node as RecordType;
+      bindVarNames(rType.fields, varMapping);
+      return;
+    }
+
+    case Op.FUNCTION_TYPE: {
+      const fType = node as FunctionType;
+      bindVarNames(fType.parmTypes, varMapping);
+      bindVarNames(fType.retType, varMapping);
+      return;
+    }
+
+    case Op.NAMED_TYPE: {
+      const nType = node as NamedType;
+      bindVarNames(nType.typeArgs, varMapping);
+      return;
+    }
+
+    case Op.IF_STMT: {
+      const ifStmt = node as IfStmt;
+      bindVarNames(ifStmt.expr, varMapping);
+      bindVarNames(ifStmt.thenStmts, varMapping);
+      bindVarNames(ifStmt.elseStmts, varMapping);
+      return;
+    }
+
+    case Op.ASSIGN_STMT: {
+      const assignStmt = node as AssignStmt;
+      bindVarNames(assignStmt.lvalue, varMapping);
+      bindVarNames(assignStmt.expr, varMapping);
+      return;
+    }
+
+    case Op.CALL_STMT: {
+      const callStmt = node as CallStmt;
+      bindVarNames(callStmt.expr, varMapping);
+      return;
+    }
+
+    case Op.SEND_STMT: {
+      const sendStmt = node as SendStmt;
+      bindVarNames(sendStmt.expr, varMapping);
+      return;
+    }
+
+    case Op.WHILE_STMT: {
+      const whileStmt = node as WhileStmt;
+      bindVarNames(whileStmt.expr, varMapping);
+      bindVarNames(whileStmt.stmts, varMapping);
+      return;
+    }
+
+    case Op.DO_STMT: {
+      const doStmt = node as DoStmt;
+      bindVarNames(doStmt.stmts, varMapping);
+      bindVarNames(doStmt.expr, varMapping);
+      return;
+    }
+
+    case Op.BREAK_STMT:
+      return;
+
+    case Op.CONTINUE_STMT:
+      return;
+
+    case Op.RETURN_STMT: {
+      const returnStmt = node as ReturnStmt;
+      bindVarNames(returnStmt.expr, varMapping);
+      return;
+    }
+
+    case Op.FOR_STMT: {
+      const forStmt = node as ForStmt;
+      bindVarNames(forStmt.lvalue, varMapping);
+      bindVarNames(forStmt.expr1, varMapping);
+      bindVarNames(forStmt.expr2, varMapping);
+      bindVarNames(forStmt.expr3, varMapping);
+      bindVarNames(forStmt.stmts, varMapping);
+      return;
+    }
+
+    case Op.SWITCH_STMT: {
+      const switchStmt = node as SwitchStmt;
+      bindVarNames(switchStmt.expr, varMapping);
+      bindVarNames(switchStmt.caseList, varMapping);
+      bindVarNames(switchStmt.defaultStmts, varMapping);
+      return;
+    }
+
+    case Op.TRY_STMT: {
+      const tryStmt = node as TryStmt;
+      bindVarNames(tryStmt.stmts, varMapping);
+      bindVarNames(tryStmt.catchList, varMapping);
+      return;
+    }
+
+    case Op.THROW_STMT: {
+      const throwStmt = node as ThrowStmt;
+      bindVarNames(throwStmt.argList, varMapping);
+      return;
+    }
+
+    case Op.FREE_STMT: {
+      const freeStmt = node as FreeStmt;
+      bindVarNames(freeStmt.expr, varMapping);
+      return;
+    }
+
+    case Op.DEBUG_STMT:
+      return;
+
+    case Op.CASE: {
+      const cas = node as Case;
+      bindVarNames(cas.expr, varMapping);
+      bindVarNames(cas.stmts, varMapping);
+      return;
+    }
+
+    case Op.CATCH: {
+      const cat = node as Catch;
+      const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        varMapping
+      );
+      for (
+        let parm: Parameter = cat.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        const def: AstNode = newMap.find(parm.id);
+        if (def) {
+          error(
+            parm,
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
+          );
+          error2(def, "Here is something else with the same name");
+        } else {
+          newMap.enter(parm.id, parm);
+          if (primitiveSymbolOf(parm.id)) {
+            error(
+              parm,
+              "This happens to be the name of a built-in primitive function; please select a different name"
+            );
+          }
+        }
+      }
+      bindVarNames(cat.parmList, varMapping);
+      bindVarNames(cat.stmts, newMap);
+      return;
+    }
+
+    case Op.GLOBAL: {
+      const global = node as Global;
+      bindVarNames(global.type, varMapping);
+      bindVarNames(global.initExpr, varMapping);
+      return;
+    }
+
+    case Op.LOCAL: {
+      const local = node as Local;
+      bindVarNames(local.type, varMapping);
+      setFourByteRestricted(local.type);
+
+      // The initial value must not use the variable being defined.
+      bindVarNames(local.initExpr, varMapping);
+
+      const def: AstNode = varMapping.find(local.id);
+      if (def) {
+        error(
+          local,
+          "The name you have chosen for this variable is already in use at this point; please choose a different name"
+        );
+        error2(def, "Here is something else with the same name");
+      } else {
+        varMapping.enter(local.id, local);
+        if (primitiveSymbolOf(local.id)) {
+          error(
+            local,
+            "This happens to be the name of a built-in primitive function; please select a different name"
+          );
+        }
+      }
+      return;
+    }
+
+    case Op.PARAMETER: {
+      const parm = node as Parameter;
+      bindVarNames(parm.type, varMapping);
+
+      setFourByteRestricted(parm.type);
+      return;
+    }
+
+    case Op.CLASS_FIELD: {
+      const classField = node as ClassField;
+      bindVarNames(classField.type, varMapping);
+
+      setFourByteRestricted(classField.type);
+      return;
+    }
+
+    case Op.RECORD_FIELD: {
+      const recordField = node as RecordField;
+      bindVarNames(recordField.type, varMapping);
+
+      setFourByteRestricted(recordField.type);
+      return;
+    }
+
+    case Op.INT_CONST:
+      return;
+
+    case Op.DOUBLE_CONST:
+      return;
+
+    case Op.CHAR_CONST:
+      return;
+
+    case Op.STRING_CONST:
+      return;
+
+    case Op.BOOL_CONST:
+      return;
+
+    case Op.NULL_CONST:
+      return;
+
+    case Op.CALL_EXPR: {
+      const callExpr = node as CallExpr;
+      bindVarNames(callExpr.argList, varMapping);
+
+      const def: AstNode = varMapping.find(callExpr.id);
+      if (def === NULL) {
+        // It may be a primitive; "checkTypes" reports it if not.
+      } else {
+        if (
+          def.op === Op.LOCAL ||
+          def.op === Op.GLOBAL ||
+          def.op === Op.PARAMETER ||
+          def.op === Op.CLASS_FIELD ||
+          def.op === Op.FUNCTION_PROTO
+        ) {
+          callExpr.myDef = def;
+          if (def.op === Op.LOCAL) {
+            (def as Local).wasUsed = 1;
+          }
+        } else {
+          error(
+            callExpr,
+            "You are attempting to invoke something that is not a function (or local, global, parameter, or class field)"
+          );
+          error2(
+            def,
+            "Here is the definition of the item you are trying to invoke"
+          );
+        }
+      }
+      return;
+    }
+
+    case Op.SEND_EXPR: {
+      const sendExpr = node as SendExpr;
+      bindVarNames(sendExpr.receiver, varMapping);
+      bindVarNames(sendExpr.argList, varMapping);
+      return;
+    }
+
+    case Op.SELF_EXPR:
+      return;
+
+    case Op.SUPER_EXPR:
+      return;
+
+    case Op.FIELD_ACCESS: {
+      const fieldAccess = node as FieldAccess;
+      bindVarNames(fieldAccess.expr, varMapping);
+      return;
+    }
+
+    case Op.ARRAY_ACCESS: {
+      const arrayAccess = node as ArrayAccess;
+      bindVarNames(arrayAccess.arrayExpr, varMapping);
+      bindVarNames(arrayAccess.indexExpr, varMapping);
+      return;
+    }
+
+    case Op.CONSTRUCTOR: {
+      const constructor = node as Constructor;
+      bindVarNames(constructor.type, varMapping);
+      bindVarNames(constructor.countValueList, varMapping);
+      bindVarNames(constructor.fieldInits, varMapping);
+      return;
+    }
+
+    case Op.CLOSURE_EXPR: {
+      // Its function is in "header.closures".
+      return;
+    }
+
+    case Op.VARIABLE_EXPR: {
+      const varExpr = node as VariableExpr;
+
+      const def: AstNode = varMapping.find(varExpr.id);
+      if (def === NULL) {
+        error(varExpr, "This variable name is undefined at this point");
+      } else {
+        if (
+          def.op === Op.LOCAL ||
+          def.op === Op.GLOBAL ||
+          def.op === Op.PARAMETER ||
+          def.op === Op.CLASS_FIELD ||
+          def.op === Op.FUNCTION_PROTO ||
+          def.op === Op.CONST_DECL
+        ) {
+          varExpr.myDef = def;
+          if (def.op === Op.LOCAL) {
+            (def as Local).wasUsed = 1;
+          }
+        } else {
+          error(
+            varExpr,
+            "This variable names something that is not a local, global, parameter, class field, function, or constant"
+          );
+          error2(def, "Here is the item being named");
+        }
+      }
+      return;
+    }
+
+    case Op.AS_PTR_TO_EXPR: {
+      const asPtrToExpr = node as AsPtrToExpr;
+      bindVarNames(asPtrToExpr.expr, varMapping);
+      bindVarNames(asPtrToExpr.type, varMapping);
+      return;
+    }
+
+    case Op.AS_INTEGER_EXPR: {
+      const asIntegerExpr = node as AsIntegerExpr;
+      bindVarNames(asIntegerExpr.expr, varMapping);
+      return;
+    }
+
+    case Op.ARRAY_SIZE_EXPR: {
+      const arraySizeExpr = node as ArraySizeExpr;
+      bindVarNames(arraySizeExpr.expr, varMapping);
+      return;
+    }
+
+    case Op.IS_INSTANCE_OF_EXPR: {
+      const isInstanceOfExpr = node as IsInstanceOfExpr;
+      bindVarNames(isInstanceOfExpr.expr, varMapping);
+      bindVarNames(isInstanceOfExpr.type, varMapping);
+      return;
+    }
+
+    case Op.IS_KIND_OF_EXPR: {
+      const isKindOfExpr = node as IsKindOfExpr;
+      bindVarNames(isKindOfExpr.expr, varMapping);
+      bindVarNames(isKindOfExpr.type, varMapping);
+      return;
+    }
+
+    case Op.SIZE_OF_EXPR: {
+      const sizeOfExpr = node as SizeOfExpr;
+      bindVarNames(sizeOfExpr.type, varMapping);
+      return;
+    }
+
+    case Op.ARGUMENT: {
+      const arg = node as Argument;
+      bindVarNames(arg.expr, varMapping);
+      return;
+    }
+
+    case Op.COUNT_VALUE: {
+      const countValue = node as CountValue;
+      bindVarNames(countValue.count, varMapping);
+      bindVarNames(countValue.value, varMapping);
+      return;
+    }
+
+    case Op.FIELD_INIT: {
+      const fieldInit = node as FieldInit;
+      bindVarNames(fieldInit.expr, varMapping);
+      return;
+    }
+
+    default:
+      programLogicError("Unkown op in bindVarNames");
+  }
+}
+
+/** Notes that a type parameter is the type of a local, parameter, or field. */
+export function setFourByteRestricted(t: Type): void {
+  const nType: NamedType = t as NamedType;
+
+  if (nType.op === Op.NAMED_TYPE) {
+    const typeParm = nType.myDef as TypeParm;
+    if (typeParm && typeParm.op === Op.TYPE_PARM) {
+      typeParm.fourByteRestricted = 1;
+    }
+  }
+}

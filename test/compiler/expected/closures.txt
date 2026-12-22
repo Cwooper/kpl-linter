@@ -1,0 +1,23 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:16: *****  ERROR at 'add': This variable name is undefined at this point
+T.k:17: *****  ERROR at 'x': This variable name is undefined at this point
+T.k:17: *****  ERROR at 'a': This variable name is undefined at this point
+T.k:8: *****  ERROR at 'i': This variable name is undefined at this point
+T.k:6: *****  ERROR at 'i': This variable name is undefined at this point
+T.k:16: *****  ERROR at 'x': The name you have chosen for this variable is already in use at this point; please choose a different name
+T.h:10:              at 'x': Here is something else with the same name
+T.k:19: *****  ERROR at 'm': This variable name is undefined at this point
+T.k:16: *****  ERROR at 'x': This variable was never used in this method; please eliminate it or comment it out
+T.h:16: *****  ERROR at 'g': The initializing expression for this global variable could not be evaluated at compile-time
+T.h:16:              at 'add': The problem is here
+T.k:17: *****  ERROR at SELF: Self may only be used within a method, not within a function
+T.k:7: *****  ERROR at TRUE: The value in this RETURN statement does not have the type being returned by this method/function
+T.k:0:              The type of the expression is: bool
+T.k:7:              The expected type is: int
+T.k:9: *****  ERROR at 'h': The expression on the righthand side of this assignment does not have the correct type
+T.k:9:              The type of the expression is: ptr to function () returns void
+T.k:5:              The expected type is: ptr to function () returns int
+T.k:8: *****  ERROR at FUNCTION: Execution may fall through the bottom of this function; please add a RETURN statement (with return-expression)
+
+**********  15 errors detected!  **********

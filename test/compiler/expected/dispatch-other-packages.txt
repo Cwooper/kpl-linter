@@ -1,0 +1,12 @@
+T.h:16: *****  ERROR at 'shared': There is no method for this method prototype
+T.h:17: *****  ERROR at 'j1': There is no method for this method prototype
+T.h:18: *****  ERROR at 'j2': There is no method for this method prototype
+T.h:29: *****  ERROR at 'a1': There is no method for this method prototype
+T.h:30: *****  ERROR at 'a2': There is no method for this method prototype
+T.h:31: *****  ERROR at 'b1': There is no method for this method prototype
+T.h:32: *****  ERROR at 'b2': There is no method for this method prototype
+T.h:12: *****  ERROR at 'D': A problem has been encountered when laying out the dispatch table for this class or interface.  This class or interface inherits a message from two or more classes or interfaces which are in a different package from the one being compiled now.  When the other package was compiled, this message happens to have been assigned different offsets in the different super-classes or super-interfaces.  This was possible since the classes or interfaces in the other package were unrelated (e.g., had no common sub-class or sub-interface).  The class or interface in which this problem is arising inherits this message from these previously unrelated classes or interfaces.  The problem is that it is not possible now to assign this message a single offset consistent with all super-classes and super-interfaces, without changing the offset assigned to this message in the super-classes or super-interfaces.  You may resolve this problem by forcing this message to be given identical offsets in all relevant super-classes and super-interfaces.  This can be done by adding a dummy class or interface to the other package and making it extend all relevant classes or interfaces in that other package.  (Inheritance conflict type 1)
+T.h:16:              at 'shared': Here is the message that is causing the problem
+U.h:22:              at 'J2': Here is one of the classes or interfaces in other packages that are contributing to the problem
+
+**********  8 errors detected!  **********

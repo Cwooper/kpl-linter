@@ -1,0 +1,59 @@
+T.h:16: *****  ERROR at 'T': The name for this type parameter is already in use
+T.h:16:              at 'T': Here is something else with the same name
+T.h:16: *****  ERROR at 'T': This type name is undefined
+T.h:38: *****  ERROR at 'T': This type name is undefined
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:37: *****  ERROR at 'f': The name you have chosen for this field is already in use at this point; please choose a different name
+T.h:46:              at 'f': Here is something else with the same name
+T.k:8: *****  ERROR at 'y': The expression on the righthand side of this assignment does not have the correct type
+T.k:2:              The type of the expression is: ptr to Lst [Use]
+T.k:2:              The expected type is: ptr to Sub [Use]
+T.k:9: *****  ERROR at 'y': The expression on the righthand side of this assignment does not have the correct type
+T.k:2:              The type of the expression is: ptr to Lst [Use]
+T.k:2:              The expected type is: ptr to Lst [Object]
+T.k:10: *****  ERROR at 'x': The expression on the righthand side of this assignment does not have the correct type
+T.k:2:              The type of the expression is: ptr to Sub [Use]
+T.k:2:              The expected type is: ptr to Lst [Object]
+T.k:12: *****  ERROR at 'i': The type of this argument is not assignable to the type of the corresponding parameter
+T.k:6:              The type of the expression is: int
+T.h:27:              The expected type is: ptr to Use
+T.k:15: *****  ERROR at TRUE: The type of this argument is not assignable to the type of the corresponding parameter
+T.k:0:              The type of the expression is: bool
+T.k:4:              The expected type is: int
+T.k:17: *****  ERROR at 'get': The expression on the righthand side of this assignment does not have the correct type
+T.k:4:              The type of the expression is: int
+T.k:5:              The expected type is: ptr to Use
+T.k:20: *****  ERROR at 'next': The expression on the righthand side of this assignment does not have the correct type
+T.h:25:              The type of the expression is: ptr to Lst [Use]
+T.k:2:              The expected type is: ptr to Lst [Object]
+T.k:21: *****  ERROR at IS_INSTANCE_OF: IMPLEMENTATION RESTRICTION: The type after 'isInstanceOf' must not be parameterized
+T.k:21:              The type after 'isInstanceOf' is: Lst [Use]
+T.k:21: *****  ERROR at IS_INSTANCE_OF: The expression on the righthand side of this assignment does not have the correct type
+T.k:0:              The type of the expression is: bool
+T.k:6:              The expected type is: int
+T.k:30: *****  ERROR at 'x': The expression on the righthand side of this assignment does not have the correct type
+T.k:24:              The type of the expression is: T: anyType
+T.k:27:              The expected type is: int
+T.k:35: *****  ERROR at NULL: The value in this RETURN statement does not have the type being returned by this method/function
+T.k:0:              The type of the expression is: typeOfNull
+T.k:34:              The expected type is: T: anyType
+T.h:16: *****  ERROR at 'T': The constraint on this type parameter is a basic type; this is meaningless, since this parameter can only be instantiated by that type itself
+T.h:16:              The constraint is: int
+T.h:16: *****  ERROR at 'U': The constraint on this type parameter is a basic type; this is meaningless, since this parameter can only be instantiated by that type itself
+T.h:16:              The constraint is: T
+T.h:20: *****  ERROR at 'T': This is the name of a type parameter of this class or interface; this type must not be followed with '[TypeArgs]'
+T.k:40: *****  ERROR at 'hash': This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing
+T.h:4:              Here is the type returned: int
+********************************************************************
+*****
+*****  PROGRAM LOGIC ERROR
+*****
+*****  It appears that this compiler contains a software bug.
+*****  I apologize for the inconvenience it causes you.
+*****
+*****  Error message: "In isSubType: This must be a CLASS_DEF or INTERFACE"
+*****
+********************************************************************
+
+**********  22 errors detected!  **********

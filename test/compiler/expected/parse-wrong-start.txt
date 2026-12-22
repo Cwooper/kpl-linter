@@ -1,0 +1,4 @@
+T.k:1: *****  SYNTAX ERROR at 'junk': Expecting 'code' at beginning of code file
+T.h:1: *****  SYNTAX ERROR at 'junk': Expecting 'header' at beginning of header file
+
+**********  2 errors detected!  **********

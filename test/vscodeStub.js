@@ -1,0 +1,227 @@
+// As much of the "vscode" module as the KPL side of the extension uses, for
+// running it outside of VS Code.  Install it before requiring the extension.
+
+const Module = require("node:module");
+const path = require("node:path");
+
+class Position {
+  constructor(line, character) {
+    Object.assign(this, { line, character });
+  }
+}
+
+class Range {
+  constructor(startLine, startCharacter, endLine, endCharacter) {
+    if (typeof startLine === "object") {
+      Object.assign(this, { start: startLine, end: startCharacter });
+    } else {
+      this.start = new Position(startLine, startCharacter);
+      this.end = new Position(endLine, endCharacter);
+    }
+  }
+}
+
+class Uri {
+  constructor(fsPath) {
+    Object.assign(this, { scheme: "file", fsPath });
+  }
+  static file(fsPath) {
+    return new Uri(fsPath);
+  }
+  static parse(text) {
+    return new Uri(text.replace(/^file:\/\//, ""));
+  }
+  toString() {
+    return `file://${this.fsPath}`;
+  }
+}
+
+/** A class that only holds its constructor's arguments. */
+function record(...fields) {
+  return class {
+    constructor(...values) {
+      fields.forEach((field, i) => (this[field] = values[i]));
+    }
+  };
+}
+
+class MarkdownString {
+  value = "";
+  appendCodeblock(code, language) {
+    this.value += `\n\`\`\`${language}\n${code}\n\`\`\`\n`;
+  }
+  appendMarkdown(text) {
+    this.value += text;
+  }
+  appendText(text) {
+    this.value += text;
+  }
+}
+
+/** An enum whose members are their own names. */
+const names = new Proxy({}, { get: (_, name) => name });
+
+function event() {
+  const listeners = new Set();
+  const subscribe = (listener) => {
+    listeners.add(listener);
+    return { dispose: () => listeners.delete(listener) };
+  };
+  return [subscribe, (value) => listeners.forEach((l) => l(value))];
+}
+
+function isInside(folder, fsPath) {
+  return !path.relative(folder, fsPath).startsWith("..");
+}
+
+function createStub() {
+  const [onDidOpenTextDocument, opened] = event();
+  const [onDidCloseTextDocument, closed] = event();
+  const [onDidChangeTextDocument, changed] = event();
+  const [onDidChangeConfiguration, configured] = event();
+  const noEvent = event()[0];
+  const watchers = new Set();
+  const workspaceFolders = [];
+  const settings = {};
+  const providers = {};
+  const collections = {};
+  const documents = [];
+  const register = (kind) => (language, provider) => {
+    providers[`${language} ${kind}`] = provider;
+    return { dispose() {} };
+  };
+
+  const vscode = {
+    ...{ Position, Range, Uri, MarkdownString },
+    SnippetString: record("value"),
+    RelativePattern: record("baseUri", "pattern"),
+    Location: record("uri", "range"),
+    Diagnostic: record("range", "message", "severity"),
+    DiagnosticRelatedInformation: record("location", "message"),
+    Hover: record("contents", "range"),
+    CompletionItem: record("label", "kind"),
+    DocumentSymbol: record("name", "detail", "kind", "range", "selectionRange"),
+    ...{ DiagnosticSeverity: names, DiagnosticTag: names, SymbolKind: names },
+    CompletionItemKind: names,
+    commands: { registerCommand: () => ({ dispose() {} }) },
+    window: {},
+    languages: {
+      createDiagnosticCollection(name) {
+        const collection = new Map();
+        collections[name] = collection;
+        return {
+          set(first, second) {
+            const entries = Array.isArray(first) ? first : [[first, second]];
+            for (const [{ fsPath }, list] of entries) {
+              const name = path.basename(fsPath);
+              list ? collection.set(name, list) : collection.delete(name);
+            }
+          },
+          dispose() {},
+        };
+      },
+      registerCompletionItemProvider: register("completion"),
+      registerHoverProvider: register("hover"),
+      registerDefinitionProvider: register("definition"),
+      registerDocumentSymbolProvider: register("symbols"),
+      registerDocumentFormattingEditProvider: register("format"),
+    },
+    workspace: {
+      textDocuments: documents,
+      ...{ onDidOpenTextDocument, onDidCloseTextDocument },
+      ...{ onDidChangeTextDocument, onDidChangeConfiguration },
+      createFileSystemWatcher(pattern) {
+        const [onDidChange, changed] = event();
+        const watcher = { pattern, changed };
+        watchers.add(watcher);
+        return {
+          onDidChange,
+          onDidCreate: noEvent,
+          onDidDelete: noEvent,
+          dispose: () => watchers.delete(watcher),
+        };
+      },
+      getWorkspaceFolder: ({ fsPath }) =>
+        workspaceFolders.find((folder) => isInside(folder, fsPath)),
+      getConfiguration: (section) => ({
+        get: (name, fallback) => settings[`${section}.${name}`] ?? fallback,
+      }),
+    },
+  };
+
+  const load = Module._load;
+  Module._load = (request, ...rest) =>
+    request === "vscode" ? vscode : load(request, ...rest);
+
+  function open(fsPath, text, languageId = "kpl") {
+    const document = {
+      ...{ uri: Uri.file(fsPath), languageId, version: 1, text },
+      isDirty: false,
+      getText: () => document.text,
+      lineAt: ({ line }) => ({ text: document.text.split("\n")[line] }),
+      offsetAt({ line, character }) {
+        const lines = document.text.split("\n").slice(0, line);
+        return lines.reduce((sum, l) => sum + l.length + 1, character);
+      },
+      positionAt(offset) {
+        const lines = document.text.slice(0, offset).split("\n");
+        return new Position(lines.length - 1, lines[lines.length - 1].length);
+      },
+    };
+    documents.push(document);
+    opened(document);
+    return document;
+  }
+
+  /** Unsaved text from the last session: the document opens as if saved. */
+  function restore(fsPath, text) {
+    const document = open(fsPath, text);
+    document.isDirty = true;
+    changed({ document, contentChanges: [] });
+    return document;
+  }
+
+  function edit(document, text) {
+    document.text = text;
+    document.version++;
+    document.isDirty = true;
+    changed({ document, contentChanges: [{}] });
+  }
+
+  function close(document) {
+    documents.splice(documents.indexOf(document), 1);
+    closed(document);
+  }
+
+  /** The document only leaves "textDocuments" when it is really closed. */
+  function setLanguage(document, languageId) {
+    closed(document);
+    document.languageId = languageId;
+    opened(document);
+  }
+
+  /** A pattern that is only a string is for the folders of the workspace. */
+  function changedOnDisk(fsPath) {
+    for (const { pattern, changed } of watchers) {
+      const isWatched =
+        typeof pattern === "string"
+          ? workspaceFolders.some((folder) => isInside(folder, fsPath))
+          : pattern.baseUri.fsPath === path.dirname(fsPath);
+      if (isWatched) {
+        changed(Uri.file(fsPath));
+      }
+    }
+  }
+
+  function configure(name, value) {
+    settings[name] = value;
+    configured({ affectsConfiguration: (section) => name.startsWith(section) });
+  }
+
+  return {
+    ...{ providers, collections, workspaceFolders },
+    ...{ open, restore, edit, close, setLanguage, changedOnDisk, configure },
+  };
+}
+
+module.exports = { createStub };

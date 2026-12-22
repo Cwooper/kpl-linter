@@ -1,0 +1,59 @@
+--- T.h
+header T
+  const
+    UNKNOWN = "abc"
+  type
+    CHAIN1 = ptr to function () returns CHAIN1
+    CHAIN2 = ptr to function () returns CHAIN2
+  class Object
+    methods
+      hash () returns int
+  endClass
+  class Animal
+    superclass Object
+  endClass
+  class Dog
+    superclass Animal
+  endClass
+  class Keeper
+    superclass Object
+    methods
+      feed (animal: ptr to Animal) returns ptr to Dog
+      find (name: int) returns ptr to Dog
+      count (table: array [UNKNOWN] of int)
+      chain (c: ptr to CHAIN1)
+  endClass
+  class Helper
+    superclass Keeper
+    methods
+      feed (animal: ptr to Dog) returns ptr to Animal
+      find (name: bool) returns ptr to Dog
+  endClass
+  functions
+    run (table: ptr to array [UNKNOWN] of int, c: CHAIN1)
+endHeader
+--- T.k
+code T
+  function run (table: ptr to array [3] of int, c: CHAIN2)
+    endFunction
+  behavior Keeper
+    method feed (animal: ptr to Dog) returns ptr to Animal
+        return null
+      endMethod
+    method find (name: int) returns ptr to Object
+        return null
+      endMethod
+    method count (table: array [3] of int)
+      endMethod
+    method chain (c: ptr to CHAIN2)
+      endMethod
+  endBehavior
+  behavior Helper
+    method feed (animal: ptr to Dog) returns ptr to Animal
+        return null
+      endMethod
+    method find (name: bool) returns ptr to Dog
+        return null
+      endMethod
+  endBehavior
+endCode

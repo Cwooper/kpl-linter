@@ -1,0 +1,19 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.k:7: *****  ERROR at 'first': The expression on the righthand side of this assignment does not have the correct type
+T.h:10:              The type of the expression is: ptr to int
+T.k:5:              The expected type is: ptr to bool
+T.k:8: *****  ERROR at 'third': In field access 'record.field', this field is not in this record
+T.k:10: *****  ERROR at TRUE: This expression does not have the type expected by this field
+T.k:0:              The type of the expression is: bool
+T.k:9:              The expected type is: int
+T.k:9: *****  ERROR at NEW: I am unable to determine the size of this variable (since I am unable to determine the size of its RecordType)
+T.k:9: *****  ERROR at NEW: The expression on the righthand side of this assignment does not have the correct type
+T.h:9:              I cannot determine the size of the expected type, which is: record first: ptr to int, second: int endRecord
+T.k:11: *****  ERROR at TRUE: The expression on the righthand side of this assignment does not have the correct type
+T.k:0:              The type of the expression is: bool
+T.k:4:              The expected type is: int
+T.k:16: *****  ERROR at 'n': The expression on the righthand side of this assignment does not have the correct type
+T.k:14:              The type of the expression is: int
+T.h:10:              The expected type is: ptr to T: anyType
+
+**********  8 errors detected!  **********

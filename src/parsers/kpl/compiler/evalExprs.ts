@@ -1,0 +1,1320 @@
+// Ported from check.cc of the KPL Compiler.
+//
+// Copyright 2002-2007, Harry H. Porter III
+//
+// This file may be freely copied, modified and compiled, on the sole
+// condition that if you modify it...
+//   (1) Your name and the date of modification is added to this comment
+//       under "Modifications by", and
+//   (2) Your name and the date of modification is added to the printHelp()
+//       routine in file "main.cc" under "Modifications by".
+//
+// Original Author:
+//   06/15/02 - Harry H. Porter III
+//
+// Modifications by:
+//   03/15/06 - Harry H. Porter III
+//   12/22/26 - Cooper Morgan - Ported to TypeScript for the kpl-linter extension
+
+import { error, programLogicError } from "./reporting";
+import { primitiveSymbolOf } from "./strings";
+import { g } from "./state";
+import type { Token } from "./lexer";
+import { NULL, Op } from "./symbols";
+import {
+  AstNode,
+  Header,
+  Uses,
+  Interface,
+  ClassDef,
+  TypeDef,
+  ConstDecl,
+  ErrorDecl,
+  FunctionProto,
+  MethodProto,
+  FunctionDef,
+  Method,
+  TypeParm,
+  TypeArg,
+  PtrType,
+  ArrayType,
+  RecordType,
+  FunctionType,
+  NamedType,
+  IfStmt,
+  AssignStmt,
+  CallStmt,
+  SendStmt,
+  WhileStmt,
+  DoStmt,
+  ReturnStmt,
+  ForStmt,
+  SwitchStmt,
+  TryStmt,
+  ThrowStmt,
+  FreeStmt,
+  Case,
+  Catch,
+  Global,
+  Local,
+  Parameter,
+  ClassField,
+  RecordField,
+  Expression,
+  IntConst,
+  DoubleConst,
+  CharConst,
+  BoolConst,
+  CallExpr,
+  SendExpr,
+  FieldAccess,
+  ArrayAccess,
+  Constructor,
+  VariableExpr,
+  AsPtrToExpr,
+  AsIntegerExpr,
+  ArraySizeExpr,
+  IsInstanceOfExpr,
+  IsKindOfExpr,
+  SizeOfExpr,
+  DynamicCheck,
+  Argument,
+  CountValue,
+  FieldInit,
+  nextInList,
+} from "./ast";
+import { insertIntIsZero, insertIntNotZero, argCount } from "./checkAssignment";
+import { sizeInBytesOfWhole } from "./offsets";
+
+/**
+ * Folds the constant expressions in a tree, sets "changed" if there were any,
+ * and returns what should replace the node.  Names of constants are replaced
+ * with their values, calls such as "intToDouble (1)" and "sizeOf" are computed,
+ * and so are operators on two constants of type bool, int, or double.  A
+ * comparison of an int with 0 becomes a call of "iIsZero" or "iNotZero".
+ *
+ * This runs repeatedly, so after an error it must return something that does
+ * not cause the same error again.
+ */
+export function evalExprsIn(node: AstNode): AstNode {
+  if (node === NULL) return node;
+  const result = evalNode(node);
+  for (let n = nextInList(node); n !== NULL; n = nextInList(n)) {
+    evalNode(n); // Only expressions are replaced, and they are not in lists.
+  }
+  return result;
+}
+
+function evalNode(node: AstNode): AstNode {
+  let boolConst: BoolConst;
+
+  let overflow: boolean;
+
+  switch (node.op) {
+    case Op.HEADER: {
+      const header = node as Header;
+      evalExprsIn(header.uses);
+      evalExprsIn(header.consts);
+      evalExprsIn(header.errors);
+      evalExprsIn(header.globals);
+      evalExprsIn(header.typeDefs);
+      evalExprsIn(header.functionProtos);
+      evalExprsIn(header.functions);
+      evalExprsIn(header.closures);
+      evalExprsIn(header.interfaces);
+      evalExprsIn(header.classes);
+      return node;
+    }
+
+    case Op.USES: {
+      const uses = node as Uses;
+      evalExprsIn(uses.renamings);
+      return node;
+    }
+
+    case Op.RENAMING:
+      return node;
+
+    case Op.INTERFACE: {
+      const inter = node as Interface;
+      evalExprsIn(inter.typeParms);
+      evalExprsIn(inter.extends);
+      evalExprsIn(inter.methodProtos);
+      return node;
+    }
+
+    case Op.CLASS_DEF: {
+      const cl = node as ClassDef;
+      evalExprsIn(cl.typeParms);
+      evalExprsIn(cl.implements);
+      evalExprsIn(cl.superclass);
+      evalExprsIn(cl.fields);
+      evalExprsIn(cl.methodProtos);
+      evalExprsIn(cl.methods);
+      return node;
+    }
+
+    case Op.TYPE_DEF: {
+      const typeDef = node as TypeDef;
+      evalExprsIn(typeDef.type);
+      return node;
+    }
+
+    case Op.CONST_DECL: {
+      const constDecl = node as ConstDecl;
+      constDecl.expr = evalExprsIn(constDecl.expr) as Expression;
+      return node;
+    }
+
+    case Op.ERROR_DECL: {
+      const errorDecl = node as ErrorDecl;
+      evalExprsIn(errorDecl.parmList);
+      return node;
+    }
+
+    case Op.FUNCTION_PROTO: {
+      const functionProto = node as FunctionProto;
+      evalExprsIn(functionProto.parmList);
+      evalExprsIn(functionProto.retType);
+      return node;
+    }
+
+    case Op.FUNCTION: {
+      const fun = node as FunctionDef;
+      evalExprsIn(fun.parmList);
+      evalExprsIn(fun.retType);
+      evalExprsIn(fun.locals);
+      evalExprsIn(fun.stmts);
+      return node;
+    }
+
+    case Op.METHOD_PROTO: {
+      const methodProto = node as MethodProto;
+      evalExprsIn(methodProto.parmList);
+      evalExprsIn(methodProto.retType);
+      return node;
+    }
+
+    case Op.METHOD: {
+      const meth = node as Method;
+      evalExprsIn(meth.parmList);
+      evalExprsIn(meth.retType);
+      evalExprsIn(meth.locals);
+      evalExprsIn(meth.stmts);
+      return node;
+    }
+
+    case Op.TYPE_PARM: {
+      const typeParm = node as TypeParm;
+      evalExprsIn(typeParm.type);
+      return node;
+    }
+
+    case Op.TYPE_ARG: {
+      const typeArg = node as TypeArg;
+      evalExprsIn(typeArg.type);
+      return node;
+    }
+
+    case Op.CHAR_TYPE: {
+      return node;
+    }
+
+    case Op.INT_TYPE: {
+      return node;
+    }
+
+    case Op.DOUBLE_TYPE: {
+      return node;
+    }
+
+    case Op.BOOL_TYPE: {
+      return node;
+    }
+
+    case Op.VOID_TYPE: {
+      return node;
+    }
+
+    case Op.TYPE_OF_NULL_TYPE: {
+      return node;
+    }
+
+    case Op.ANY_TYPE: {
+      return node;
+    }
+
+    case Op.PTR_TYPE: {
+      const pType = node as PtrType;
+      evalExprsIn(pType.baseType);
+      return node;
+    }
+
+    case Op.ARRAY_TYPE: {
+      const aType = node as ArrayType;
+      aType.sizeExpr = evalExprsIn(aType.sizeExpr) as Expression;
+      evalExprsIn(aType.baseType);
+      return node;
+    }
+
+    case Op.RECORD_TYPE: {
+      const rType = node as RecordType;
+      evalExprsIn(rType.fields);
+      return node;
+    }
+
+    case Op.FUNCTION_TYPE: {
+      const fType = node as FunctionType;
+      evalExprsIn(fType.parmTypes);
+      evalExprsIn(fType.retType);
+      return node;
+    }
+
+    case Op.NAMED_TYPE: {
+      const nType = node as NamedType;
+      evalExprsIn(nType.typeArgs);
+      return node;
+    }
+
+    case Op.IF_STMT: {
+      const ifStmt = node as IfStmt;
+      ifStmt.expr = evalExprsIn(ifStmt.expr) as Expression;
+      evalExprsIn(ifStmt.thenStmts);
+      evalExprsIn(ifStmt.elseStmts);
+      return node;
+    }
+
+    case Op.ASSIGN_STMT: {
+      const assignStmt = node as AssignStmt;
+      assignStmt.lvalue = evalExprsIn(assignStmt.lvalue) as Expression;
+      assignStmt.expr = evalExprsIn(assignStmt.expr) as Expression;
+      return node;
+    }
+
+    case Op.CALL_STMT: {
+      const callStmt = node as CallStmt;
+      callStmt.expr = evalExprsIn(callStmt.expr) as CallExpr;
+      if (callStmt.expr && callStmt.expr.op !== Op.CALL_EXPR) {
+        error(
+          node,
+          "This built-in function returns a value; it may not be used as a statement"
+        );
+        callStmt.expr = NULL;
+      }
+      return node;
+    }
+
+    case Op.SEND_STMT: {
+      const sendStmt = node as SendStmt;
+      sendStmt.expr = evalExprsIn(sendStmt.expr) as SendExpr;
+      // Cannot happen now: only operators are folded, and they are not
+      // statements.
+      if (sendStmt.expr && sendStmt.expr.op !== Op.SEND_EXPR) {
+        error(
+          node,
+          "This built-in method returns a value; it may not be used as a statement"
+        );
+        sendStmt.expr = NULL;
+      }
+      return node;
+    }
+
+    case Op.WHILE_STMT: {
+      const whileStmt = node as WhileStmt;
+      whileStmt.expr = evalExprsIn(whileStmt.expr) as Expression;
+      evalExprsIn(whileStmt.stmts);
+      return node;
+    }
+
+    case Op.DO_STMT: {
+      const doStmt = node as DoStmt;
+      evalExprsIn(doStmt.stmts);
+      doStmt.expr = evalExprsIn(doStmt.expr) as Expression;
+      return node;
+    }
+
+    case Op.BREAK_STMT:
+      return node;
+
+    case Op.CONTINUE_STMT:
+      return node;
+
+    case Op.RETURN_STMT: {
+      const returnStmt = node as ReturnStmt;
+      returnStmt.expr = evalExprsIn(returnStmt.expr) as Expression;
+      return node;
+    }
+
+    case Op.FOR_STMT: {
+      const forStmt = node as ForStmt;
+      forStmt.lvalue = evalExprsIn(forStmt.lvalue) as Expression;
+      forStmt.expr1 = evalExprsIn(forStmt.expr1) as Expression;
+      forStmt.expr2 = evalExprsIn(forStmt.expr2) as Expression;
+      forStmt.expr3 = evalExprsIn(forStmt.expr3) as Expression;
+      evalExprsIn(forStmt.stmts);
+      return node;
+    }
+
+    case Op.SWITCH_STMT: {
+      const switchStmt = node as SwitchStmt;
+      switchStmt.expr = evalExprsIn(switchStmt.expr) as Expression;
+      evalExprsIn(switchStmt.caseList);
+      evalExprsIn(switchStmt.defaultStmts);
+      return node;
+    }
+
+    case Op.TRY_STMT: {
+      const tryStmt = node as TryStmt;
+      evalExprsIn(tryStmt.stmts);
+      evalExprsIn(tryStmt.catchList);
+      return node;
+    }
+
+    case Op.THROW_STMT: {
+      const throwStmt = node as ThrowStmt;
+      evalExprsIn(throwStmt.argList);
+      return node;
+    }
+
+    case Op.FREE_STMT: {
+      const freeStmt = node as FreeStmt;
+      freeStmt.expr = evalExprsIn(freeStmt.expr) as Expression;
+      return node;
+    }
+
+    case Op.DEBUG_STMT:
+      return node;
+
+    case Op.CASE: {
+      const cas = node as Case;
+      cas.expr = evalExprsIn(cas.expr) as Expression;
+      evalExprsIn(cas.stmts);
+      return node;
+    }
+
+    case Op.CATCH: {
+      const cat = node as Catch;
+      evalExprsIn(cat.parmList);
+      evalExprsIn(cat.stmts);
+      return node;
+    }
+
+    case Op.GLOBAL: {
+      const global = node as Global;
+      evalExprsIn(global.type);
+      global.initExpr = evalExprsIn(global.initExpr) as Expression;
+      return node;
+    }
+
+    case Op.LOCAL: {
+      const local = node as Local;
+      evalExprsIn(local.type);
+      local.initExpr = evalExprsIn(local.initExpr) as Expression;
+      return node;
+    }
+
+    case Op.PARAMETER: {
+      const parm = node as Parameter;
+      evalExprsIn(parm.type);
+      return node;
+    }
+
+    case Op.CLASS_FIELD: {
+      const classField = node as ClassField;
+      evalExprsIn(classField.type);
+      return node;
+    }
+
+    case Op.RECORD_FIELD: {
+      const recordField = node as RecordField;
+      evalExprsIn(recordField.type);
+      return node;
+    }
+
+    case Op.INT_CONST: {
+      return node;
+    }
+
+    case Op.DOUBLE_CONST: {
+      return node;
+    }
+
+    case Op.CHAR_CONST: {
+      return node;
+    }
+
+    case Op.STRING_CONST: {
+      return node;
+    }
+
+    case Op.BOOL_CONST:
+      boolConst = node as BoolConst;
+      return node;
+
+    case Op.NULL_CONST: {
+      return node;
+    }
+
+    case Op.CALL_EXPR: {
+      const callExpr = node as CallExpr;
+      evalExprsIn(callExpr.argList);
+
+      switch (primitiveSymbolOf(callExpr.id)) {
+        case Op.CHAR_TO_INT:
+          if (
+            argCount(callExpr.argList) === 1 &&
+            isCharConst(callExpr.argList.expr)
+          ) {
+            const i: number = (callExpr.argList.expr as CharConst).ivalue;
+            const intConst = new IntConst();
+            intConst.positionAt(node);
+            intConst.ivalue = i;
+            g.changed = true;
+            return intConst;
+          }
+          break;
+
+        case Op.INT_TO_CHAR:
+          if (
+            argCount(callExpr.argList) === 1 &&
+            isIntConst(callExpr.argList.expr)
+          ) {
+            const i: number = (callExpr.argList.expr as IntConst).ivalue;
+            if (i < -128 || i > 255) {
+              error(
+                node,
+                "During the compile-time evaluation of intToChar, the argument was not between -128 and 255"
+              );
+            }
+            const charConst = new CharConst();
+            charConst.positionAt(node);
+            charConst.ivalue = i & 0x000000ff;
+            g.changed = true;
+            return charConst;
+          }
+          break;
+
+        case Op.INT_TO_DOUBLE:
+          if (
+            argCount(callExpr.argList) === 1 &&
+            isIntConst(callExpr.argList.expr)
+          ) {
+            const i: number = (callExpr.argList.expr as IntConst).ivalue;
+            const doubleConst = new DoubleConst();
+            doubleConst.positionAt(node);
+            doubleConst.rvalue = i;
+            g.changed = true;
+            return doubleConst;
+          }
+          break;
+
+        case Op.DOUBLE_TO_INT:
+          if (
+            argCount(callExpr.argList) === 1 &&
+            isDoubleConst(callExpr.argList.expr)
+          ) {
+            const r: number = (callExpr.argList.expr as DoubleConst).rvalue;
+            const intConst = new IntConst();
+            intConst.positionAt(node);
+            intConst.ivalue = truncateToInt(r);
+            g.changed = true;
+            return intConst;
+          }
+          break;
+
+        case Op.POS_INF: {
+          if (argCount(callExpr.argList) !== 0) {
+            error(callExpr, "Primitive POS_INF expects no arguments");
+          }
+          const doubleConst = new DoubleConst();
+          doubleConst.positionAt(node);
+          const r: number = 0.0;
+          doubleConst.rvalue = 1.0 / r;
+          g.changed = true;
+          return doubleConst;
+        }
+
+        case Op.NEG_INF: {
+          if (argCount(callExpr.argList) !== 0) {
+            error(callExpr, "Primitive NEG_INF expects no arguments");
+          }
+          const doubleConst = new DoubleConst();
+          doubleConst.positionAt(node);
+          const r: number = 0.0;
+          doubleConst.rvalue = -1.0 / r;
+          g.changed = true;
+          return doubleConst;
+        }
+
+        case Op.NEG_ZERO: {
+          if (argCount(callExpr.argList) !== 0) {
+            error(callExpr, "Primitive NEG_ZERO expects no arguments");
+          }
+          const doubleConst = new DoubleConst();
+          doubleConst.positionAt(node);
+          const r: number = 0.0;
+          doubleConst.rvalue = -1.0 * r;
+          g.changed = true;
+          return doubleConst;
+        }
+
+        // I_IS_ZERO and I_NOT_ZERO are not folded, as in the C++.
+      }
+      return node;
+    }
+
+    case Op.SEND_EXPR: {
+      const sendExpr = node as SendExpr;
+      sendExpr.receiver = evalExprsIn(sendExpr.receiver) as Expression;
+      evalExprsIn(sendExpr.argList);
+
+      switch (primitiveSymbolOf(sendExpr.selector)) {
+        case Op.PLUS:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = (i + j) | 0;
+              if (i < 0 && j < 0) {
+                overflow = ((i + j) | 0) >= 0;
+              } else if (i > 0 && j > 0) {
+                overflow = ((i + j) | 0) <= 0;
+              } else {
+                overflow = false;
+              }
+              if (overflow) {
+                error(
+                  node,
+                  "Overflow detected during compile-time evaluation of integer addition"
+                );
+              }
+              g.changed = true;
+              return intConst;
+            }
+          } else if (isDoubleConst(sendExpr.receiver)) {
+            const d: number = (sendExpr.receiver as DoubleConst).rvalue;
+            if (sendExpr.argList && isDoubleConst(sendExpr.argList.expr)) {
+              const d2: number = (sendExpr.argList.expr as DoubleConst).rvalue;
+              const doubleConst = new DoubleConst();
+              doubleConst.positionAt(node);
+              doubleConst.rvalue = d + d2;
+              if (Number.isNaN(doubleConst.rvalue)) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this double addition operation, the result was not-a-number"
+                );
+              }
+              g.changed = true;
+              return doubleConst;
+            }
+          }
+          break;
+
+        case Op.MINUS:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = (i - j) | 0;
+              if (i >= 0 && j < 0) {
+                overflow = ((i - j) | 0) <= 0;
+              } else if (i < 0 && j > 0) {
+                overflow = ((i - j) | 0) >= 0;
+              } else {
+                overflow = false;
+              }
+              if (overflow) {
+                error(
+                  node,
+                  "Overflow detected during compile-time evaluation of integer subtraction"
+                );
+              }
+              g.changed = true;
+              return intConst;
+            }
+          } else if (isDoubleConst(sendExpr.receiver)) {
+            const d: number = (sendExpr.receiver as DoubleConst).rvalue;
+            if (sendExpr.argList && isDoubleConst(sendExpr.argList.expr)) {
+              const d2: number = (sendExpr.argList.expr as DoubleConst).rvalue;
+              const doubleConst = new DoubleConst();
+              doubleConst.positionAt(node);
+              doubleConst.rvalue = d - d2;
+              if (Number.isNaN(doubleConst.rvalue)) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this double subtraction operation, the result was not-a-number"
+                );
+              }
+              g.changed = true;
+              return doubleConst;
+            }
+          }
+          break;
+
+        case Op.UNARY_MINUS:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList === NULL) {
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              if (i === -0x80000000) {
+                error(
+                  node,
+                  "Overflow detected during compile-time evaluation of -(0x80000000)"
+                );
+                g.changed = true;
+                return sendExpr.receiver;
+              }
+              intConst.ivalue = -i | 0;
+              g.changed = true;
+              return intConst;
+            }
+          } else if (isDoubleConst(sendExpr.receiver)) {
+            const d: number = (sendExpr.receiver as DoubleConst).rvalue;
+            if (sendExpr.argList === NULL) {
+              const doubleConst = new DoubleConst();
+              doubleConst.positionAt(node);
+              doubleConst.rvalue = -d;
+              g.changed = true;
+              return doubleConst;
+            }
+          }
+          break;
+
+        case Op.STAR:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = Math.imul(i, j);
+              if (i * j !== Math.imul(i, j)) {
+                error(
+                  node,
+                  "Overflow detected during compile-time evaluation of integer multiplication"
+                );
+              }
+              g.changed = true;
+              return intConst;
+            }
+          } else if (isDoubleConst(sendExpr.receiver)) {
+            const d: number = (sendExpr.receiver as DoubleConst).rvalue;
+            if (sendExpr.argList && isDoubleConst(sendExpr.argList.expr)) {
+              const d2: number = (sendExpr.argList.expr as DoubleConst).rvalue;
+              const doubleConst = new DoubleConst();
+              doubleConst.positionAt(node);
+              doubleConst.rvalue = d * d2;
+              if (Number.isNaN(doubleConst.rvalue)) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this double multiplication operation, the result was not-a-number"
+                );
+              }
+              g.changed = true;
+              return doubleConst;
+            }
+          }
+          break;
+
+        case Op.SLASH:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (j === 0) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this integer division operation, the divisor was found to be zero"
+                );
+              }
+              if (i === -0x80000000 && j === -1) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this integer division operation, overflow occurred"
+                );
+              }
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = divide(i, j).quo;
+              g.changed = true;
+              return intConst;
+            }
+          } else if (isDoubleConst(sendExpr.receiver)) {
+            const d: number = (sendExpr.receiver as DoubleConst).rvalue;
+            if (sendExpr.argList && isDoubleConst(sendExpr.argList.expr)) {
+              const d2: number = (sendExpr.argList.expr as DoubleConst).rvalue;
+              const doubleConst = new DoubleConst();
+              doubleConst.positionAt(node);
+              doubleConst.rvalue = d / d2;
+              if (Number.isNaN(doubleConst.rvalue)) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this double division operation, the result was not-a-number"
+                );
+              }
+              g.changed = true;
+              return doubleConst;
+            }
+          }
+          break;
+
+        case Op.PERCENT:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (j === 0) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this integer remainder operation, the divisor was found to be zero"
+                );
+              }
+              if (i === -0x80000000 && j === -1) {
+                error(
+                  node,
+                  "During the compile-time evaluation of this integer remainder operation, overflow occurred"
+                );
+              }
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = divide(i, j).rem;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+
+        case Op.UNARY_BANG:
+          if (isBoolConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as BoolConst).ivalue;
+            if (sendExpr.argList === NULL) {
+              if (i) {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList === NULL) {
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = ~i;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+
+        case Op.BAR_BAR:
+          if (isBoolConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as BoolConst).ivalue;
+            if (sendExpr.argList && isBoolConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as BoolConst).ivalue;
+              if (i || j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          break;
+
+        case Op.AMP_AMP:
+          if (isBoolConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as BoolConst).ivalue;
+            if (sendExpr.argList && isBoolConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as BoolConst).ivalue;
+              if (i && j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          break;
+
+        case Op.EQUAL_EQUAL:
+          if (isBoolConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as BoolConst).ivalue;
+            if (sendExpr.argList && isBoolConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as BoolConst).ivalue;
+              if (i === j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (i === j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && i === 0) {
+              g.changed = true;
+              return insertIntIsZero(sendExpr.argList.expr);
+            }
+          }
+          if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+            const i: number = (sendExpr.argList.expr as IntConst).ivalue;
+            if (i === 0) {
+              g.changed = true;
+              return insertIntIsZero(sendExpr.receiver);
+            }
+          }
+          break;
+
+        case Op.NOT_EQUAL:
+          if (isBoolConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as BoolConst).ivalue;
+            if (sendExpr.argList && isBoolConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as BoolConst).ivalue;
+              if (i !== j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (i !== j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && i === 0) {
+              g.changed = true;
+              return insertIntNotZero(sendExpr.argList.expr);
+            }
+          }
+          if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+            const i: number = (sendExpr.argList.expr as IntConst).ivalue;
+            if (i === 0) {
+              g.changed = true;
+              return insertIntNotZero(sendExpr.receiver);
+            }
+          }
+          break;
+
+        case Op.BAR:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = i | j;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+
+        case Op.AMP:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = i & j;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+
+        case Op.CARET:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = i ^ j;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+
+        case Op.LESS:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (i < j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          break;
+
+        case Op.LESS_EQUAL:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (i <= j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          break;
+
+        case Op.GREATER:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (i > j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          break;
+
+        case Op.GREATER_EQUAL:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (i >= j) {
+                boolConst = new BoolConst(1);
+                boolConst.positionAt(node);
+              } else {
+                boolConst = new BoolConst(0);
+                boolConst.positionAt(node);
+              }
+              g.changed = true;
+              return boolConst;
+            }
+          }
+          break;
+
+        case Op.LESS_LESS:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (j > 31 || j < 0) {
+                error(
+                  node,
+                  "During the compile-time evaluation of shift-left-logical, the shift amount was not between 0 and 31"
+                );
+              }
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = i << j;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+
+        case Op.GREATER_GREATER:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (j > 31 || j < 0) {
+                error(
+                  node,
+                  "During the compile-time evaluation of shift-right-arithmetic, the shift amount was not between 0 and 31"
+                );
+              }
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = i >> j;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+
+        case Op.GREATER_GREATER_GREATER:
+          if (isIntConst(sendExpr.receiver)) {
+            const i: number = (sendExpr.receiver as IntConst).ivalue;
+            if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
+              const j: number = (sendExpr.argList.expr as IntConst).ivalue;
+              if (j > 31 || j < 0) {
+                error(
+                  node,
+                  "During the compile-time evaluation of shift-right-logical, the shift amount was not between 0 and 31"
+                );
+              }
+              const intConst = new IntConst();
+              intConst.positionAt(node);
+              intConst.ivalue = (i >>> j) | 0;
+              g.changed = true;
+              return intConst;
+            }
+          }
+          break;
+      }
+      return node;
+    }
+
+    case Op.SELF_EXPR: {
+      return node;
+    }
+
+    case Op.SUPER_EXPR: {
+      return node;
+    }
+
+    case Op.FIELD_ACCESS: {
+      const fieldAccess = node as FieldAccess;
+      fieldAccess.expr = evalExprsIn(fieldAccess.expr) as Expression;
+      return node;
+    }
+
+    case Op.ARRAY_ACCESS: {
+      const arrayAccess = node as ArrayAccess;
+      arrayAccess.arrayExpr = evalExprsIn(arrayAccess.arrayExpr) as Expression;
+      arrayAccess.indexExpr = evalExprsIn(arrayAccess.indexExpr) as Expression;
+      return node;
+    }
+
+    case Op.CONSTRUCTOR: {
+      const constructor = node as Constructor;
+      evalExprsIn(constructor.type);
+      evalExprsIn(constructor.countValueList);
+      evalExprsIn(constructor.fieldInits);
+      return node;
+    }
+
+    case Op.CLOSURE_EXPR: {
+      // Its function is in "header.closures".
+      return node;
+    }
+
+    case Op.VARIABLE_EXPR: {
+      const varExpr = node as VariableExpr;
+      if (varExpr.myDef) {
+        const constDecl = varExpr.myDef as ConstDecl;
+        if (constDecl.op === Op.CONST_DECL && constDecl.expr.op) {
+          if (
+            constDecl.expr.op === Op.CHAR_CONST ||
+            constDecl.expr.op === Op.INT_CONST ||
+            constDecl.expr.op === Op.DOUBLE_CONST ||
+            constDecl.expr.op === Op.BOOL_CONST ||
+            constDecl.expr.op === Op.NULL_CONST ||
+            constDecl.expr.op === Op.STRING_CONST
+          ) {
+            g.changed = true;
+            return valueUsedAt(constDecl.expr, varExpr.tokn);
+          } else {
+            // The constant has no value yet; a later pass may find it.
+          }
+        }
+      }
+      return node;
+    }
+
+    case Op.AS_PTR_TO_EXPR: {
+      const asPtrToExpr = node as AsPtrToExpr;
+      asPtrToExpr.expr = evalExprsIn(asPtrToExpr.expr) as Expression;
+      evalExprsIn(asPtrToExpr.type);
+      return node;
+    }
+
+    case Op.AS_INTEGER_EXPR: {
+      const asIntegerExpr = node as AsIntegerExpr;
+      asIntegerExpr.expr = evalExprsIn(asIntegerExpr.expr) as Expression;
+      return node;
+    }
+
+    case Op.ARRAY_SIZE_EXPR: {
+      const arraySizeExpr = node as ArraySizeExpr;
+      arraySizeExpr.expr = evalExprsIn(arraySizeExpr.expr) as Expression;
+      return node;
+    }
+
+    case Op.IS_INSTANCE_OF_EXPR: {
+      const isInstanceOfExpr = node as IsInstanceOfExpr;
+      isInstanceOfExpr.expr = evalExprsIn(isInstanceOfExpr.expr) as Expression;
+      evalExprsIn(isInstanceOfExpr.type);
+      return node;
+    }
+
+    case Op.IS_KIND_OF_EXPR: {
+      const isKindOfExpr = node as IsKindOfExpr;
+      isKindOfExpr.expr = evalExprsIn(isKindOfExpr.expr) as Expression;
+      evalExprsIn(isKindOfExpr.type);
+      return node;
+    }
+
+    case Op.SIZE_OF_EXPR: {
+      const sizeOfExpr = node as SizeOfExpr;
+      evalExprsIn(sizeOfExpr.type);
+      const i: number = sizeInBytesOfWhole(sizeOfExpr.type, node, 0); // wantPrinting = 0
+      // "checkTypes" reports the error if there is one.
+      if (i >= 0) {
+        const intConst = new IntConst();
+        intConst.positionAt(node);
+        intConst.ivalue = i;
+        g.changed = true;
+        return intConst;
+      }
+      return node;
+    }
+
+    case Op.DYNAMIC_CHECK: {
+      const dynamicCheck = node as DynamicCheck;
+      evalExprsIn(dynamicCheck.expr);
+      return node;
+    }
+
+    case Op.ARGUMENT: {
+      const arg = node as Argument;
+      arg.expr = evalExprsIn(arg.expr) as Expression;
+      return node;
+    }
+
+    case Op.COUNT_VALUE: {
+      const countValue = node as CountValue;
+      countValue.count = evalExprsIn(countValue.count) as Expression;
+      countValue.value = evalExprsIn(countValue.value) as Expression;
+      return node;
+    }
+
+    case Op.FIELD_INIT: {
+      const fieldInit = node as FieldInit;
+      fieldInit.expr = evalExprsIn(fieldInit.expr) as Expression;
+      return node;
+    }
+
+    default:
+      programLogicError("Unkown op in evalExprsIn");
+  }
+}
+
+export function isIntConst(node: AstNode): boolean {
+  if (node && node.op === Op.INT_CONST) {
+    return true;
+  }
+  return false;
+}
+
+export function isCharConst(node: AstNode): boolean {
+  if (node && node.op === Op.CHAR_CONST) {
+    return true;
+  }
+  return false;
+}
+
+export function isBoolConst(node: AstNode): boolean {
+  if (node && node.op === Op.BOOL_CONST) {
+    return true;
+  }
+  return false;
+}
+
+export function isDoubleConst(node: AstNode): boolean {
+  if (node && node.op === Op.DOUBLE_CONST) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Not in the C++, which shares the node: a copy that remembers where the name
+ * of the constant was.
+ */
+function valueUsedAt(value: Expression, tokn: Token): Expression {
+  const copy = Object.create(Object.getPrototypeOf(value)) as Expression;
+  return Object.assign(copy, value, { usedAt: tokn });
+}
+
+/**
+ * The quotient is rounded down, so the remainder has the same sign as "b".
+ * Both are 0 if "b" is.
+ */
+function divide(a: number, b: number): { quo: number; rem: number } {
+  if (b === 0) return { quo: 0, rem: 0 };
+  let quo = (a / b) | 0;
+  let rem = a % b | 0;
+  if (rem !== 0 && rem < 0 !== b < 0) {
+    quo--;
+    rem = rem + b;
+  }
+  return { quo, rem };
+}
+
+/**
+ * Rounds toward zero.  A value that does not fit in an int becomes -2147483648,
+ * which is what the compiler produces on x86.
+ */
+function truncateToInt(d: number): number {
+  const i = Math.trunc(d);
+  return i >= -2147483648 && i <= 2147483647 ? i | 0 : -2147483648;
+}

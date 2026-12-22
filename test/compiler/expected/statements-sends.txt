@@ -1,0 +1,81 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:18: *****  ERROR at 'name': There is no method for this method prototype
+T.h:19: *****  ERROR at 'init': There is no method for this method prototype
+T.h:20: *****  ERROR at 'grow': There is no method for this method prototype
+T.h:21: *****  ERROR at 'at': There is no method for this method prototype
+T.h:22: *****  ERROR at "+": There is no method for this method prototype
+T.h:23: *****  ERROR at "-": There is no method for this method prototype
+T.h:38: *****  ERROR at 'set': There is no method for this method prototype
+T.h:39: *****  ERROR at 'get': There is no method for this method prototype
+T.k:13: *****  ERROR at 'j': This variable was never used in this function; please eliminate it or comment it out
+T.k:14: *****  ERROR at 'c': This variable was never used in this function; please eliminate it or comment it out
+T.k:15: *****  ERROR at 'b': This variable was never used in this function; please eliminate it or comment it out
+T.k:16: *****  ERROR at 'd': This variable was never used in this function; please eliminate it or comment it out
+T.k:18: *****  ERROR at 's': This variable was never used in this function; please eliminate it or comment it out
+T.k:22: *****  ERROR at 'stu': This variable was never used in this function; please eliminate it or comment it out
+T.k:23: *****  ERROR at 'rock': This variable was never used in this function; please eliminate it or comment it out
+T.k:25: *****  ERROR at 'pp': This variable was never used in this function; please eliminate it or comment it out
+T.k:26: *****  ERROR at 'arr': This variable was never used in this function; please eliminate it or comment it out
+T.k:27: *****  ERROR at 'arr4': This variable was never used in this function; please eliminate it or comment it out
+T.k:28: *****  ERROR at 'arrs': This variable was never used in this function; please eliminate it or comment it out
+T.k:29: *****  ERROR at 'arrp': This variable was never used in this function; please eliminate it or comment it out
+T.k:31: *****  ERROR at 'fn': This variable was never used in this function; please eliminate it or comment it out
+T.k:32: *****  ERROR at 's1': This variable was never used in this function; please eliminate it or comment it out
+T.k:33: *****  ERROR at 's2': This variable was never used in this function; please eliminate it or comment it out
+T.k:34: *****  ERROR at 'v': This variable was never used in this function; please eliminate it or comment it out
+T.k:36: *****  ERROR at 'str': This variable was never used in this function; please eliminate it or comment it out
+T.k:5: *****  ERROR at 'c': The type of this parameter does not match the type of the corresponding parameter in the prototype
+T.k:5:              at 'add': Here is the function
+T.k:5:              The parameter type in the function is: bool
+T.h:50:              The parameter type in the function prototype is: int
+T.k:5: *****  ERROR at 'c': The name of this parameter does not match the name of the corresponding parameter in the function prototype
+T.k:5:              at 'add': Here is the function
+T.h:50:              at 'b': Here is the name used in the function prototype
+T.k:5: *****  ERROR at 'add': The return type of this function does not match the corresponding prototype
+T.k:5:              The return type in the function is: bool
+T.h:50:              The return type in the function prototype is: int
+T.k:6: *****  ERROR at 'a': The value in this RETURN statement does not have the type being returned by this method/function
+T.k:5:              The type of the expression is: int
+T.k:5:              The expected type is: bool
+T.k:8: *****  ERROR at 'noArgs': This function does not have the same number of parameters as the corresponding prototype
+T.h:51:              at 'noArgs': Here is the prototype
+T.k:39: *****  ERROR at 'nope': This message is not understood by this type of receiver (2)
+T.k:17:              The type of the receiver is: Person
+T.k:40: *****  ERROR at 'init': You are missing one or more arguments in this message-send
+T.h:19:              at 'a': Here is a parameter for which there is no argument
+T.k:40: *****  ERROR at 'init': This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing
+T.h:19:              Here is the type returned: ptr to Person
+T.k:41: *****  ERROR at TRUE: The type of this argument is not assignable to the type of the corresponding parameter
+T.k:0:              The type of the expression is: bool
+T.h:19:              The expected type is: int
+T.k:41: *****  ERROR at 'init': This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing
+T.h:19:              Here is the type returned: ptr to Person
+T.k:42: *****  ERROR at 'init': You have supplied too many arguments in this message-send
+T.h:19:              at 'init': Here is the method prototype
+T.k:42: *****  ERROR at 'init': This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing
+T.h:19:              Here is the type returned: ptr to Person
+T.k:45: *****  ERROR at 2.5: The type of this argument is not assignable to the type of the corresponding parameter
+T.k:0:              The type of the expression is: double
+T.h:21:              The expected type is: char
+T.k:46: *****  ERROR at 'at': This message is not understood by this type of receiver (2)
+T.k:17:              The type of the receiver is: Person
+T.k:47: *****  ERROR at "+": This built-in operator expects the right operand to be an int
+T.k:47: *****  ERROR at "+": The expression on the righthand side of this assignment does not have the correct type
+T.k:17:              The type of the expression is: ptr to Person
+T.k:13:              The expected type is: int
+T.k:50: *****  ERROR at 'foo': This message is not understood by this type of receiver (1)
+T.k:13:              The type of the receiver is: int
+T.k:51: *****  ERROR at 'foo': This message is not understood by this type of receiver (1)
+T.k:0:              The type of the receiver is: typeOfNull
+T.k:52: *****  ERROR at 'name': This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing
+T.h:9:              Here is the type returned: ptr to array [*] of char
+T.k:54: *****  ERROR at 'r': The type of this argument is not assignable to the type of the corresponding parameter
+T.k:19:              The type of the expression is: ptr to Rock
+T.k:30:              The expected type is: ptr to Person
+T.k:56: *****  ERROR at 'foo': This message is not understood by this type of receiver (1)
+T.k:35:              The type of the receiver is: anyType
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+
+**********  50 errors detected!  **********

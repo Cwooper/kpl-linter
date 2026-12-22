@@ -1,0 +1,55 @@
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class Person
+    superclass Object
+    fields
+      age: int
+      next: ptr to Person
+  endClass
+  type
+    Point = record x: int y: int endRecord
+  errors
+    Bad (num: int, who: ptr to Person)
+    Worse ()
+  functions
+    main ()
+    f1 (a: int) returns int
+    f2 (a: int) returns int
+    f3 (a: int) returns int
+    f4 (a: int) returns int
+    f5 (a: int) returns int
+endHeader
+--- T.k
+code T
+  function main ()
+    var
+      i, j: int
+      i: bool
+      main: int
+      e: double
+      p: ptr to Person
+      q: ptr to Point
+      c: char
+      a: ptr to array of int
+      try
+        throw Bad (1, p)
+        throw Bad (1)
+        throw Bad (true, 1, 2)
+        throw Nope ()
+        throw Worse ()
+        i = 1
+      catch Bad (x: int, y: ptr to Person): i = x
+      catch Bad (x: int, y: ptr to Person): i = x
+      catch Bad (x: bool, y: ptr to int): i = 1
+      catch Bad (x: int): i = 1
+      catch Nope (): i = 1
+      catch Worse (): i = 1 throw Worse ()
+      endTry
+      try i = 1 endTry
+    endFunction
+endCode

@@ -1,0 +1,25 @@
+--- T.h
+header T
+  var
+    a, 3, b: int
+    c, type: int
+  enum RED = 1, GREEN = , BLUE = 3
+  type
+    A = array of
+  type
+    B = array [3] of
+  type
+    C = function int
+  type
+    D = ptr to function (x: int) returns int
+  type
+    E = ptr to function (int, y: int)
+  class Object
+    fields
+      f: int = )
+      g: int = 3
+  endClass
+endHeader
+--- T.k
+code T
+endCode

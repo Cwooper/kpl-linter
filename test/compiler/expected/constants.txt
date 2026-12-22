@@ -1,0 +1,102 @@
+T.h:51: *****  ERROR at 'NOPE': This variable name is undefined at this point
+T.h:3: *****  ERROR at "/": During the compile-time evaluation of this integer division operation, the divisor was found to be zero
+T.h:4: *****  ERROR at "%": During the compile-time evaluation of this integer remainder operation, the divisor was found to be zero
+T.h:5: *****  ERROR at "+": Overflow detected during compile-time evaluation of integer addition
+T.h:6: *****  ERROR at "-": Overflow detected during compile-time evaluation of integer subtraction
+T.h:7: *****  ERROR at "-": Overflow detected during compile-time evaluation of -(0x80000000)
+T.h:8: *****  ERROR at "*": Overflow detected during compile-time evaluation of integer multiplication
+T.h:9: *****  ERROR at "<<": During the compile-time evaluation of shift-left-logical, the shift amount was not between 0 and 31
+T.h:10: *****  ERROR at ">>": During the compile-time evaluation of shift-right-arithmetic, the shift amount was not between 0 and 31
+T.h:11: *****  ERROR at ">>>": During the compile-time evaluation of shift-right-logical, the shift amount was not between 0 and 31
+T.h:13: *****  ERROR at "/": During the compile-time evaluation of this double division operation, the result was not-a-number
+T.h:14: *****  ERROR at "*": During the compile-time evaluation of this double multiplication operation, the result was not-a-number
+T.h:15: *****  ERROR at "+": During the compile-time evaluation of this double addition operation, the result was not-a-number
+T.h:16: *****  ERROR at "-": During the compile-time evaluation of this double subtraction operation, the result was not-a-number
+T.h:17: *****  ERROR at 'intToChar': During the compile-time evaluation of intToChar, the argument was not between -128 and 255
+T.h:18: *****  ERROR at 'intToChar': During the compile-time evaluation of intToChar, the argument was not between -128 and 255
+T.h:34: *****  ERROR at 'posInf': Primitive POS_INF expects no arguments
+T.h:35: *****  ERROR at 'negInf': Primitive NEG_INF expects no arguments
+T.h:36: *****  ERROR at 'negZero': Primitive NEG_ZERO expects no arguments
+T.h:80: *****  ERROR at "/": During the compile-time evaluation of this integer division operation, the divisor was found to be zero
+T.h:73: *****  ERROR at 'v1': The number of array elements must be greater than zero
+T.h:74: *****  ERROR at 'v2': The number of array elements must be greater than zero
+T.h:75: *****  ERROR at 'v3': The size of this array exceeds 2147483647 bytes
+T.h:77: *****  ERROR at 'v5': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.h:78: *****  ERROR at 'v6': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.h:79: *****  ERROR at 'v7': I am unable to determine the size of this variable since the number of array elements is unspecified; use something like 'array [100] of ...'
+T.h:79: *****  ERROR at 'v7': I am unable to determine the size of this variable (since I am unable to determine the size of the array elements)
+T.h:70: *****  ERROR at ARRAY: I am unable to determine the size of this variable since the number of array elements is unspecified; use something like 'array [100] of ...'
+T.h:24: *****  ERROR at 'intToDouble': Primitive INT_TO_DOUBLE expects exactly one argument
+T.h:24: *****  ERROR at 'X': Unable to determine the value of this constant at compile-time
+T.h:25: *****  ERROR at 1: Primitive INT_TO_DOUBLE expects its argument to be of type int
+T.k:0:              The type of the expression is: double
+T.k:0:              The expected type is: int
+T.h:25: *****  ERROR at 'Y': Unable to determine the value of this constant at compile-time
+T.h:26: *****  ERROR at TRUE: Primitive DOUBLE_TO_INT expects its argument to be of type double
+T.k:0:              The type of the expression is: bool
+T.k:0:              The expected type is: double
+T.h:26: *****  ERROR at 'Z': Unable to determine the value of this constant at compile-time
+T.h:27: *****  ERROR at 'doubleToInt': Primitive DOUBLE_TO_INT expects exactly one argument
+T.h:27: *****  ERROR at 'A1': Unable to determine the value of this constant at compile-time
+T.h:28: *****  ERROR at 'charToInt': Primitive CHAR_TO_INT expects exactly one argument
+T.h:28: *****  ERROR at 'B1': Unable to determine the value of this constant at compile-time
+T.h:29: *****  ERROR at '1': Primitive CHAR_TO_INT expects its argument to be of type char
+T.k:0:              The type of the expression is: int
+T.k:0:              The expected type is: char
+T.h:29: *****  ERROR at 'C1': Unable to determine the value of this constant at compile-time
+T.h:30: *****  ERROR at 'intToChar': Primitive INT_TO_CHAR expects exactly one argument
+T.h:30: *****  ERROR at 'D1': Unable to determine the value of this constant at compile-time
+T.h:31: *****  ERROR at TRUE: Primitive INT_TO_CHAR expects its argument to be of type int
+T.k:0:              The type of the expression is: bool
+T.k:0:              The expected type is: int
+T.h:31: *****  ERROR at 'E1': Unable to determine the value of this constant at compile-time
+T.h:32: *****  ERROR at 'ptrToBool': Primitive PTR_TO_BOOL expects exactly one argument
+T.h:32: *****  ERROR at 'F1': Unable to determine the value of this constant at compile-time
+T.h:33: *****  ERROR at '1': Primitive PTR_TO_BOOL expects its argument to be of type ptr
+T.k:0:              The type of the expression is: int
+T.k:0:              The expected type is: ptr to anyType
+T.h:33: *****  ERROR at 'G1': Unable to determine the value of this constant at compile-time
+T.h:37: *****  ERROR at 'iIsZero': Primitive I_IS_ZERO expects exactly one argument
+T.h:37: *****  ERROR at 'K1': Unable to determine the value of this constant at compile-time
+T.h:38: *****  ERROR at 'iNotZero': Primitive I_NOT_ZERO expects exactly one argument
+T.h:38: *****  ERROR at 'L1': Unable to determine the value of this constant at compile-time
+T.h:39: *****  ERROR at 'M1': Unable to determine the value of this constant at compile-time
+T.h:43: *****  ERROR at 'Q1': Unable to determine the value of this constant at compile-time
+T.h:44: *****  ERROR at 'R1': Unable to determine the value of this constant at compile-time
+T.h:46: *****  ERROR at "~": This message is not understood by this type of receiver (1)
+T.k:0:              The type of the receiver is: int
+T.h:46: *****  ERROR at 'T1': Unable to determine the value of this constant at compile-time
+T.h:50: *****  ERROR at "+": This built-in operator expects the right operand to be char, int or double
+T.h:50: *****  ERROR at 'X1': Unable to determine the value of this constant at compile-time
+T.h:51: *****  ERROR at 'Y1': Unable to determine the value of this constant at compile-time
+T.h:52: *****  ERROR at 'Z2': Something is wrong with this expression; there should be another error message concerning the problem
+T.h:52: *****  ERROR at 'Z1': Unable to determine the value of this constant at compile-time
+T.h:53: *****  ERROR at 'Z1': Something is wrong with this expression; there should be another error message concerning the problem
+T.h:53: *****  ERROR at 'Z2': Unable to determine the value of this constant at compile-time
+T.h:57: *****  ERROR at 'D2': Unable to determine the value of this constant at compile-time
+T.h:59: *****  ERROR at 'F2': Unable to determine the value of this constant at compile-time
+T.h:60: *****  ERROR at NULL: Primitive I_IS_ZERO expects its argument to be of type int
+T.k:0:              The type of the expression is: typeOfNull
+T.k:0:              The expected type is: int
+T.h:60: *****  ERROR at 'G2': Unable to determine the value of this constant at compile-time
+T.h:78: *****  ERROR at '3': The initializing expression does not have the correct type
+T.k:0:              The type of the expression is: int
+T.h:78:              The expected type is: A8 = array [...] of int
+T.h:81: *****  ERROR at 'v8': The initializing expression for this global variable could not be evaluated at compile-time
+T.h:81:              at 'foo': The problem is here
+T.h:82: *****  ERROR at 'v9': The initializing expression for this global variable could not be evaluated at compile-time
+T.h:82:              at 'vv': The problem is here
+T.h:85: *****  ERROR at NEW: You have failed to provide an initial value for some field in this record
+T.h:71:              at 'c': Here is the missing field
+T.h:85: *****  ERROR at NEW: You have failed to provide an initial value for some field in this record
+T.h:71:              at 'd': Here is the missing field
+T.h:86: *****  ERROR at '300': The initializing expression does not have the correct type
+T.k:0:              The type of the expression is: int
+T.h:86:              The expected type is: char
+T.h:68: *****  ERROR at 'Q1': Something is wrong with this expression; there should be another error message concerning the problem
+T.h:68: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.h:69: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.k:5: *****  ERROR at 'main': The 'main' function must not have any parameters
+T.k:5: *****  ERROR at 'main': The 'main' function must not return a result
+
+**********  79 errors detected!  **********

@@ -1,0 +1,13 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+********************************************************************
+*****
+*****  PROGRAM LOGIC ERROR
+*****
+*****  It appears that this compiler contains a software bug.
+*****  I apologize for the inconvenience it causes you.
+*****
+*****  Error message: "In isSubType: This must be a CLASS_DEF or INTERFACE"
+*****
+********************************************************************
+
+**********  2 errors detected!  **********

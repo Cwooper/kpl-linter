@@ -1,0 +1,10 @@
+crashes: it computes 0x80000000 / -1, which traps on x86
+--- T.h
+header T
+  const
+    A = 0x80000000 / -1
+    B = 0x80000000 % -1
+endHeader
+--- T.k
+code T
+endCode

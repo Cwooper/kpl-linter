@@ -1,0 +1,40 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class C
+    superclass Object
+    methods
+      infix && (a: int) returns int
+      infix || (a: int) returns int
+      infix + (a: int) returns int
+      infix - (a: int) returns int
+      infix == (a: int) returns int
+      infix != (a: int) returns int
+      infix ++ (a: int) returns int
+      prefix ! () returns int
+      prefix & () returns int
+      prefix * () returns int
+      prefix - () returns int
+      -- the same name with another kind
+      foo ()
+      at: (x: int)
+  endClass
+  interface I
+    messages
+      infix == (a: int) returns int
+      prefix * () returns int
+  endInterface
+endHeader
+--- T.k
+code T
+  behavior C
+    method infix + (a: int) returns int
+      return 1
+      endMethod
+  endBehavior
+endCode

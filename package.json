@@ -66,6 +66,16 @@
         "path": "./syntaxes/blitz-asm.tmLanguage.json"
       }
     ],
+    "configuration": {
+      "title": "KPL",
+      "properties": {
+        "kpl-linter.unsafe": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow unsafe language constructs, as the compiler's -unsafe option does. Only used if the makefile next to a package does not settle it."
+        }
+      }
+    },
     "configurationDefaults": {
       "[blitz-asm]": {
         "editor.tabSize": 8
@@ -73,20 +83,31 @@
     }
   },
   "main": "./out/extension.js",
+  "files": [
+    "out/**/*.js",
+    "assets",
+    "syntaxes",
+    "language-configuration-*.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
+    "test": "node --test test/*.test.js test/compiler/*.test.js",
     "lint": "eslint src --ext ts",
     "package": "vsce package",
     "publish": "vsce publish"
   },
   "devDependencies": {
-    "@types/vscode": "^1.96.0",
     "@types/node": "^16.x",
+    "@types/vscode": "^1.96.0",
     "@typescript-eslint/eslint-plugin": "^6.x",
     "@typescript-eslint/parser": "^6.x",
+    "@vscode/vsce": "^4.1.1",
     "eslint": "^8.x",
     "typescript": "^5.x"
   },

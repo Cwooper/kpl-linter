@@ -1,0 +1,4 @@
+T.k:2: *****  SYNTAX ERROR at EOF: Expecting a statement here - EOF encountered
+T.k:2: *****  SYNTAX ERROR: Unexpected EOF... aborting
+
+**********  1 error detected!  **********

@@ -1,0 +1,6 @@
+--- T.h
+header T
+endHeader
+--- T.k
+code T
+  const A = "\x4

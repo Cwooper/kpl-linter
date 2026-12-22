@@ -1,0 +1,47 @@
+--- T.h
+header T
+  uses A renaming x to y y to z, B renaming 1 to b
+  class Object [T: int]
+    superclass Foo
+    methods
+      foo ()
+  endClass
+  class A1 junk
+    implements I, 3
+    junk superclass Object
+    implements J
+    junk fields
+      a, if: int
+      b: int = 3
+    junk methods
+      infix (a: int) returns int
+      infix + () returns int
+      infix - (a, b: int) returns int
+      infix * (a: int) returns void
+      infix / (a: int)
+      prefix (a: int) returns int
+      prefix ! ) returns int
+      prefix ~ () returns void
+      prefix @ ()
+      at: (x: int) put: (y int) return int
+      at: ( : int) put: (y: ) returns void
+      foo bar
+      m () returns void
+      n () return int
+      method z ()
+      3
+  endClass
+  class B1
+    superclass Object
+    messages
+      foo ()
+  endClass
+  class C1
+    methods
+      foo ()
+  endClass
+  class
+endHeader
+--- T.k
+code T
+endCode

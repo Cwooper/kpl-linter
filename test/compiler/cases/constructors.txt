@@ -1,0 +1,69 @@
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class Person
+    superclass Object
+    fields
+      age: int
+      next: ptr to Person
+  endClass
+  type
+    Point = record x: int y: int endRecord
+  errors
+    Bad (num: int, who: ptr to Person)
+    Worse ()
+  functions
+    main ()
+    f1 (a: int) returns int
+    f2 (a: int) returns int
+    f3 (a: int) returns int
+    f4 (a: int) returns int
+    f5 (a: int) returns int
+endHeader
+--- T.k
+code T
+  function main ()
+    var
+      i, j: int
+      e: double
+      p: ptr to Person
+      q: ptr to Point
+      c: char
+      a: ptr to array of int
+      free i
+      free p
+      free q
+      debug
+      p = new Person
+      p = new Person { age = 1, next = p }
+      p = new Person { age = 1, age = 2, nope = 3 }
+      p = new Person { age = true }
+      p = alloc Person { age = 1 }
+      p = alloc Person { 1, 2 }
+      p = new Person { 1, 2 }
+      q = alloc Point { x = 1, y = 2 }
+      q = alloc Point { x = 1, x = 1, z = 1 }
+      q = alloc Point { x = 1 }
+      q = alloc Point { x = 'a', y = true }
+      q = alloc Point { 1, 2 }
+      q = alloc Point
+      a = alloc array [3] of int { 1, 2, 3 }
+      a = alloc array [3] of int { 2 of 1, 3 }
+      a = alloc array [3] of int { 5 of 1 }
+      a = alloc array of int { i of 1 }
+      a = alloc array of int { true of 1 }
+      a = alloc array of int { 3 of true }
+      a = alloc array [3] of int { x = 1 }
+      a = alloc array of int
+      a = alloc array [3] of int
+      i = alloc int
+      i = new int
+      p = alloc Object
+      return
+      i = 1
+    endFunction
+endCode

@@ -1,121 +1,174 @@
 // src/providers/kplCompletionProvider.ts
-import * as vscode from 'vscode';
-import { 
-    BLOCK_STATEMENTS, 
-    SPECIAL_STATEMENTS,
-    PRIMITIVE_TYPES,
-    SPECIAL_TYPES
-} from '../constants/kplStatements';
+import * as path from "path";
+import * as vscode from "vscode";
+import {
+  BLOCK_STATEMENTS,
+  SPECIAL_STATEMENTS,
+  PRIMITIVE_TYPES,
+  SPECIAL_TYPES,
+} from "../constants/kplStatements";
+import { FunctionProto } from "../parsers/kpl/compiler/ast";
+import { Op } from "../parsers/kpl/compiler/symbols";
+import { completionsAt } from "../parsers/kpl/completion";
+import { Named, signatureOf } from "../parsers/kpl/program";
+import { KplLanguageService } from "./kplLanguageService";
+
+const COMPLETION_KINDS = new Map<Op, vscode.CompletionItemKind>([
+  [Op.CLASS_DEF, vscode.CompletionItemKind.Class],
+  [Op.INTERFACE, vscode.CompletionItemKind.Interface],
+  [Op.TYPE_DEF, vscode.CompletionItemKind.Struct],
+  [Op.TYPE_PARM, vscode.CompletionItemKind.TypeParameter],
+  [Op.CLASS_FIELD, vscode.CompletionItemKind.Field],
+  [Op.RECORD_FIELD, vscode.CompletionItemKind.Field],
+  [Op.METHOD_PROTO, vscode.CompletionItemKind.Method],
+  [Op.FUNCTION_PROTO, vscode.CompletionItemKind.Function],
+  [Op.CONST_DECL, vscode.CompletionItemKind.Constant],
+  [Op.ERROR_DECL, vscode.CompletionItemKind.Event],
+]);
 
 export class KPLCompletionProvider implements vscode.CompletionItemProvider {
-    private getCompletionContext(
-        document: vscode.TextDocument,
-        position: vscode.Position
-    ): 'type' | 'block' | 'general' {
-        const linePrefix = document.lineAt(position).text.substring(0, position.character);
-        
-        // Check if we're in a type context
-        if (linePrefix.trim().match(/^(var|function.*:|method.*:)\s*$/)) {
-            return 'type';
-        }
-        
-        // Check if we're in a known block context
-        // Add more context checks as needed
-        
-        return 'general';
+  constructor(private readonly service: KplLanguageService) {}
+
+  provideCompletionItems(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    _token: vscode.CancellationToken,
+    { triggerCharacter }: vscode.CompletionContext
+  ): vscode.CompletionItem[] {
+    const items: vscode.CompletionItem[] = [];
+    const analysis = this.service.analysisOf(document);
+    // A period is also part of a number, and of the text of a C header.
+    const isAfterPeriod = triggerCharacter === ".";
+    if (!analysis) {
+      if (isAfterPeriod) {
+        return items;
+      }
+      this.addBlockCompletions(items);
+      this.addTypeCompletions(items, false);
+      this.addSpecialStatementCompletions(items);
+      return items;
     }
 
-    provideCompletionItems(
-        document: vscode.TextDocument,
-        position: vscode.Position,
-        token: vscode.CancellationToken,
-        context: vscode.CompletionContext
-    ): vscode.ProviderResult<vscode.CompletionItem[]> {
-        const completionItems: vscode.CompletionItem[] = [];
-        const completionContext = this.getCompletionContext(document, position);
+    const file = path.basename(document.uri.fsPath);
+    const { context, names } = completionsAt(
+      analysis,
+      file,
+      document.offsetAt(position)
+    );
+    if (isAfterPeriod && context !== "member") {
+      return items;
+    }
+    const rest = document.lineAt(position).text.slice(position.character);
+    const hasArguments = /^\w*\s*\(/.test(rest);
+    items.push(
+      ...names.map((named) => this.nameCompletion(named, hasArguments))
+    );
+    if (context === "package") {
+      for (const name of this.service.packagesNextTo(document)) {
+        items.push(
+          new vscode.CompletionItem(name, vscode.CompletionItemKind.Module)
+        );
+      }
+    } else if (context === "type") {
+      this.addTypeCompletions(items, true);
+    } else if (context === "any") {
+      this.addBlockCompletions(items);
+      this.addTypeCompletions(items, false);
+      this.addSpecialStatementCompletions(items);
+    }
+    return items;
+  }
 
-        switch (completionContext) {
-            case 'type':
-                // Provide type completions with high priority
-                this.addTypeCompletions(completionItems, true);
-                break;
-            
-            case 'general':
-            default:
-                // Add all completions with appropriate priorities
-                this.addBlockCompletions(completionItems);
-                this.addTypeCompletions(completionItems, false);
-                this.addSpecialStatementCompletions(completionItems);
-                break;
-        }
+  private nameCompletion(
+    { name, node }: Named,
+    hasArguments: boolean
+  ): vscode.CompletionItem {
+    const item = new vscode.CompletionItem(
+      name,
+      COMPLETION_KINDS.get(node.op) ?? vscode.CompletionItemKind.Variable
+    );
+    item.detail = signatureOf(node);
+    // Names from the program come before keywords and snippets.
+    item.sortText = `0-${name}`;
+    const { parmList } = node as FunctionProto;
+    if (
+      !hasArguments &&
+      [Op.FUNCTION_PROTO, Op.METHOD_PROTO, Op.ERROR_DECL].includes(node.op)
+    ) {
+      item.insertText = new vscode.SnippetString(
+        parmList ? `${name} ($1)` : `${name} ()`
+      );
+    }
+    return item;
+  }
 
-        return completionItems;
+  private addBlockCompletions(items: vscode.CompletionItem[]): void {
+    for (const statement of BLOCK_STATEMENTS) {
+      const startCompletion = new vscode.CompletionItem(
+        statement.start,
+        vscode.CompletionItemKind.Snippet
+      );
+      startCompletion.insertText = new vscode.SnippetString(statement.snippet);
+      startCompletion.documentation = new vscode.MarkdownString(
+        statement.end
+          ? `Creates a ${statement.start} block with matching ${statement.end}`
+          : `Creates a ${statement.start} statement`
+      );
+      // Lower priority for block statements when typing short things like "i"
+      startCompletion.sortText = `3-${statement.start}`;
+      items.push(startCompletion);
+
+      if (statement.end) {
+        const endCompletion = new vscode.CompletionItem(
+          statement.end,
+          vscode.CompletionItemKind.Keyword
+        );
+        endCompletion.commitCharacters = ["\n"];
+        endCompletion.sortText = `3-${statement.end}`;
+        items.push(endCompletion);
+      }
+    }
+  }
+
+  private addTypeCompletions(
+    items: vscode.CompletionItem[],
+    highPriority: boolean
+  ): void {
+    // Add primitive types
+    for (const type of PRIMITIVE_TYPES) {
+      const completion = new vscode.CompletionItem(
+        type.name,
+        vscode.CompletionItemKind.TypeParameter
+      );
+      completion.documentation = new vscode.MarkdownString(type.documentation);
+      completion.insertText = new vscode.SnippetString(type.snippet);
+      // Higher priority for types in type contexts
+      completion.sortText = highPriority ? `1-${type.name}` : `2-${type.name}`;
+      items.push(completion);
     }
 
-    private addBlockCompletions(items: vscode.CompletionItem[]): void {
-        for (const statement of BLOCK_STATEMENTS) {
-            const startCompletion = new vscode.CompletionItem(
-                statement.start,
-                vscode.CompletionItemKind.Snippet
-            );
-            startCompletion.insertText = new vscode.SnippetString(statement.snippet);
-            startCompletion.documentation = new vscode.MarkdownString(
-                statement.end 
-                    ? `Creates a ${statement.start} block with matching ${statement.end}`
-                    : `Creates a ${statement.start} statement`
-            );
-            // Lower priority for block statements when typing short things like "i"
-            startCompletion.sortText = `3-${statement.start}`;
-            items.push(startCompletion);
-
-            if (statement.end) {
-                const endCompletion = new vscode.CompletionItem(
-                    statement.end,
-                    vscode.CompletionItemKind.Keyword
-                );
-                endCompletion.commitCharacters = ['\n'];
-                endCompletion.sortText = `3-${statement.end}`;
-                items.push(endCompletion);
-            }
-        }
+    // Add special types with slightly lower priority
+    for (const type of SPECIAL_TYPES) {
+      const completion = new vscode.CompletionItem(
+        type.name,
+        vscode.CompletionItemKind.TypeParameter
+      );
+      completion.documentation = new vscode.MarkdownString(type.documentation);
+      completion.insertText = new vscode.SnippetString(type.snippet);
+      completion.sortText = highPriority ? `2-${type.name}` : `3-${type.name}`;
+      items.push(completion);
     }
+  }
 
-    private addTypeCompletions(items: vscode.CompletionItem[], highPriority: boolean): void {
-        // Add primitive types
-        for (const type of PRIMITIVE_TYPES) {
-            const completion = new vscode.CompletionItem(
-                type.name,
-                vscode.CompletionItemKind.TypeParameter
-            );
-            completion.documentation = new vscode.MarkdownString(type.documentation);
-            completion.insertText = new vscode.SnippetString(type.snippet);
-            // Higher priority for types in type contexts
-            completion.sortText = highPriority ? `1-${type.name}` : `2-${type.name}`;
-            items.push(completion);
-        }
-
-        // Add special types with slightly lower priority
-        for (const type of SPECIAL_TYPES) {
-            const completion = new vscode.CompletionItem(
-                type.name,
-                vscode.CompletionItemKind.TypeParameter
-            );
-            completion.documentation = new vscode.MarkdownString(type.documentation);
-            completion.insertText = new vscode.SnippetString(type.snippet);
-            completion.sortText = highPriority ? `2-${type.name}` : `3-${type.name}`;
-            items.push(completion);
-        }
+  private addSpecialStatementCompletions(items: vscode.CompletionItem[]): void {
+    for (const statement of SPECIAL_STATEMENTS) {
+      const completion = new vscode.CompletionItem(
+        statement.keyword,
+        vscode.CompletionItemKind.Keyword
+      );
+      completion.insertText = new vscode.SnippetString(statement.snippet);
+      completion.sortText = `3-${statement.keyword}`;
+      items.push(completion);
     }
-
-    private addSpecialStatementCompletions(items: vscode.CompletionItem[]): void {
-        for (const statement of SPECIAL_STATEMENTS) {
-            const completion = new vscode.CompletionItem(
-                statement.keyword,
-                vscode.CompletionItemKind.Keyword
-            );
-            completion.insertText = new vscode.SnippetString(statement.snippet);
-            completion.sortText = `3-${statement.keyword}`;
-            items.push(completion);
-        }
-    }
+  }
 }

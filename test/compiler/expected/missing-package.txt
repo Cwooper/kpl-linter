@@ -1,0 +1,5 @@
+U.h:0: *****  LEXICAL ERROR: File could not be opened for reading
+U.h:0: *****  LEXICAL ERROR: File could not be opened for reading
+T.h:1: *****  ERROR at 'T': Circularity in package-use hierarchy (this package appears to use itself, possibly indirectly)
+
+**********  3 errors detected!  **********

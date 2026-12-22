@@ -1,0 +1,15 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:18: *****  ERROR at ARRAY: This type appears to be recursively defined
+T.h:18: *****  ERROR at ARRAY: This type appears to be recursively defined
+T.h:17: *****  ERROR at RECORD: I am unable to determine the size of this record
+T.h:17: *****  ERROR at 'self1': I am unable to determine the size of this variable (since I am unable to determine the size of its RecordType)
+T.h:8: *****  ERROR at PTR: This type appears to be recursively defined
+T.h:7:              at PTR: This type appears to be recursively defined
+T.h:10: *****  ERROR at FUNCTION: This type appears to be recursively defined
+T.h:9:              at FUNCTION: This type appears to be recursively defined
+T.h:14: *****  ERROR at ARRAY: This type appears to be recursively defined
+T.h:13:              at ARRAY: This type appears to be recursively defined
+T.h:16: *****  ERROR at PTR: This type appears to be recursively defined
+T.h:15:              at PTR: This type appears to be recursively defined
+
+**********  9 errors detected!  **********

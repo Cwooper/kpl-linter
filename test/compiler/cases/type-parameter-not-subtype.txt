@@ -1,0 +1,32 @@
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+  endClass
+  class Animal
+    superclass Object
+  endClass
+  class Food
+    superclass Object
+  endClass
+  class List [T: Animal]
+    superclass Object
+    fields
+      first: ptr to T
+    methods
+      get () returns ptr to Food
+      size () returns int
+  endClass
+endHeader
+--- T.k
+code T
+  behavior List
+    method get () returns ptr to Food
+        return first
+      endMethod
+    method size () returns int
+        return true
+      endMethod
+  endBehavior
+endCode

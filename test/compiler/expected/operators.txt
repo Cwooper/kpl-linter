@@ -1,0 +1,27 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:10: *****  ERROR at "&&": There is no method for this method prototype
+T.h:11: *****  ERROR at "||": There is no method for this method prototype
+T.h:13: *****  ERROR at "-": There is no method for this method prototype
+T.h:14: *****  ERROR at "==": There is no method for this method prototype
+T.h:15: *****  ERROR at "!=": There is no method for this method prototype
+T.h:16: *****  ERROR at "++": There is no method for this method prototype
+T.h:17: *****  ERROR at "!": There is no method for this method prototype
+T.h:18: *****  ERROR at "&": There is no method for this method prototype
+T.h:19: *****  ERROR at "*": There is no method for this method prototype
+T.h:20: *****  ERROR at "-": There is no method for this method prototype
+T.h:22: *****  ERROR at 'foo': There is no method for this method prototype
+T.h:23: *****  ERROR at 'at': There is no method for this method prototype
+T.h:27: *****  ERROR at "==": Defining an infix method with this selector causes confusion with the built-in EQUALS operator
+T.h:28: *****  ERROR at "*": Defining a prefix method with this selector causes confusion with the built-in dereference operator, in '* ptrToObj'
+T.h:10: *****  ERROR at "&&": Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj && x'
+T.h:11: *****  ERROR at "||": Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj || x'
+T.h:12: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+T.h:13: *****  ERROR at "-": Defining an infix method with this selector causes confusion with built-in pointer subtraction in 'ptrToObj - x'
+T.h:14: *****  ERROR at "==": Defining an infix method with this selector causes confusion with the built-in EQUALS operator
+T.h:15: *****  ERROR at "!=": Defining an infix method with this selector causes confusion with the built-in NOT-EQUALS operator
+T.h:17: *****  ERROR at "!": Defining a prefix method with this selector causes confusion with a built-in operator in the boolean expression '! ptrToObj'
+T.h:18: *****  ERROR at "&": Defining a prefix method with this selector causes confusion with the built-in address-of operator
+T.h:19: *****  ERROR at "*": Defining a prefix method with this selector causes confusion with the built-in dereference operator, in '* ptrToObj'
+
+**********  25 errors detected!  **********

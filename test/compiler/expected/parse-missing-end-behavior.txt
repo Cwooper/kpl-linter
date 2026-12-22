@@ -1,0 +1,3 @@
+T.k:2: *****  SYNTAX ERROR at EOF: Missing 'endBehavior'
+
+**********  1 error detected!  **********

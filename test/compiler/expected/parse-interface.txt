@@ -1,0 +1,40 @@
+T.k:2: *****  SYNTAX ERROR at 'junk': There should be nothing more after 'endCode'
+T.h:2: *****  SYNTAX ERROR at '3': Expecting next package name in 'uses' clause
+T.h:3:        Skipping 4 tokens...
+T.h:3: *****  SYNTAX ERROR at 'U': Expecting ',' or ']' in type parameter list
+T.h:4: *****  SYNTAX ERROR at '3': Expecting an interface name after 'extends'
+T.h:4:        Skipping 2 tokens...
+T.h:5: *****  SYNTAX ERROR at METHODS: Expecting 'messages', not 'methods'
+T.h:7: *****  SYNTAX ERROR at 'junk': Expecting next message prototype or 'endInterface'
+T.h:10: *****  SYNTAX ERROR at INT: Expecting ':' in 'ID: Type'
+T.h:11: *****  SYNTAX ERROR at MESSAGES: Expecting ',' or ']' in type parameter list
+T.h:12: *****  SYNTAX ERROR at '3': Expecting a Method Prototype
+T.h:14: *****  SYNTAX ERROR at BEHAVIOR: Behaviors must be placed in a CodeFile, not in a HeaderFile
+T.h:16:        Skipping 3 tokens...
+T.h:17: *****  SYNTAX ERROR at '3': Expecting ID after 'external'
+T.h:21:        Skipping 14 tokens...
+T.h:22: *****  SYNTAX ERROR at '3': Expecting ID after 'type'
+T.h:26: *****  SYNTAX ERROR at 'C': Must have at least one field in a record type
+T.h:26: *****  SYNTAX ERROR at INT: Expecting 'to' in 'ptr to Type'
+T.h:27: *****  SYNTAX ERROR at INT: Expecting '[' or 'of' in 'array [...] of Type'
+T.h:28: *****  SYNTAX ERROR at OF: Expecting ']' or ',' in 'array [...] of Type'
+T.h:35:        Skipping 43 tokens...
+T.h:36: *****  SYNTAX ERROR at '3': Expecting ID after 'const'
+T.h:39: *****  SYNTAX ERROR at '2': Expecting '= Expr' in const decl
+T.h:41: *****  SYNTAX ERROR at '3': Expecting ID after 'errors'
+T.h:44: *****  SYNTAX ERROR at INT: Expecting ':' in 'parameterID: Type'
+T.h:44:        Skipping 2 tokens...
+T.h:45: *****  SYNTAX ERROR at RETURNS: Expecting ')' to terminate parameter list
+T.h:46:        Skipping 3 tokens...
+T.h:46: *****  SYNTAX ERROR at EQUAL: An initial expression is only allowed for the first 'enum ID'
+T.h:47: *****  SYNTAX ERROR at '3': Expecting ID after 'ENUM'
+T.h:49:        Skipping 2 tokens...
+T.h:49: *****  SYNTAX ERROR at '3': Expecting next ID in 'enum ID, ID, ...'
+T.h:49:        Skipping 2 tokens...
+T.h:49: *****  SYNTAX ERROR at COLON: Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTIONS, INTERFACE, CLASS, or END_HEADER in HeaderFile
+T.h:53:        Skipping 13 tokens...
+T.h:53: *****  SYNTAX ERROR at 'junk': There should be nothing more after 'endHeader'
+A.h:0: *****  LEXICAL ERROR: File could not be opened for reading
+<missingIdSyntaxError>.h:0: *****  LEXICAL ERROR: File could not be opened for reading
+
+**********  28 errors detected!  **********

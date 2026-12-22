@@ -1,0 +1,33 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:12: *****  ERROR at 'add': There is no method for this method prototype
+T.h:15: *****  ERROR at PTR: Using 'ptr to void' is unsafe; you must compile with the 'unsafe' option if you wish to do this
+T.h:23: *****  ERROR at PTR: Using 'ptr to void' is unsafe; you must compile with the 'unsafe' option if you wish to do this
+T.k:2: *****  ERROR at PTR: Using 'ptr to void' is unsafe; you must compile with the 'unsafe' option if you wish to do this
+T.k:6: *****  ERROR at "<": Comparing ptrs to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:7: *****  ERROR at "<=": Comparing ptrs to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:8: *****  ERROR at ">": Comparing ptrs to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:9: *****  ERROR at ">=": Comparing ptrs to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:11: *****  ERROR at "+": Adding ptrs to ints is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:12: *****  ERROR at "-": Subtracting an int from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:13: *****  ERROR at "-": Subtracting a ptr from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:14: *****  ERROR at 'v': The expression on the righthand side of this assignment does not have the correct type
+T.k:2:              The type of the expression is: ptr to void
+T.k:2:              The expected type is: ptr to int
+T.k:15: *****  ERROR at AS_PTR_TO: Using 'asPtrTo' is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:16: *****  ERROR at AS_PTR_TO: Using 'asPtrTo' is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:16: *****  ERROR at AS_PTR_TO: You do not need 'asPtrTo' here; the expression already has the desired type
+T.k:17: *****  ERROR at AS_PTR_TO: Using 'asPtrTo' is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:17: *****  ERROR at AS_PTR_TO: You may only coerce a ptr or an int into a ptr type
+T.k:0:              The type of this expression is: char
+T.k:19: *****  ERROR at 'p': Using a ptr as an index in a FOR statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:21: *****  ERROR at FREE: Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:22: *****  ERROR at "&": Taking the address of a non-global variable is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:30: *****  ERROR at "&": Taking the address of a non-global variable is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:31: *****  ERROR at "&": Taking the address of field within a record or object is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:32: *****  ERROR at "&": Taking the address of field within a record or object is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:33: *****  ERROR at "&": Taking the address of an element within an array is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this
+T.k:35: *****  ERROR at "&": Taking the address of a function is not allowed; just use the function name directly and a 'ptr to function' will be understood
+T.k:35: *****  ERROR at "&": This message is not understood by this type of receiver (1)
+T.k:35:              The type of the receiver is: function (ptr to Node, ptr to PAIR) returns void
+
+**********  27 errors detected!  **********

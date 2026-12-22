@@ -1,0 +1,88 @@
+T.k:2: *****  SYNTAX ERROR at FUNCTION: Expecting package name after 'code'
+T.k:2: *****  SYNTAX ERROR at L_PAREN: Expecting ID after 'function'
+T.k:3: *****  SYNTAX ERROR at END_FUNCTION: Do not say 'returns void'; just leave it out
+T.k:4: *****  SYNTAX ERROR at RETURN: Expecting RETURNS, not RETURN
+T.k:9: *****  SYNTAX ERROR at '3': Expecting next local variable name ID after COMMA
+T.k:10: *****  SYNTAX ERROR at '3': Expecting next local variable name ID after COMMA
+T.k:11: *****  SYNTAX ERROR at 'd': Unexpected expression when expecting a statement
+T.k:11: *****  SYNTAX ERROR at INT: Expecting a statement here
+T.k:12: *****  SYNTAX ERROR at 'e': Unexpected expression when expecting a statement
+T.k:12: *****  SYNTAX ERROR at COLON: Expecting a statement here
+T.k:12:        Skipping 3 tokens...
+T.k:12: *****  SYNTAX ERROR at R_PAREN: Expecting 'endFunction'
+T.k:15:        Skipping 2 tokens...
+T.k:16: *****  SYNTAX ERROR at R_PAREN: Expecting a boolean expression after 'if'
+T.k:16: *****  SYNTAX ERROR at EQUAL: Expecting a statement here
+T.k:16: *****  SYNTAX ERROR at '1': Unexpected expression when expecting a statement
+T.k:16: *****  SYNTAX ERROR at R_PAREN: Expecting a boolean expression after 'elseIf'
+T.k:16: *****  SYNTAX ERROR at EQUAL: Expecting a statement here
+T.k:16: *****  SYNTAX ERROR at '2': Unexpected expression when expecting a statement
+T.k:17: *****  SYNTAX ERROR at R_PAREN: Expecting a boolean expression after 'while'
+T.k:17: *****  SYNTAX ERROR at EQUAL: Expecting a statement here
+T.k:17: *****  SYNTAX ERROR at '1': Unexpected expression when expecting a statement
+T.k:17: *****  SYNTAX ERROR at END_IF: Expecting 'endWhile'
+T.k:19: *****  SYNTAX ERROR at '1': Expecting '=' in 'for lvalue = Expr to Expr...'
+T.k:19: *****  SYNTAX ERROR at BY: Expecting 'to' in 'for lvalue = Expr to Expr...'
+T.k:20: *****  SYNTAX ERROR at '2': Expecting 'to' in 'for lvalue = Expr to Expr...'
+T.k:21: *****  SYNTAX ERROR at R_PAREN: Expecting Expr1 in 'for lvalue = Expr1 to Expr2...
+T.k:21: *****  SYNTAX ERROR at R_PAREN: Expecting Expr2 in 'for lvalue = Expr1 to Expr2...
+T.k:21: *****  SYNTAX ERROR at R_PAREN: Expecting Expr3 in 'for lvalue = Expr1 to Expr2 by Expr3
+T.k:23: *****  SYNTAX ERROR at "<": Unexpected expression when expecting a statement
+T.k:23: *****  SYNTAX ERROR at END_FOR: Expecting first ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'
+T.k:24: *****  SYNTAX ERROR at FOR: Expecting second ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'
+T.k:24:        Skipping 2 tokens...
+T.k:24: *****  SYNTAX ERROR at SEMI_COLON: Expecting ')' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'
+T.k:25: *****  SYNTAX ERROR at R_PAREN: Expecting expr in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'
+T.k:26: *****  SYNTAX ERROR at R_PAREN: Expecting an expression after 'switch'
+T.k:26: *****  SYNTAX ERROR at R_PAREN: Expecting an expression after 'case'
+T.k:26: *****  SYNTAX ERROR at EQUAL: Expecting ':' in 'case Expr: ...'
+T.k:26: *****  SYNTAX ERROR at '1': Unexpected expression when expecting a statement
+T.k:26: *****  SYNTAX ERROR at 'x': Expecting ':' after 'default'
+T.k:27: *****  SYNTAX ERROR at END_IF: Expecting 'endSwitch'
+T.k:28: *****  SYNTAX ERROR at '3': Expecting ID after 'catch'
+T.k:28: *****  SYNTAX ERROR at R_PAREN: Expecting an expression after '('
+T.k:28: *****  SYNTAX ERROR at EQUAL: Expecting ')'
+T.k:29: *****  SYNTAX ERROR at 'x': Expecting ':' in 'catch ID (...) : Stmts'
+T.k:29: *****  SYNTAX ERROR at END_IF: Expecting 'endTry'
+T.k:46:        Skipping 54 tokens...
+T.k:48: *****  SYNTAX ERROR at 'x': Expecting ')'
+T.k:48: *****  SYNTAX ERROR at '2': Expecting ')'
+T.k:49: *****  SYNTAX ERROR at '2': Expecting ',' or ')' in ArgList
+T.k:51: *****  SYNTAX ERROR at EQUAL: Expecting ',' or ')' in ArgList
+T.k:51: *****  SYNTAX ERROR at '2': Expecting ']' or ',' in 'arr [...]'
+T.k:51: *****  SYNTAX ERROR at L_BRACK: Unexpected expression when expecting a statement
+T.k:52: *****  SYNTAX ERROR at R_PAREN: Expecting ']' or ',' in 'arr [...]'
+T.k:54: *****  SYNTAX ERROR at PERIOD: Expecting field ID or message selector after '.'
+T.k:54: *****  SYNTAX ERROR at '3': Unexpected expression when expecting a statement
+T.k:55: *****  SYNTAX ERROR at R_PAREN: Expecting next argument expression after ':'
+T.k:56: *****  SYNTAX ERROR at R_PAREN: Expecting type in 'expr asPtrTo Type'
+T.k:57: *****  SYNTAX ERROR at EQUAL: Expecting a statement here
+T.k:57: *****  SYNTAX ERROR at R_PAREN: Expecting type in 'expr isInstanceOf Type'
+T.k:58: *****  SYNTAX ERROR at R_PAREN: Expecting type in 'expr isKindOf Type'
+T.k:59: *****  SYNTAX ERROR at EQUAL: Expecting a statement here
+T.k:59: *****  SYNTAX ERROR at R_PAREN: Expecting type after 'sizeOf'
+T.k:60: *****  SYNTAX ERROR at R_PAREN: Expecting type in constructor, after NEW or ALLOC
+T.k:61: *****  SYNTAX ERROR at EQUAL: Expecting a statement here
+T.k:61: *****  SYNTAX ERROR at R_BRACE: Empty list in constructor is not allowed; just omit the '{}' entirely
+T.k:61: *****  SYNTAX ERROR at NEW: Unexpected expression when expecting a statement
+T.k:62: *****  SYNTAX ERROR at '3': Expecting ID after ',' in class/record constructor initialization list
+T.k:62: *****  SYNTAX ERROR at '3': Expecting '=' after ID in class/record constructor initialization list
+T.k:62: *****  SYNTAX ERROR at '5': Expecting ',' or '}' in class/record constructor initialization list
+T.k:63: *****  SYNTAX ERROR at R_PAREN: Expecting an initial value after '='
+T.k:64: *****  SYNTAX ERROR at R_PAREN: Expecting an expression after 'of' in 'CountExpr of ValueExpr'
+T.k:64: *****  SYNTAX ERROR at '6': Expecting ',' or '}' in array constructor
+T.k:64: *****  SYNTAX ERROR at R_PAREN: Expecting next expression after ',' in array constructor initialization list
+T.k:65: *****  SYNTAX ERROR at R_PAREN: Expecting an expression after '[' in array constructor initialization list
+T.k:66: *****  SYNTAX ERROR at 'foo': Not expecting ID after 'function' in closure
+T.k:68: *****  SYNTAX ERROR at END_FUNCTION: In expression after '=' in assignment statement
+T.k:69: *****  SYNTAX ERROR at BEHAVIOR: Expecting a statement here
+T.k:70:        Skipping 2 tokens...
+T.k:71: *****  SYNTAX ERROR at END_METHOD: Expecting 'endFunction'
+T.k:73:        Skipping 2 tokens...
+T.k:75: *****  SYNTAX ERROR at METHOD: Expecting method body
+T.k:78: *****  SYNTAX ERROR at END_BEHAVIOR: Expecting method body
+T.k:80: *****  SYNTAX ERROR at 'junk': Expecting METHOD, END_CODE, or END_BEHAVIOR
+T.k:84: *****  SYNTAX ERROR at END_CODE: Expecting METHOD, END_CODE, or END_BEHAVIOR
+T.h:2: *****  SYNTAX ERROR at END_HEADER: Expecting package name after 'header'
+
+**********  80 errors detected!  **********

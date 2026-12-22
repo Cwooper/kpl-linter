@@ -1,0 +1,31 @@
+T.k:3: *****  LEXICAL ERROR: Expecting closing quote in character constant
+T.k:4: *****  LEXICAL ERROR: Illegal escape (only \0, \a, \b, \t, \n, \v, \f, \r, \", \', \\, and \xHH allowed)
+T.k:5: *****  LEXICAL ERROR: Must have two hex digits after \x
+T.k:5: *****  LEXICAL ERROR: Must have a hex digit after \x
+T.k:5: *****  LEXICAL ERROR: End-of-line encountered after a \ escape
+T.k:6: *****  LEXICAL ERROR: End-of-line encountered after a \x escape
+T.k:7: *****  LEXICAL ERROR: End-of-line encountered after a \x escape
+T.k:8: *****  LEXICAL ERROR: Illegal character 0x09 in string ignored
+T.k:9: *****  LEXICAL ERROR: Must have a hex digit after 0x
+T.k:10: *****  LEXICAL ERROR: Hex constants must be 8 or fewer digits
+T.k:11: *****  LEXICAL ERROR: Integer out of range (0..2147483647); use 0x80000000 for -2147483648
+T.k:12: *****  LEXICAL ERROR: Integer out of range (0..2147483647); use 0x80000000 for -2147483648
+T.k:13: *****  LEXICAL ERROR: At least one digit is required after decimal point
+T.k:14: *****  LEXICAL ERROR: Expecting exponent numerals
+T.k:15: *****  LEXICAL ERROR: Exponent is out of range
+T.k:16: *****  LEXICAL ERROR: Real number is out of range
+T.k:20: *****  LEXICAL ERROR: Illegal character '_' ignored
+T.k:21: *****  LEXICAL ERROR: End-of-line encountered within a char constant
+T.k:21: *****  SYNTAX ERROR at EQUAL: Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTION, INTERFACE, CLASS, BEHAVIOR, or END_CODE in CodeFile
+T.k:25: *****  LEXICAL ERROR: Expecting closing quote in character constant
+T.k:25: *****  LEXICAL ERROR: End-of-line encountered within a char constant
+T.k:30: *****  LEXICAL ERROR: Integer out of range (0..2147483647); use 0x80000000 for -2147483648
+T.k:32: *****  LEXICAL ERROR: Illegal character 0xe2 ignored
+T.k:32: *****  LEXICAL ERROR: Illegal character 0x80 ignored
+T.k:32: *****  LEXICAL ERROR: Illegal character 0x9c ignored
+T.k:32: *****  LEXICAL ERROR: Illegal character 0xe2 ignored
+T.k:32: *****  LEXICAL ERROR: Illegal character 0x80 ignored
+T.k:32: *****  LEXICAL ERROR: Illegal character 0x9d ignored
+T.k:33:        Skipping 42 tokens...
+
+**********  28 errors detected!  **********

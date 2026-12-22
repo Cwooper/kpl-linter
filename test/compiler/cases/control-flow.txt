@@ -1,0 +1,100 @@
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  class Person
+    superclass Object
+    fields
+      age: int
+      next: ptr to Person
+  endClass
+  type
+    Point = record x: int y: int endRecord
+  errors
+    Bad (num: int, who: ptr to Person)
+    Worse ()
+  functions
+    main ()
+    f1 (a: int) returns int
+    f2 (a: int) returns int
+    f3 (a: int) returns int
+    f4 (a: int) returns int
+    f5 (a: int) returns int
+endHeader
+--- T.k
+code T
+  function main ()
+    var
+      i, j: int
+      i: bool
+      main: int
+      e: double
+      p: ptr to Person
+      q: ptr to Point
+      c: char
+      a: ptr to array of int
+      if i i = 1 elseIf p i = 2 elseIf 'a' i = 3 else i = 4 endIf
+      while i i = 1 endWhile
+      while p i = 1 endWhile
+      do i = 1 until i
+      for i = 1 to 10 i = i endFor
+      for i = 1.5 to 'a' by true endFor
+      for e = 1 to 10 endFor
+      for i = 1 to 10 by -1 endFor
+      for i = 1 to 10 by 0 endFor
+      for p = p to p by 4 endFor
+      for 5 = 1 to 10 endFor
+      switch i
+        case 1: i = 1
+        case 2: break
+        case 1: i = 2 break
+        case j: break
+        case 'a': break
+        case 1.5: break
+        default: i = 1
+      endSwitch
+      switch e
+        case 3: break
+      endSwitch
+      switch i
+        case -5: break
+        case -5: break
+        case 5: break
+      endSwitch
+    endFunction
+  function f1 (a: int) returns int
+    endFunction
+  function f2 (a: int) returns int
+      if a == 1 return 1 else return 2 endIf
+    endFunction
+  function f3 (a: int) returns int
+      if a == 1 return 1 endIf
+    endFunction
+  function f4 (a: int) returns int
+      while true a = 1 endWhile
+      a = 2
+    endFunction
+  function f5 (a: int) returns int
+      switch a
+        case 1: return 1
+        case 2: a = 3
+        default: return 1
+      endSwitch
+      do return 1 until true
+      throw Worse ()
+      return 2
+    endFunction
+  behavior Object
+    method hash () returns int
+        while true break endWhile
+        for (;;) continue endFor
+        try return 1 catch Worse (): return 2 endTry
+      endMethod
+    method isEqual (other: ptr to Object) returns bool
+        return true
+      endMethod
+  endBehavior
+endCode

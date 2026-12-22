@@ -1,0 +1,54 @@
+T.h:20: *****  ERROR at 'f1': The code file is missing a definition for this function
+T.h:21: *****  ERROR at 'f2': The code file is missing a definition for this function
+T.h:22: *****  ERROR at 'f3': The code file is missing a definition for this function
+T.h:23: *****  ERROR at 'f4': The code file is missing a definition for this function
+T.h:24: *****  ERROR at 'f5': The code file is missing a definition for this function
+T.k:16: *****  ERROR at 'Nope': There is no declaration for the error named in this TRY statement
+T.k:23: *****  ERROR at 'Nope': There is no declaration for the error named in this CATCH clause
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.k:5: *****  ERROR at 'i': The name you have chosen for this variable is already in use at this point; please choose a different name
+T.k:4:              at 'i': Here is something else with the same name
+T.k:6: *****  ERROR at 'main': The name you have chosen for this variable is already in use at this point; please choose a different name
+T.h:19:              at 'main': Here is something else with the same name
+T.k:4: *****  ERROR at 'j': This variable was never used in this function; please eliminate it or comment it out
+T.k:5: *****  ERROR at 'i': This variable was never used in this function; please eliminate it or comment it out
+T.k:6: *****  ERROR at 'main': This variable was never used in this function; please eliminate it or comment it out
+T.k:7: *****  ERROR at 'e': This variable was never used in this function; please eliminate it or comment it out
+T.k:9: *****  ERROR at 'q': This variable was never used in this function; please eliminate it or comment it out
+T.k:10: *****  ERROR at 'c': This variable was never used in this function; please eliminate it or comment it out
+T.k:11: *****  ERROR at 'a': This variable was never used in this function; please eliminate it or comment it out
+T.k:14: *****  ERROR at 'Bad': You are missing one or more arguments in this invocation
+T.h:16:              at 'who': Here is a parameter for which there is no argument
+T.k:15: *****  ERROR at TRUE: The type of this argument is not assignable to the type of the corresponding parameter
+T.k:0:              The type of the expression is: bool
+T.h:16:              The expected type is: int
+T.k:15: *****  ERROR at '1': The type of this argument is not assignable to the type of the corresponding parameter
+T.k:0:              The type of the expression is: int
+T.h:16:              The expected type is: ptr to Person
+T.k:15: *****  ERROR at 'Bad': You have supplied too many arguments in this invocation
+T.h:16:              at 'Bad': Here is the prototype
+T.k:21: *****  ERROR at 'x': The type of this parameter fails to match the type of the corresponding parameter in the error declaration (perhaps it is not general enough)
+T.h:16:              at 'Bad': Here is the error declaration
+T.h:16:              The type of this parameter in the error declaration is: int
+T.k:21:              The type of this parameter in the catch clause is: bool
+T.k:21: *****  ERROR at 'y': The type of this parameter fails to match the type of the corresponding parameter in the error declaration (perhaps it is not general enough)
+T.h:16:              at 'Bad': Here is the error declaration
+T.h:16:              The type of this parameter in the error declaration is: ptr to Person
+T.k:21:              The type of this parameter in the catch clause is: ptr to int
+T.k:22: *****  ERROR at 'Bad': This catch does not have the same number of parameters as the corresponding error declaration
+T.h:16:              at 'Bad': Here is the error declaration
+T.k:20: *****  ERROR at 'Bad': This CATCH clause catches the same error as some other CATCH in this TRY statement
+T.k:19:              at 'Bad': Here is another CATCH clause for the same error
+T.k:21: *****  ERROR at 'Bad': This CATCH clause catches the same error as some other CATCH in this TRY statement
+T.k:19:              at 'Bad': Here is another CATCH clause for the same error
+T.k:22: *****  ERROR at 'Bad': This CATCH clause catches the same error as some other CATCH in this TRY statement
+T.k:19:              at 'Bad': Here is another CATCH clause for the same error
+T.k:26: *****  ERROR at TRY: This TRY statement has no CATCH clauses; either eliminate 'try' and 'endTry' or add some CATCH clauses
+T.k:14: *****  ERROR at 'Bad': This statement is unreachable (dead code) and will never be executed
+T.k:15: *****  ERROR at 'Bad': This statement is unreachable (dead code) and will never be executed
+T.k:16: *****  ERROR at 'Nope': This statement is unreachable (dead code) and will never be executed
+T.k:17: *****  ERROR at 'Worse': This statement is unreachable (dead code) and will never be executed
+T.k:18: *****  ERROR at 'i': This statement is unreachable (dead code) and will never be executed
+
+**********  34 errors detected!  **********

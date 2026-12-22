@@ -1,0 +1,55 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.k:5: *****  ERROR at 'p1': This variable was never used in this function; please eliminate it or comment it out
+T.k:5: *****  ERROR at "*": The initializing expression does not have the correct type
+T.k:2:              This expression cannot point to the expected class of object; at runtime the class of the object will be... (or one of its subclasses): Rock
+T.k:5:              The expected class is: Person
+T.k:7: *****  ERROR at "*": The initializing expression does not have the correct type
+T.k:7:              at "*": Dereferencing a ptr to an object calls for dynamic class-check, but the expected type is not a class
+T.k:2:              The type of the expression is: Person
+T.k:7:              The expected type is: int
+T.k:10: *****  ERROR at 'nn': You may not have a variable whose type is an interface since I cannot determine the size of the object (Perhaps you can use a ptr to it...)
+T.k:11: *****  ERROR at 'nn': The expression on the righthand side of this assignment does not have the correct type
+T.k:11:              at 'nn': This object assignment calls for a dynamic class-check, but the type of this expression is not a class
+T.k:10:              The type of the expression is: Named
+T.k:2:              The expected type is: Named
+T.k:12: *****  ERROR at "*": In this object assignment, there is a type error; the pointer on the left-hand side cannot possibly point to an object of the same class as on the right-hand side
+T.k:2:              The type of the left-hand side is: Rock
+T.k:10:              The type of the right-hand side is: Named
+T.k:13: *****  ERROR at "==": When comparing objects, the types of the two operands must be related but are not
+T.k:2:              The type of the left operand is: Person
+T.k:2:              The type of the right operand is: Rock
+T.k:15: *****  ERROR at "==": When comparing objects, the types of the two operands must be related but are not
+T.k:2:              The type of the left operand is: Person
+T.k:2:              The type of the right operand is: Named
+T.k:16: *****  ERROR at "!=": This built-in operator expects the right operand to be an object
+T.k:0:              The type of the right operand is: int
+T.k:17: *****  ERROR at "==": When comparing objects, the types of the two operands must be related but are not
+T.k:8:              The type of the left operand is: Person
+T.k:9:              The type of the right operand is: Rock
+T.k:21: *****  ERROR at 'p2': In this object assignment, there is a type error; the pointer on the right-hand side cannot possibly point to an object of the same class as on the left-hand side
+T.k:6:              The type of the left-hand side is: Person
+T.k:2:              The type of the right-hand side is: Named
+T.k:22: *****  ERROR at "*": In this object assignment, there is a type error; the pointer on the left-hand side cannot possibly point to an object of the same class as on the right-hand side
+T.k:2:              The type of the left-hand side is: Named
+T.k:6:              The type of the right-hand side is: Person
+T.k:24: *****  ERROR at "*": In this object assignment, there is no subtype relation between the left-hand side type and the right-hand side type; this object copy cannot succeed at runtime
+T.k:2:              The type of the left-hand side is: Person
+T.k:2:              The type of the right-hand side is: Named
+T.k:25: *****  ERROR at AS_PTR_TO: The expression on the righthand side of this assignment does not have the correct type
+T.k:25:              The type of the expression is: ptr to Named
+T.k:7:              The expected type is: int
+T.k:26: *****  ERROR at 'r': The expression on the righthand side of this assignment does not have the correct type
+T.k:2:              The type of the expression is: ptr to Rock
+T.k:2:              The expected type is: ptr to Person
+T.k:27: *****  ERROR at 'n': The expression on the righthand side of this assignment does not have the correct type
+T.k:2:              The type of the expression is: ptr to Named
+T.k:2:              The expected type is: ptr to Person
+T.k:28: *****  ERROR at "*": The conditional expression in this IF statement does not have type 'bool'
+T.k:28:              at "*": Dereferencing a ptr to an object calls for dynamic class-check, but the expected type is not a class
+T.k:2:              The type of the expression is: Person
+T.k:0:              The expected type is: bool
+T.k:29: *****  ERROR at "*": The value in this RETURN statement does not have the type being returned by this method/function
+T.k:2:              This expression cannot point to the expected class of object; at runtime the class of the object will be... (or one of its subclasses): Person
+T.k:2:              The expected class is: Rock
+
+**********  19 errors detected!  **********

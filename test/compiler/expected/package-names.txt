@@ -1,0 +1,4 @@
+U.h:1: *****  ERROR at 'T': This .h file uses the same package name as another .h file
+T.h:1:              at 'T': Here is the other .h file
+
+**********  1 error detected!  **********

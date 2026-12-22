@@ -1,0 +1,129 @@
+options: unsafe
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+      isEqual (other: ptr to Object) returns bool
+  endClass
+  interface Named
+    messages
+      name () returns ptr to array [*] of char
+  endInterface
+  class Person
+    implements Named
+    superclass Object
+    fields
+      age: int
+      next: ptr to Person
+    methods
+      name () returns ptr to array [*] of char
+      init (a: int) returns ptr to Person
+      grow ()
+      at: (i: int) put: (x: char)
+      infix + (o: ptr to Person) returns int
+      prefix - () returns int
+  endClass
+  class Student
+    superclass Person
+    fields
+      gpa: double
+  endClass
+  class Rock
+    superclass Object
+  endClass
+  class Box [T: ptr to Object]
+    superclass Object
+    fields
+      item: T
+    methods
+      set (x: T)
+      get () returns T
+  endClass
+  type
+    Point = record x: int y: int endRecord
+    Fn = ptr to function (int, int) returns int
+    Self1 = record next: ptr to Self1 endRecord
+    Self2 = record next: ptr to Self2 endRecord
+  errors
+    Bad (num: int, who: ptr to Person)
+    Worse ()
+  functions
+    add (a: int, b: int) returns int
+    noArgs ()
+    main ()
+endHeader
+--- T.k
+code T
+  var
+    gi: int
+    gp: ptr to Person
+  function add (a: int, c: bool) returns bool
+      return a
+    endFunction
+  function noArgs (a: int)
+      return
+    endFunction
+  function main ()
+    var
+      i, j: int
+      c: char = 'a'
+      b: bool = true
+      d: double = 1.5
+      p: ptr to Person = null
+      s: ptr to Student
+      r: ptr to Rock
+      n: ptr to Named
+      per: Person
+      stu: Student
+      rock: Rock
+      pt: Point
+      pp: ptr to Point = & pt
+      arr: array [3] of int
+      arr4: array [4] of int
+      arrs: array [2] of array [3] of int
+      arrp: ptr to array of int
+      box: Box [ptr to Person]
+      fn: Fn = add
+      s1: Self1
+      s2: Self2
+      v: ptr to void
+      any: ptr to anyType
+      str: ptr to array [*] of char = "abc"
+      i = 1
+    endFunction
+  behavior Person
+    method name () returns ptr to array [*] of char
+        return self.age
+      endMethod
+    method init (b: int) returns ptr to Person
+        age = b
+        self.age = b
+        super.init (1)
+        super.hash ()
+        i = super.hash ()
+        (* super).hash ()
+        super = self
+        self = null
+        nope ()
+        grow ()
+        return self
+      endMethod
+    method grow ()
+        age = 1
+        return
+      endMethod
+    method at: (i: int) put: (x: int)
+      endMethod
+    method infix + (o: ptr to Person)  returns int
+        if o
+          return 1
+        endIf
+      endMethod
+  endBehavior
+  behavior Object
+    method hash () returns int
+        return 1
+      endMethod
+  endBehavior
+endCode

@@ -1,0 +1,88 @@
+--- T.h
+header
+endHeader
+--- T.k
+code
+  function (a: int) returns void
+    endFunction
+  function f () return int
+      return 1
+    endFunction
+  function g ()
+    var
+      a, 3, b: int
+      c, 3: int
+      d int
+      e: int = )
+      return
+    endFunction
+  function h ()
+      if ) x = 1 elseIf ) x = 2 else x = 3
+      while ) x = 1 endIf
+      do x = 1 while x
+      for x 1 by 2 endFor
+      for x = 1 2 endFor
+      for x = ) to ) by ) endFor
+      for (i = 1; i < 2; i = i + 1) x = 1 endFor
+      for (i = 1 i < 2 i = i + 1 x = 1 endFor
+      for (;;) endFor
+      for (; ) ; ) endFor
+      switch ) case ) x = 1 default x = 2 endSwitch
+      switch 1 case 2: x = 1 endIf
+      try x = 1 catch 3 () x = 2 endTry
+      try x = 1 catch E () x = 2 endIf
+      x = 1;
+      break
+      continue
+      while 1 break continue endWhile
+      do break continue until 1
+      for x = 1 to 2 break continue endFor
+      switch 1 case 1: break endSwitch
+      throw 3
+      throw E
+      throw E (1, , 2)
+      free )
+      debug
+      x
+      x + 1
+      of
+    endFunction
+  function i ()
+      x = (1
+      x = (1 2)
+      x = foo (1 2)
+      x = foo (
+      x = a [1 2]
+      x = a [1 ) , 2]
+      x = a [1, 2]
+      x = a . 3
+      x = a at: 1 put: ) and: 3
+      x = a asPtrTo )
+      x = a isInstanceOf )
+      x = a isKindOf )
+      x = sizeOf )
+      x = new )
+      x = new A { }
+      x = new A { a = 1, 3 = 2, b 3, c = 4 5, d = 6 }
+      x = new A { a = ) }
+      x = alloc A { 1 of 2, 3, 4 of ), 5 6, ) }
+      x = alloc A { ) }
+      x = function foo () endFunction
+      x = -
+    endFunction
+  behavior
+    method foo ()
+      endMethod
+  endBehavior
+  behavior A
+    method foo ()
+    method bar ()
+      endMethod
+    method baz ()
+  endBehavior
+  behavior B
+    junk
+    method infix + (a: int) returns int
+        return 1
+      endMethod
+  endCode

@@ -1,0 +1,2548 @@
+// Ported from check.cc of the KPL Compiler.
+//
+// Copyright 2002-2007, Harry H. Porter III
+//
+// This file may be freely copied, modified and compiled, on the sole
+// condition that if you modify it...
+//   (1) Your name and the date of modification is added to this comment
+//       under "Modifications by", and
+//   (2) Your name and the date of modification is added to the printHelp()
+//       routine in file "main.cc" under "Modifications by".
+//
+// Original Author:
+//   06/15/02 - Harry H. Porter III
+//
+// Modifications by:
+//   03/15/06 - Harry H. Porter III
+//   12/22/26 - Cooper Morgan - Ported to TypeScript for the kpl-linter extension
+
+import { error, error2, errorWithType, programLogicError } from "./reporting";
+import { primitiveSymbolOf, stringMain } from "./strings";
+import { Mapping } from "./mapping";
+import { g } from "./state";
+import { NULL, Op } from "./symbols";
+import {
+  AstNode,
+  Header,
+  Uses,
+  Interface,
+  ClassDef,
+  TypeDef,
+  ConstDecl,
+  ErrorDecl,
+  FunctionProto,
+  MethodProto,
+  FunctionDef,
+  Method,
+  TypeParm,
+  TypeArg,
+  Type,
+  PtrType,
+  ArrayType,
+  RecordType,
+  FunctionType,
+  NamedType,
+  IfStmt,
+  AssignStmt,
+  CallStmt,
+  SendStmt,
+  WhileStmt,
+  DoStmt,
+  ReturnStmt,
+  ForStmt,
+  SwitchStmt,
+  TryStmt,
+  ThrowStmt,
+  FreeStmt,
+  Case,
+  Catch,
+  VarDecl,
+  Global,
+  Local,
+  Parameter,
+  ClassField,
+  RecordField,
+  Expression,
+  IntConst,
+  CallExpr,
+  SendExpr,
+  FieldAccess,
+  ArrayAccess,
+  Constructor,
+  ClosureExpr,
+  VariableExpr,
+  AsPtrToExpr,
+  AsIntegerExpr,
+  ArraySizeExpr,
+  IsInstanceOfExpr,
+  IsKindOfExpr,
+  SizeOfExpr,
+  DynamicCheck,
+  Argument,
+  CountValue,
+  FieldInit,
+  nextInList,
+} from "./ast";
+import {
+  checkAssignment,
+  insertCharToInt,
+  insertPtrToBool,
+  insertDeref,
+  argCount,
+  isLValue,
+} from "./checkAssignment";
+import {
+  checkForPrimitive,
+  checkForPrimitive2,
+  checkForPrimitive3,
+  checkForPrimitive4,
+  checkForPrimitive5,
+} from "./checkPrimitives";
+import { evalExprsIn } from "./evalExprs";
+import { addSuperTo } from "./inherit";
+import { setParmSizeInFunctionType, sizeInBytesOfWhole } from "./offsets";
+import { copyTypeWithSubst, buildSubstitution } from "./substitute";
+import {
+  isCharType,
+  isIntType,
+  isDoubleType,
+  isBoolType,
+  isVoidType,
+  isTypeOfNullType,
+  isPtrType,
+  isPtrToVoidType,
+  getPtrType,
+  getArrayType,
+  getFunctionType,
+  isObjectType,
+  getClassDef,
+  getInterface,
+  resolveNamedType,
+  resolveNamedType2,
+  checkConcreteClass,
+  checkConcreteClassOrInterface,
+} from "./typeQueries";
+import { typesEqual, isSubType, assignable } from "./typeRelations";
+
+/**
+ * Checks a node and all below it, notes which operators and functions are built
+ * in, and inserts conversions and dereferences.  Returns the type of an
+ * expression; for other nodes, and after an error, NULL.
+ */
+export function checkTypes(node: AstNode): Type {
+  const outerNode = g.currentNode;
+  let type: Type = NULL;
+  for (let n = node; n !== NULL; n = nextInList(n)) {
+    g.currentNode = n;
+    n.checkedType = checkNode(n);
+    if (n === node) {
+      type = n.checkedType;
+    }
+  }
+  g.currentNode = outerNode;
+  return type;
+}
+
+function checkNode(node: AstNode): Type {
+  let t: Type = NULL;
+
+  let resultType: Type;
+
+  let newSelector: string;
+
+  let recvrIsSuper: number;
+
+  switch (node.op) {
+    case Op.HEADER: {
+      const header = node as Header;
+      checkTypes(header.uses);
+      checkTypes(header.consts);
+      checkTypes(header.errors);
+      checkTypes(header.globals);
+      checkTypes(header.typeDefs);
+      checkTypes(header.functionProtos);
+      // Before the functions, as in the C++: this sets the order of the errors.
+      t = checkTypes(header.closures);
+      checkTypes(header.functions);
+      checkTypes(header.interfaces);
+      checkTypes(header.classes);
+      return NULL;
+    }
+
+    case Op.USES: {
+      const uses = node as Uses;
+      checkTypes(uses.renamings);
+      return NULL;
+    }
+
+    case Op.RENAMING:
+      return NULL;
+
+    case Op.INTERFACE: {
+      const inter = node as Interface;
+      checkTypes(inter.typeParms);
+      checkTypes(inter.extends);
+      checkTypes(inter.methodProtos);
+      return NULL;
+    }
+
+    case Op.CLASS_DEF: {
+      const cl = node as ClassDef;
+      g.currentClass = cl;
+      // The type of "self", such as "List [T]".
+      const nType = new NamedType();
+      nType.positionAt(cl);
+      nType.id = cl.id;
+      nType.myDef = cl;
+      let typeArgList: TypeArg = NULL;
+      for (
+        let typeParm: TypeParm = cl.typeParms;
+        typeParm;
+        typeParm = typeParm.next
+      ) {
+        const typeArg = new TypeArg();
+        typeArg.positionAt(cl);
+        const namedType2 = new NamedType();
+        namedType2.positionAt(cl);
+        namedType2.id = typeParm.id;
+        namedType2.myDef = typeParm;
+        typeArg.type = namedType2;
+        typeArg.next = typeArgList;
+        typeArgList = typeArg;
+      }
+      let typeArg: TypeArg = typeArgList;
+      while (typeArg) {
+        const nextTypeArg: TypeArg = typeArg.next;
+        typeArg.next = nType.typeArgs;
+        nType.typeArgs = typeArg;
+        typeArg = nextTypeArg;
+      }
+      const pType = new PtrType();
+      pType.positionAt(cl);
+      pType.baseType = nType;
+      cl.typeOfSelf = pType;
+      checkTypes(cl.typeParms);
+      checkTypes(cl.implements);
+      checkTypes(cl.superclass);
+      checkTypes(cl.fields);
+      checkTypes(cl.methodProtos);
+      checkTypes(cl.methods);
+      g.currentClass = NULL;
+      return NULL;
+    }
+
+    case Op.TYPE_DEF: {
+      const typeDef = node as TypeDef;
+      checkTypes(typeDef.type);
+      return NULL;
+    }
+
+    case Op.CONST_DECL: {
+      const constDecl = node as ConstDecl;
+      t = checkTypes(constDecl.expr);
+      if (constDecl.expr) {
+        if (
+          constDecl.expr.op !== Op.CHAR_CONST &&
+          constDecl.expr.op !== Op.INT_CONST &&
+          constDecl.expr.op !== Op.DOUBLE_CONST &&
+          constDecl.expr.op !== Op.BOOL_CONST &&
+          constDecl.expr.op !== Op.NULL_CONST &&
+          constDecl.expr.op !== Op.STRING_CONST
+        ) {
+          error(
+            node,
+            "Unable to determine the value of this constant at compile-time"
+          );
+        }
+      }
+      return NULL;
+    }
+
+    case Op.ERROR_DECL: {
+      const errorDecl = node as ErrorDecl;
+      checkTypes(errorDecl.parmList);
+      return NULL;
+    }
+
+    case Op.FUNCTION_PROTO: {
+      const functionProto = node as FunctionProto;
+
+      if (functionProto.id === stringMain) {
+        if (functionProto.isPrivate) {
+          error(
+            functionProto,
+            "There is no prototype for the 'main' function in the header file"
+          );
+        }
+        if (functionProto.isExternal) {
+          error(functionProto, "The 'main' function must not be 'external'");
+        }
+      }
+
+      checkTypes(functionProto.parmList);
+      t = checkTypes(functionProto.retType);
+      functionProto.retSize = sizeInBytesOfWhole(
+        functionProto.retType,
+        functionProto.retType,
+        0
+      ); // wantPrinting = 0
+      return NULL;
+    }
+
+    case Op.FUNCTION: {
+      const fun = node as FunctionDef;
+
+      if (fun.id === stringMain) {
+        if (fun.parmList !== NULL) {
+          error(fun, "The 'main' function must not have any parameters");
+        }
+        if (!isVoidType(fun.retType)) {
+          error(fun, "The 'main' function must not return a result");
+        }
+      }
+
+      // The parameters must have the same names and types as in the prototype.
+      const functionProto: FunctionProto = fun.myProto;
+      if (functionProto !== NULL) {
+        let protoParm: Parameter = functionProto.parmList;
+        let funParm: Parameter = fun.parmList;
+        for (;;) {
+          if (protoParm === NULL && funParm === NULL) break;
+          if (protoParm === NULL || funParm === NULL) {
+            error(
+              fun,
+              "This function does not have the same number of parameters as the corresponding prototype"
+            );
+            error2(functionProto, "Here is the prototype");
+            break;
+          }
+          if (!typesEqual(protoParm.type, funParm.type)) {
+            error(
+              funParm,
+              "The type of this parameter does not match the type of the corresponding parameter in the prototype"
+            );
+            error2(fun, "Here is the function");
+            errorWithType(
+              "The parameter type in the function is",
+              funParm.type
+            );
+            errorWithType(
+              "The parameter type in the function prototype is",
+              protoParm.type
+            );
+          }
+          if (protoParm.id !== funParm.id) {
+            error(
+              funParm,
+              "The name of this parameter does not match the name of the corresponding parameter in the function prototype"
+            );
+            error2(fun, "Here is the function");
+            error2(
+              protoParm,
+              "Here is the name used in the function prototype"
+            );
+          }
+          protoParm = protoParm.next as Parameter;
+          funParm = funParm.next as Parameter;
+        }
+
+        if (!typesEqual(fun.retType, functionProto.retType)) {
+          error(
+            fun,
+            "The return type of this function does not match the corresponding prototype"
+          );
+          errorWithType("The return type in the function is", fun.retType);
+          errorWithType(
+            "The return type in the function prototype is",
+            functionProto.retType
+          );
+        }
+      }
+
+      checkTypes(fun.parmList);
+      checkTypes(fun.retType);
+      checkTypes(fun.locals);
+      checkTypes(fun.stmts);
+      return NULL;
+    }
+
+    case Op.METHOD_PROTO: {
+      const methodProto = node as MethodProto;
+
+      // An operator that is built in for pointers cannot be defined for objects:
+      // with a "+", "ptrToObj + x" would be ambiguous.  Others, such as "*", can.
+      if (methodProto.kind === Op.PREFIX) {
+        switch (primitiveSymbolOf(methodProto.selector)) {
+          case Op.UNARY_STAR:
+            error(
+              methodProto,
+              "Defining a prefix method with this selector causes confusion with the built-in dereference operator, in '* ptrToObj'"
+            );
+            break;
+          case Op.UNARY_BANG:
+            error(
+              methodProto,
+              "Defining a prefix method with this selector causes confusion with a built-in operator in the boolean expression '! ptrToObj'"
+            );
+            break;
+          case Op.UNARY_AMP:
+            error(
+              methodProto,
+              "Defining a prefix method with this selector causes confusion with the built-in address-of operator"
+            );
+            break;
+        }
+      }
+      if (methodProto.kind === Op.INFIX) {
+        switch (primitiveSymbolOf(methodProto.selector)) {
+          case Op.MINUS:
+            error(
+              methodProto,
+              "Defining an infix method with this selector causes confusion with built-in pointer subtraction in 'ptrToObj - x'"
+            );
+            break;
+          case Op.PLUS:
+            error(
+              methodProto,
+              "Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'"
+            );
+            break;
+          case Op.BAR_BAR:
+            error(
+              methodProto,
+              "Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj || x'"
+            );
+            break;
+          case Op.AMP_AMP:
+            error(
+              methodProto,
+              "Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj && x'"
+            );
+            break;
+          case Op.EQUAL_EQUAL:
+            error(
+              methodProto,
+              "Defining an infix method with this selector causes confusion with the built-in EQUALS operator"
+            );
+            break;
+          case Op.NOT_EQUAL:
+            error(
+              methodProto,
+              "Defining an infix method with this selector causes confusion with the built-in NOT-EQUALS operator"
+            );
+            break;
+        }
+      }
+      checkTypes(methodProto.parmList);
+      t = checkTypes(methodProto.retType);
+      methodProto.retSize = sizeInBytesOfWhole(
+        methodProto.retType,
+        methodProto.retType,
+        0
+      ); // wantPrinting = 0
+      return NULL;
+    }
+
+    case Op.METHOD: {
+      const meth = node as Method;
+
+      checkTypes(meth.parmList);
+      checkTypes(meth.retType);
+      checkTypes(meth.locals);
+      checkTypes(meth.stmts);
+      return NULL;
+    }
+
+    case Op.TYPE_PARM: {
+      const typeParm = node as TypeParm;
+      if (
+        isCharType(typeParm.type) ||
+        isIntType(typeParm.type) ||
+        isBoolType(typeParm.type) ||
+        isDoubleType(typeParm.type) ||
+        isVoidType(typeParm.type) ||
+        isTypeOfNullType(typeParm.type)
+      ) {
+        error(
+          typeParm,
+          "The constraint on this type parameter is a basic type; this is meaningless, since this parameter can only be instantiated by that type itself"
+        );
+        errorWithType("The constraint is", typeParm.type);
+      }
+      checkTypes(typeParm.type);
+      return NULL;
+    }
+
+    case Op.TYPE_ARG: {
+      const typeArg = node as TypeArg;
+      checkTypes(typeArg.type);
+      return NULL;
+    }
+
+    case Op.CHAR_TYPE:
+      return NULL;
+
+    case Op.INT_TYPE:
+      return NULL;
+
+    case Op.DOUBLE_TYPE:
+      return NULL;
+
+    case Op.BOOL_TYPE:
+      return NULL;
+
+    case Op.VOID_TYPE:
+      return NULL;
+
+    case Op.TYPE_OF_NULL_TYPE:
+      return NULL;
+
+    case Op.ANY_TYPE:
+      return NULL;
+
+    case Op.PTR_TYPE: {
+      const pType = node as PtrType;
+      t = checkTypes(pType.baseType);
+      if (pType.baseType && pType.baseType.op === Op.VOID_TYPE && g.safe) {
+        error(
+          pType,
+          "Using 'ptr to void' is unsafe; you must compile with the 'unsafe' option if you wish to do this"
+        );
+      }
+      return NULL;
+    }
+
+    case Op.ARRAY_TYPE: {
+      const aType = node as ArrayType;
+      t = checkTypes(aType.sizeExpr);
+      if (t && !isIntType(t)) {
+        error(aType, "The array size expression must have type 'int'");
+      }
+      if (aType.sizeExpr && aType.sizeExpr.op !== Op.INT_CONST) {
+        error(
+          aType,
+          "The array size expression must be an integer value determinable at compile-time"
+        );
+      }
+      checkTypes(aType.baseType);
+      return NULL;
+    }
+
+    case Op.RECORD_TYPE: {
+      const rType = node as RecordType;
+      checkTypes(rType.fields);
+      return NULL;
+    }
+
+    case Op.FUNCTION_TYPE: {
+      const fType = node as FunctionType;
+      checkTypes(fType.parmTypes);
+      t = checkTypes(fType.retType);
+      setParmSizeInFunctionType(fType);
+      return NULL;
+    }
+
+    case Op.NAMED_TYPE: {
+      const nType = node as NamedType;
+      t = checkTypes(nType.typeArgs);
+      if (nType.myDef !== NULL) {
+        switch (nType.myDef.op) {
+          case Op.TYPE_PARM:
+            if (nType.typeArgs) {
+              error(
+                node,
+                "This is the name of a type parameter of this class or interface; this type must not be followed with '[TypeArgs]'"
+              );
+            }
+            break;
+
+          case Op.INTERFACE: {
+            const inter = nType.myDef as Interface;
+            checkTypeInstantiation(
+              nType.typeArgs,
+              inter.typeParms,
+              inter,
+              nType
+            );
+            break;
+          }
+
+          case Op.CLASS_DEF: {
+            const cl = nType.myDef as ClassDef;
+            checkTypeInstantiation(nType.typeArgs, cl.typeParms, cl, nType);
+            break;
+          }
+
+          case Op.TYPE_DEF:
+            if (nType.typeArgs) {
+              error(
+                node,
+                "This is the name of a defined type; this type must not be followed with '[TypeArgs]'"
+              );
+              error2(nType.myDef, "Here is the type definition");
+            }
+            break;
+
+          default:
+            programLogicError("NamedType->myDef is an unexpected value");
+        }
+      }
+      return NULL;
+    }
+
+    case Op.IF_STMT: {
+      const ifStmt = node as IfStmt;
+      ifStmt.expr = checkAssignment(
+        ifStmt.expr,
+        g.basicBoolType,
+        "The conditional expression in this IF statement does not have type 'bool'",
+        NULL
+      );
+      checkTypes(ifStmt.thenStmts);
+      checkTypes(ifStmt.elseStmts);
+      return NULL;
+    }
+
+    case Op.ASSIGN_STMT: {
+      const assignStmt = node as AssignStmt;
+      const t2: Type = checkTypes(assignStmt.lvalue);
+      if (!isLValue(assignStmt.lvalue)) {
+        error(
+          assignStmt.lvalue,
+          "The lefthand side of this assignment is not an l-value; it is not something that can be assigned to"
+        );
+      }
+      assignStmt.sizeInBytes = sizeInBytesOfWhole(t2, node, 0); // wantPrinting = 0
+      assignStmt.expr = checkAssignment(
+        assignStmt.expr,
+        t2,
+        "The expression on the righthand side of this assignment does not have the correct type",
+        assignStmt
+      );
+      return NULL;
+    }
+
+    case Op.CALL_STMT: {
+      const callStmt = node as CallStmt;
+      t = checkTypes(callStmt.expr);
+      if (!isVoidType(t)) {
+        error(
+          node,
+          "This function returns a value; you must either assign this value to some variable or change the function to return nothing"
+        );
+        errorWithType("Here is the type returned", t);
+      }
+      return NULL;
+    }
+
+    case Op.SEND_STMT: {
+      const sendStmt = node as SendStmt;
+      t = checkTypes(sendStmt.expr);
+      if (!isVoidType(t)) {
+        error(
+          node,
+          "This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing"
+        );
+        errorWithType("Here is the type returned", t);
+      }
+      return NULL;
+    }
+
+    case Op.WHILE_STMT: {
+      const whileStmt = node as WhileStmt;
+      whileStmt.expr = checkAssignment(
+        whileStmt.expr,
+        g.basicBoolType,
+        "The conditional expression in this WHILE statement does not have type 'bool'",
+        NULL
+      );
+      checkTypes(whileStmt.stmts);
+      return NULL;
+    }
+
+    case Op.DO_STMT: {
+      const doStmt = node as DoStmt;
+      t = checkTypes(doStmt.stmts);
+      doStmt.expr = checkAssignment(
+        doStmt.expr,
+        g.basicBoolType,
+        "The conditional expression in 'DO stmts UNTIL expr' does not have type 'bool'",
+        NULL
+      );
+      return NULL;
+    }
+
+    case Op.BREAK_STMT:
+      return NULL;
+
+    case Op.CONTINUE_STMT:
+      return NULL;
+
+    case Op.RETURN_STMT: {
+      const returnStmt = node as ReturnStmt;
+      if (returnStmt.enclosingMethOrFunction) {
+        if (returnStmt.enclosingMethOrFunction.op === Op.METHOD) {
+          const meth = returnStmt.enclosingMethOrFunction as Method;
+          resultType = meth.retType;
+        } else if (returnStmt.enclosingMethOrFunction.op === Op.FUNCTION) {
+          const fun = returnStmt.enclosingMethOrFunction as FunctionDef;
+          resultType = fun.retType;
+        } else {
+          programLogicError("NULL retType; we should have void instead");
+        }
+        if (isVoidType(resultType)) {
+          if (returnStmt.expr) {
+            error(
+              returnStmt.expr,
+              "This method/function does not return a value, yet one is provided in this RETURN statement"
+            );
+          }
+        } else {
+          if (returnStmt.expr) {
+            returnStmt.expr = checkAssignment(
+              returnStmt.expr,
+              resultType,
+              "The value in this RETURN statement does not have the type being returned by this method/function",
+              NULL
+            );
+            returnStmt.retSize = sizeInBytesOfWhole(resultType, returnStmt, 0);
+          } else {
+            programLogicError("Checked during parsing");
+            error(
+              returnStmt.expr,
+              "This method/function returns a value, yet none is provided in this RETURN statement"
+            );
+          }
+        }
+      }
+      return NULL;
+    }
+
+    case Op.FOR_STMT: {
+      const forStmt = node as ForStmt;
+      const t2: Type = checkTypes(forStmt.lvalue);
+      if (isPtrType(t2)) {
+        if (g.safe) {
+          error(
+            forStmt.lvalue,
+            "Using a ptr as an index in a FOR statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+          );
+        }
+      } else if (!isIntType(t2)) {
+        error(
+          forStmt.lvalue,
+          "The index of this FOR statement must have type 'int'"
+        );
+      }
+      if (!isLValue(forStmt.lvalue)) {
+        error(
+          forStmt.lvalue,
+          "The index of this FOR statement is not an l-value; it is not something that can be assigned to"
+        );
+      }
+      if (!isPtrType(t2) || !isPtrType(checkTypes(forStmt.expr1))) {
+        forStmt.expr1 = checkAssignment(
+          forStmt.expr1,
+          g.basicIntType,
+          "The starting value in this FOR statement does not have the correct type",
+          NULL
+        );
+      }
+      if (!isPtrType(t2) || !isPtrType(checkTypes(forStmt.expr2))) {
+        forStmt.expr2 = checkAssignment(
+          forStmt.expr2,
+          g.basicIntType,
+          "The stopping value in this FOR statement does not have the correct type",
+          NULL
+        );
+      }
+      forStmt.expr3 = checkAssignment(
+        forStmt.expr3,
+        g.basicIntType,
+        "The increment value in this FOR statement does not have the correct type",
+        NULL
+      );
+      const intConst = forStmt.expr3 as IntConst;
+      if (intConst && intConst.op === Op.INT_CONST && intConst.ivalue < 1) {
+        error(
+          forStmt.expr3,
+          "The step expression in this FOR loop is negative"
+        );
+      }
+      checkTypes(forStmt.stmts);
+      return NULL;
+    }
+
+    case Op.SWITCH_STMT: {
+      const switchStmt = node as SwitchStmt;
+      switchStmt.expr = checkAssignment(
+        switchStmt.expr,
+        g.basicIntType,
+        "The expression in this SWITCH statement must have type 'int'",
+        NULL
+      );
+      let numberOfCases: number = 0;
+      for (let cas: Case = switchStmt.caseList; cas !== NULL; cas = cas.next) {
+        numberOfCases = numberOfCases + 1;
+        cas.expr = checkAssignment(
+          cas.expr,
+          g.basicIntType,
+          "The expression following CASE must have type 'int'",
+          NULL
+        );
+        cas.expr = evalExprsIn(cas.expr) as Expression;
+        if (cas.expr.op !== Op.INT_CONST) {
+          error(
+            cas.expr,
+            "The value following CASE must be an integer whose value can be determined at compile-time"
+          );
+        } else {
+          cas.ivalue = (cas.expr as IntConst).ivalue;
+          if (cas.ivalue > switchStmt.highValue) {
+            switchStmt.highValue = cas.ivalue;
+          }
+          if (cas.ivalue < switchStmt.lowValue) {
+            switchStmt.lowValue = cas.ivalue;
+          }
+        }
+        t = checkTypes(cas.stmts);
+      }
+
+      const caseByValue = new Map<number, Case>();
+      for (let cas: Case = switchStmt.caseList; cas; cas = cas.next) {
+        const other = caseByValue.get(cas.ivalue);
+        if (other) {
+          error(
+            other,
+            "This CASE clause has the same value as some other CASE in this SWITCH"
+          );
+          error2(cas, "Here is another CASE clause with the same value");
+        } else {
+          caseByValue.set(cas.ivalue, cas);
+        }
+      }
+
+      checkTypes(switchStmt.defaultStmts);
+      return NULL;
+    }
+
+    case Op.TRY_STMT: {
+      const tryStmt = node as TryStmt;
+      checkTypes(tryStmt.stmts);
+      t = checkTypes(tryStmt.catchList);
+      const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+        NULL
+      );
+      for (let cat: Catch = tryStmt.catchList; cat; cat = cat.next) {
+        const def: AstNode = tempMap.find(cat.id);
+        if (def) {
+          error(
+            cat,
+            "This CATCH clause catches the same error as some other CATCH in this TRY statement"
+          );
+          error2(def, "Here is another CATCH clause for the same error");
+        } else {
+          tempMap.enter(cat.id, cat);
+        }
+      }
+      if (tryStmt.catchList === NULL) {
+        error(
+          tryStmt,
+          "This TRY statement has no CATCH clauses; either eliminate 'try' and 'endTry' or add some CATCH clauses"
+        );
+      }
+      return NULL;
+    }
+
+    case Op.THROW_STMT: {
+      const throwStmt = node as ThrowStmt;
+      if (throwStmt.myDef) {
+        checkArgList(
+          throwStmt.argList,
+          throwStmt.myDef.parmList,
+          throwStmt.myDef,
+          throwStmt
+        );
+      }
+      return NULL;
+    }
+
+    case Op.FREE_STMT: {
+      const freeStmt = node as FreeStmt;
+      t = checkTypes(freeStmt.expr);
+      if (!isPtrType(t)) {
+        error(
+          freeStmt.expr,
+          "The expression in this FREE statement is not a pointer"
+        );
+      }
+      if (g.safe) {
+        error(
+          node,
+          "Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+        );
+      }
+      return NULL;
+    }
+
+    case Op.DEBUG_STMT:
+      return NULL;
+
+    case Op.CASE:
+      programLogicError("This is handled in SWITCH_STMT");
+      return NULL;
+
+    case Op.CATCH: {
+      const cat = node as Catch;
+      t = checkTypes(cat.parmList);
+      if (cat.myDef) {
+        let protoParm: Parameter = cat.myDef.parmList;
+        let subParm: Parameter = cat.parmList;
+        for (;;) {
+          if (protoParm === NULL && subParm === NULL) break;
+          if (protoParm === NULL || subParm === NULL) {
+            error(
+              cat,
+              "This catch does not have the same number of parameters as the corresponding error declaration"
+            );
+            error2(cat.myDef, "Here is the error declaration");
+            break;
+          }
+          if (!assignable(subParm.type, protoParm.type)) {
+            error(
+              subParm,
+              "The type of this parameter fails to match the type of the corresponding parameter in the error declaration (perhaps it is not general enough)"
+            );
+            error2(cat.myDef, "Here is the error declaration");
+            errorWithType(
+              "The type of this parameter in the error declaration is",
+              protoParm.type
+            );
+            errorWithType(
+              "The type of this parameter in the catch clause is",
+              subParm.type
+            );
+          }
+          protoParm = protoParm.next as Parameter;
+          subParm = subParm.next as Parameter;
+        }
+      }
+      t = checkTypes(cat.stmts);
+      // These offsets are where a throw puts the arguments.  The parameters get
+      // other ones as variables of the function.
+      for (
+        let parm: Parameter = cat.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        parm.throwSideOffset = parm.offset;
+      }
+      return NULL;
+    }
+
+    case Op.GLOBAL: {
+      const global = node as Global;
+      const t2: Type = checkTypes(global.type);
+      if (global.initExpr) {
+        global.initExpr = checkAssignment(
+          global.initExpr,
+          global.type,
+          "The initializing expression does not have the correct type",
+          NULL
+        );
+      }
+      global.initExpr = evalExprsIn(global.initExpr) as Expression;
+      checkStaticData(global.initExpr, global);
+      return t2;
+    }
+
+    case Op.LOCAL: {
+      const local = node as Local;
+      t = checkTypes(local.type);
+      local.sizeInBytes = sizeInBytesOfWhole(local.type, local, 1);
+      if (local.initExpr) {
+        local.initExpr = checkAssignment(
+          local.initExpr,
+          local.type,
+          "The initializing expression does not have the correct type",
+          NULL
+        );
+      }
+      return NULL;
+    }
+
+    case Op.PARAMETER: {
+      const parm = node as Parameter;
+      t = checkTypes(parm.type);
+      parm.sizeInBytes = sizeInBytesOfWhole(parm.type, parm, 1);
+      return NULL;
+    }
+
+    case Op.CLASS_FIELD: {
+      const classField = node as ClassField;
+      checkTypes(classField.type);
+      return NULL;
+    }
+
+    case Op.RECORD_FIELD: {
+      const recordField = node as RecordField;
+      checkTypes(recordField.type);
+      return NULL;
+    }
+
+    case Op.INT_CONST:
+      return g.basicIntType;
+
+    case Op.DOUBLE_CONST: {
+      return g.basicDoubleType;
+    }
+
+    case Op.CHAR_CONST:
+      return g.basicCharType;
+
+    case Op.STRING_CONST:
+      return g.basicCharArrayPtrType;
+
+    case Op.BOOL_CONST:
+      return g.basicBoolType;
+
+    case Op.NULL_CONST:
+      return g.basicTypeOfNullType;
+
+    case Op.CALL_EXPR: {
+      const callExpr = node as CallExpr;
+
+      switch (primitiveSymbolOf(callExpr.id)) {
+        case Op.INT_TO_DOUBLE:
+          if (argCount(callExpr.argList) === 1) {
+            callExpr.argList.expr = checkAssignment(
+              callExpr.argList.expr,
+              g.basicIntType,
+              "Primitive INT_TO_DOUBLE expects its argument to be of type int",
+              NULL
+            );
+            callExpr.primitiveSymbol = Op.PRIMITIVE_INT_TO_DOUBLE;
+          } else {
+            error(
+              callExpr,
+              "Primitive INT_TO_DOUBLE expects exactly one argument"
+            );
+          }
+          return g.basicDoubleType;
+
+        case Op.DOUBLE_TO_INT:
+          if (argCount(callExpr.argList) === 1) {
+            callExpr.argList.expr = checkAssignment(
+              callExpr.argList.expr,
+              g.basicDoubleType,
+              "Primitive DOUBLE_TO_INT expects its argument to be of type double",
+              NULL
+            );
+            callExpr.primitiveSymbol = Op.PRIMITIVE_DOUBLE_TO_INT;
+          } else {
+            error(
+              callExpr,
+              "Primitive DOUBLE_TO_INT expects exactly one argument"
+            );
+          }
+          return g.basicIntType;
+
+        case Op.INT_TO_CHAR:
+          if (argCount(callExpr.argList) === 1) {
+            callExpr.argList.expr = checkAssignment(
+              callExpr.argList.expr,
+              g.basicIntType,
+              "Primitive INT_TO_CHAR expects its argument to be of type int",
+              NULL
+            );
+            callExpr.primitiveSymbol = Op.PRIMITIVE_INT_TO_CHAR;
+          } else {
+            error(
+              callExpr,
+              "Primitive INT_TO_CHAR expects exactly one argument"
+            );
+          }
+          return g.basicCharType;
+
+        case Op.CHAR_TO_INT:
+          if (argCount(callExpr.argList) === 1) {
+            callExpr.argList.expr = checkAssignment(
+              callExpr.argList.expr,
+              g.basicCharType,
+              "Primitive CHAR_TO_INT expects its argument to be of type char",
+              NULL
+            );
+            callExpr.primitiveSymbol = Op.PRIMITIVE_CHAR_TO_INT;
+          } else {
+            error(
+              callExpr,
+              "Primitive CHAR_TO_INT expects exactly one argument"
+            );
+          }
+          return g.basicIntType;
+
+        case Op.PTR_TO_BOOL:
+          if (argCount(callExpr.argList) === 1) {
+            callExpr.argList.expr = checkAssignment(
+              callExpr.argList.expr,
+              g.basicAnyPtrType,
+              "Primitive PTR_TO_BOOL expects its argument to be of type ptr",
+              NULL
+            );
+            callExpr.primitiveSymbol = Op.PRIMITIVE_PTR_TO_BOOL;
+          } else {
+            error(
+              callExpr,
+              "Primitive PTR_TO_BOOL expects exactly one argument"
+            );
+          }
+          return g.basicBoolType;
+
+        case Op.POS_INF:
+          programLogicError("POS_INF was eliminated in evalExprs");
+
+        case Op.NEG_INF:
+          programLogicError("NEG_INF was eliminated in evalExprs");
+
+        case Op.NEG_ZERO:
+          programLogicError("NEG_ZERO was eliminated in evalExprs");
+
+        case Op.I_IS_ZERO:
+          if (argCount(callExpr.argList) === 1) {
+            callExpr.argList.expr = checkAssignment(
+              callExpr.argList.expr,
+              g.basicIntType,
+              "Primitive I_IS_ZERO expects its argument to be of type int",
+              NULL
+            );
+            callExpr.primitiveSymbol = Op.PRIMITIVE_I_IS_ZERO;
+          } else {
+            error(callExpr, "Primitive I_IS_ZERO expects exactly one argument");
+          }
+          return g.basicBoolType;
+
+        case Op.I_NOT_ZERO:
+          if (argCount(callExpr.argList) === 1) {
+            callExpr.argList.expr = checkAssignment(
+              callExpr.argList.expr,
+              g.basicIntType,
+              "Primitive I_NOT_ZERO expects its argument to be of type int",
+              NULL
+            );
+            callExpr.primitiveSymbol = Op.PRIMITIVE_I_NOT_ZERO;
+          } else {
+            error(
+              callExpr,
+              "Primitive I_NOT_ZERO expects exactly one argument"
+            );
+          }
+          return g.basicBoolType;
+
+        default:
+          break;
+      }
+
+      if (callExpr.myDef) {
+        if (
+          callExpr.myDef.op === Op.LOCAL ||
+          callExpr.myDef.op === Op.GLOBAL ||
+          callExpr.myDef.op === Op.PARAMETER ||
+          callExpr.myDef.op === Op.CLASS_FIELD
+        ) {
+          const varDecl: VarDecl = callExpr.myDef as Local;
+          const fType: FunctionType = getFunctionType(varDecl.type);
+          if (fType !== NULL) {
+            checkArgList2(callExpr.argList, fType.parmTypes, fType, callExpr);
+            callExpr.retSize = sizeInBytesOfWhole(
+              fType.retType,
+              fType.retType,
+              0
+            ); // wantPrinting = 0
+            return fType.retType;
+          } else {
+            error(
+              callExpr,
+              "The thing you are invoking here does not have type 'ptr to function'"
+            );
+            error2(varDecl, "Here is its definition");
+            return NULL;
+          }
+        } else if (callExpr.myDef.op === Op.FUNCTION_PROTO) {
+          const functionProto = callExpr.myDef as FunctionProto;
+          checkArgList(
+            callExpr.argList,
+            functionProto.parmList,
+            functionProto,
+            callExpr
+          );
+          callExpr.retSize = sizeInBytesOfWhole(
+            functionProto.retType,
+            functionProto.retType,
+            0
+          ); // wantPrinting = 0
+          return functionProto.retType;
+        } else {
+          programLogicError(
+            "Already checked that callExpr->myDef was the right sort of thing"
+          );
+        }
+      } else {
+        error(
+          callExpr,
+          "There is no function with this name (nor is there a variable with this name known at this point)"
+        );
+        return g.basicVoidType;
+      }
+    }
+
+    case Op.SEND_EXPR: {
+      const sendExpr = node as SendExpr;
+
+      if (sendExpr.receiver.op === Op.SUPER_EXPR) {
+        recvrIsSuper = 1;
+      } else if (
+        sendExpr.receiver.op === Op.SEND_EXPR &&
+        primitiveSymbolOf((sendExpr.receiver as SendExpr).selector) ===
+          Op.UNARY_STAR &&
+        (sendExpr.receiver as SendExpr).receiver.op === Op.SUPER_EXPR
+      ) {
+        error(
+          sendExpr.receiver,
+          "Dereferencing super is not allowed; either use '* self' or use super directly, as in 'super.meth (x)' or 'super at: x put: y' or 'super ++ x'"
+        );
+        return NULL;
+      } else {
+        recvrIsSuper = 0;
+      }
+
+      if (recvrIsSuper) {
+        if (g.currentClass === NULL) {
+          error(
+            sendExpr.receiver,
+            "Super may only be used within a method, not within a function"
+          );
+        } else {
+          t = g.currentClass.typeOfSelf;
+        }
+      } else {
+        t = checkTypes(sendExpr.receiver);
+      }
+      t = resolveNamedType(t);
+      if (t === NULL) return NULL;
+
+      // Set for a prefix "*", which has its own message if nothing understands
+      // it.
+      let looksLikeDeref: number = 0;
+
+      switch (primitiveSymbolOf(sendExpr.selector)) {
+        case Op.PLUS:
+          resultType = checkForPrimitive(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_ADD,
+            Op.PRIMITIVE_D_ADD
+          );
+          if (resultType) return resultType;
+          // pointer + int
+          if (isPtrType(t)) {
+            if (argCount(sendExpr.argList) === 1) {
+              const t2: Type = checkTypes(sendExpr.argList.expr);
+              if (isIntType(t2)) {
+                if (g.safe) {
+                  error(
+                    sendExpr,
+                    "Adding ptrs to ints is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+                  );
+                }
+                sendExpr.primitiveSymbol = Op.PRIMITIVE_I_ADD;
+                return t;
+              } else {
+                error(
+                  sendExpr,
+                  "This built-in operator expects the right operand to be an int"
+                );
+                return t;
+              }
+            }
+          }
+          break;
+
+        case Op.MINUS:
+          resultType = checkForPrimitive(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_SUB,
+            Op.PRIMITIVE_D_SUB
+          );
+          if (resultType) return resultType;
+          // pointer - int, or pointer - pointer
+          if (isPtrType(t)) {
+            if (argCount(sendExpr.argList) === 1) {
+              const t2: Type = checkTypes(sendExpr.argList.expr);
+              if (isIntType(t2)) {
+                if (g.safe) {
+                  error(
+                    sendExpr,
+                    "Subtracting an int from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+                  );
+                }
+                sendExpr.primitiveSymbol = Op.PRIMITIVE_I_SUB;
+                return t;
+              } else if (isPtrType(t2)) {
+                if (g.safe) {
+                  error(
+                    sendExpr,
+                    "Subtracting a ptr from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+                  );
+                }
+                sendExpr.primitiveSymbol = Op.PRIMITIVE_I_SUB;
+                return g.basicIntType;
+              } else {
+                error(
+                  sendExpr,
+                  "This built-in operator expects the right operand to be an int"
+                );
+                return t;
+              }
+            }
+          }
+          break;
+
+        case Op.UNARY_MINUS:
+          if (argCount(sendExpr.argList) === 0) {
+            if (isIntType(t)) {
+              sendExpr.primitiveSymbol = Op.PRIMITIVE_I_NEG;
+              return t;
+            } else if (isDoubleType(t)) {
+              sendExpr.primitiveSymbol = Op.PRIMITIVE_D_NEG;
+              return t;
+            } else if (isCharType(t)) {
+              sendExpr.receiver = insertCharToInt(sendExpr.receiver);
+              sendExpr.primitiveSymbol = Op.PRIMITIVE_I_NEG;
+              return g.basicIntType;
+            }
+          }
+          break;
+
+        case Op.UNARY_STAR: {
+          looksLikeDeref = 1;
+          const pType: PtrType = getPtrType(t);
+          if (pType) {
+            sendExpr.primitiveSymbol = Op.PRIMITIVE_DEREF;
+            return pType.baseType;
+          }
+          break;
+        }
+
+        case Op.STAR:
+          resultType = checkForPrimitive(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_MUL,
+            Op.PRIMITIVE_D_MUL
+          );
+          if (resultType) return resultType;
+          break;
+
+        case Op.SLASH:
+          resultType = checkForPrimitive(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_DIV,
+            Op.PRIMITIVE_D_DIV
+          );
+          if (resultType) return resultType;
+          break;
+
+        case Op.PERCENT:
+          resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_REM);
+          if (resultType) return resultType;
+          break;
+
+        case Op.LESS_LESS:
+          resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_SLL);
+          if (resultType) return resultType;
+          break;
+
+        case Op.GREATER_GREATER:
+          resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_SRA);
+          if (resultType) return resultType;
+          break;
+
+        case Op.GREATER_GREATER_GREATER:
+          resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_SRL);
+          if (resultType) return resultType;
+          break;
+
+        case Op.BAR:
+          resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_OR);
+          if (resultType) return resultType;
+          break;
+
+        case Op.CARET:
+          resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_XOR);
+          if (resultType) return resultType;
+          break;
+
+        case Op.UNARY_AMP:
+          if (sendExpr.receiver.op === Op.VARIABLE_EXPR) {
+            const varExpr = sendExpr.receiver as VariableExpr;
+            const functionProto = varExpr.myDef as FunctionProto;
+            if (
+              functionProto !== NULL &&
+              functionProto.op === Op.FUNCTION_PROTO
+            ) {
+              error(
+                sendExpr,
+                "Taking the address of a function is not allowed; just use the function name directly and a 'ptr to function' will be understood"
+              );
+            }
+          }
+          if (isLValue(sendExpr.receiver)) {
+            sendExpr.primitiveSymbol = Op.PRIMITIVE_ADDRESS_OF;
+            const pType = new PtrType();
+            pType.positionAt(sendExpr);
+            pType.baseType = t;
+            if (g.safe) {
+              if (sendExpr.receiver.op === Op.FIELD_ACCESS) {
+                error(
+                  sendExpr,
+                  "Taking the address of field within a record or object is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+                );
+              }
+              if (sendExpr.receiver.op === Op.ARRAY_ACCESS) {
+                error(
+                  sendExpr,
+                  "Taking the address of an element within an array is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+                );
+              }
+              if (sendExpr.receiver.op === Op.VARIABLE_EXPR) {
+                const varExpr = sendExpr.receiver as VariableExpr;
+                const varDecl = varExpr.myDef as VarDecl;
+                if (varDecl !== NULL && varDecl.op !== Op.GLOBAL) {
+                  error(
+                    sendExpr,
+                    "Taking the address of a non-global variable is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+                  );
+                }
+              }
+            }
+            return pType;
+          }
+          break;
+
+        case Op.AMP:
+          resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_AND);
+          if (resultType) return resultType;
+          break;
+
+        case Op.UNARY_BANG:
+          if (argCount(sendExpr.argList) === 0) {
+            if (isIntType(t)) {
+              sendExpr.primitiveSymbol = Op.PRIMITIVE_I_NOT;
+              return g.basicIntType;
+            } else if (isBoolType(t)) {
+              sendExpr.primitiveSymbol = Op.PRIMITIVE_B_NOT;
+              return g.basicBoolType;
+            } else if (isPtrType(t)) {
+              sendExpr.receiver = insertPtrToBool(sendExpr.receiver);
+              sendExpr.primitiveSymbol = Op.PRIMITIVE_B_NOT;
+              return g.basicBoolType;
+            }
+          }
+          break;
+
+        case Op.BAR_BAR:
+          resultType = checkForPrimitive4(sendExpr, t, Op.PRIMITIVE_B_OR);
+          if (resultType) return resultType;
+          break;
+
+        case Op.AMP_AMP:
+          resultType = checkForPrimitive4(sendExpr, t, Op.PRIMITIVE_B_AND);
+          if (resultType) return resultType;
+          break;
+
+        case Op.LESS:
+          resultType = checkForPrimitive3(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_LT,
+            Op.PRIMITIVE_D_LT
+          );
+          if (resultType) return resultType;
+          break;
+
+        case Op.LESS_EQUAL:
+          resultType = checkForPrimitive3(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_LE,
+            Op.PRIMITIVE_D_LE
+          );
+          if (resultType) return resultType;
+          break;
+
+        case Op.GREATER:
+          resultType = checkForPrimitive3(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_GT,
+            Op.PRIMITIVE_D_GT
+          );
+          if (resultType) return resultType;
+          break;
+
+        case Op.GREATER_EQUAL:
+          resultType = checkForPrimitive3(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_GE,
+            Op.PRIMITIVE_D_GE
+          );
+          if (resultType) return resultType;
+          break;
+
+        case Op.EQUAL_EQUAL:
+          resultType = checkForPrimitive5(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_EQ,
+            Op.PRIMITIVE_D_EQ,
+            Op.PRIMITIVE_B_EQ,
+            Op.PRIMITIVE_OBJECT_EQ
+          );
+          if (resultType) return resultType;
+          break;
+
+        case Op.NOT_EQUAL:
+          resultType = checkForPrimitive5(
+            sendExpr,
+            t,
+            Op.PRIMITIVE_I_NE,
+            Op.PRIMITIVE_D_NE,
+            Op.PRIMITIVE_B_NE,
+            Op.PRIMITIVE_OBJECT_NE
+          );
+          if (resultType) return resultType;
+          break;
+
+        default:
+          break;
+      }
+
+      const pType: PtrType = getPtrType(t);
+      if (pType !== NULL) {
+        sendExpr.receiver = insertDeref(sendExpr.receiver);
+        t = pType.baseType;
+      }
+
+      const nameWithoutSuper: string = sendExpr.selector;
+
+      // "super" refers to the method that the current class overrides.
+      if (recvrIsSuper) {
+        newSelector = addSuperTo(nameWithoutSuper);
+      } else {
+        newSelector = nameWithoutSuper;
+      }
+
+      t = resolveNamedType(t);
+      if (t === NULL) return NULL;
+      if (t.op === Op.NAMED_TYPE) {
+        const nType = t as NamedType;
+        if (nType.myDef === NULL) return NULL;
+
+        if (nType.myDef.op === Op.CLASS_DEF) {
+          const cl = nType.myDef as ClassDef;
+
+          if (nType.subst === NULL) {
+            nType.subst = buildSubstitution(cl.typeParms, nType.typeArgs);
+          }
+
+          const methodProto: MethodProto = cl.selectorMapping.find(newSelector);
+          // "super" is only for calling a method that this class overrides.
+          if (
+            recvrIsSuper &&
+            (cl.localMethodMapping.find(nameWithoutSuper) === NULL ||
+              methodProto === NULL)
+          ) {
+            error(
+              sendExpr,
+              "This message was not overridden in this class; use 'self' not 'super'"
+            );
+          }
+
+          return checkMessageSend(methodProto, sendExpr, t, nType.subst);
+        } else if (nType.myDef.op === Op.INTERFACE) {
+          const inter = nType.myDef as Interface;
+
+          if (nType.subst === NULL) {
+            nType.subst = buildSubstitution(inter.typeParms, nType.typeArgs);
+          }
+
+          const methodProto: MethodProto =
+            inter.selectorMapping.find(newSelector);
+
+          return checkMessageSend(methodProto, sendExpr, t, nType.subst);
+        }
+      }
+
+      if (looksLikeDeref) {
+        error(
+          sendExpr,
+          "The dereference operator may only be applied to ptr types (Objects may understand a prefix * method, but this is not an object)"
+        );
+        errorWithType("The type of the receiver is", t);
+        return NULL;
+      }
+      error(
+        sendExpr,
+        "This message is not understood by this type of receiver (1)"
+      );
+      errorWithType("The type of the receiver is", t);
+      return NULL;
+    }
+
+    case Op.SELF_EXPR: {
+      if (g.currentClass === NULL) {
+        error(
+          node,
+          "Self may only be used within a method, not within a function"
+        );
+      } else {
+        return g.currentClass.typeOfSelf;
+      }
+      return NULL;
+    }
+
+    case Op.SUPER_EXPR:
+      error(
+        node,
+        "Super may only be used as the target of a message send; use 'self' instead"
+      );
+      return NULL;
+
+    case Op.FIELD_ACCESS: {
+      const fieldAccess = node as FieldAccess;
+      t = checkTypes(fieldAccess.expr);
+      const pType: PtrType = getPtrType(t);
+      if (pType !== NULL) {
+        fieldAccess.expr = insertDeref(fieldAccess.expr);
+        t = pType.baseType;
+      }
+      t = resolveNamedType(t);
+      if (t === NULL) return NULL;
+
+      if (t.op === Op.RECORD_TYPE) {
+        const rType = t as RecordType;
+        const recordField: RecordField = findField(rType, fieldAccess.id);
+        if (recordField === NULL) {
+          error(
+            node,
+            "In field access 'record.field', this field is not in this record"
+          );
+          return NULL;
+        }
+        fieldAccess.offset = recordField.offset;
+        fieldAccess.myDef = recordField;
+        return recordField.type;
+      }
+
+      if (t.op === Op.NAMED_TYPE) {
+        const nType = t as NamedType;
+        const cl = nType.myDef as ClassDef;
+        if (cl === NULL) return NULL;
+        if (cl.op === Op.CLASS_DEF) {
+          const classField = cl.classMapping.find(fieldAccess.id) as ClassField;
+          if (classField === NULL || classField.op !== Op.CLASS_FIELD) {
+            error(
+              node,
+              "In field access 'ObjectExpr.field', this field is not in this class"
+            );
+            errorWithType("The class of ObjectExpr is", nType);
+            return NULL;
+          }
+          fieldAccess.offset = classField.offset;
+          fieldAccess.myDef = classField;
+          if (nType.subst === NULL) {
+            nType.subst = buildSubstitution(cl.typeParms, nType.typeArgs);
+          }
+          return copyTypeWithSubst(classField.type, nType.subst);
+        }
+      }
+      error(
+        fieldAccess.expr,
+        "In 'expr.field' the expression before the '.' is not a 'class', 'ptr to class', 'record', or 'ptr to record'"
+      );
+      errorWithType("The type of the expression is", t);
+      return NULL;
+    }
+
+    case Op.ARRAY_ACCESS: {
+      const arrayAccess = node as ArrayAccess;
+      t = checkTypes(arrayAccess.arrayExpr);
+      const pType: PtrType = getPtrType(t);
+      if (pType !== NULL) {
+        arrayAccess.arrayExpr = insertDeref(arrayAccess.arrayExpr);
+        t = pType.baseType;
+      }
+      const aType: ArrayType = getArrayType(t);
+      if (aType === NULL) {
+        error(
+          arrayAccess.arrayExpr,
+          "In array access 'a[i]', the expression 'a' is not an array"
+        );
+        return NULL;
+      }
+      arrayAccess.indexExpr = checkAssignment(
+        arrayAccess.indexExpr,
+        g.basicIntType,
+        "In array access 'a[i]', the index expression 'i' is not an int",
+        NULL
+      );
+      arrayAccess.sizeOfElements = aType.sizeOfElements;
+      return aType.baseType;
+    }
+
+    case Op.CONSTRUCTOR: {
+      const constructor = node as Constructor;
+      t = checkConstructor(constructor);
+      if (constructor.allocKind === Op.NEW) {
+        return t;
+      } else if (constructor.allocKind === Op.ALLOC) {
+        if (t === NULL) return NULL;
+        const pType = new PtrType();
+        pType.positionAt(constructor);
+        pType.baseType = t;
+        return pType;
+      } else {
+        programLogicError("Unexpected constructor->allocKind in checkTypes");
+      }
+    }
+
+    case Op.CLOSURE_EXPR: {
+      const closureExpr = node as ClosureExpr;
+      const fun: FunctionDef = closureExpr.function;
+      const fType = new FunctionType();
+      fType.positionAt(node);
+      let typeArgList: TypeArg = NULL;
+      for (
+        let parm: Parameter = fun.parmList;
+        parm;
+        parm = parm.next as Parameter
+      ) {
+        const typeArg = new TypeArg();
+        typeArg.positionAt(parm);
+        typeArg.type = parm.type;
+        typeArg.next = typeArgList;
+        typeArgList = typeArg;
+      }
+      let typeArg: TypeArg = typeArgList;
+      while (typeArg) {
+        const nextTypeArg: TypeArg = typeArg.next;
+        typeArg.next = fType.parmTypes;
+        fType.parmTypes = typeArg;
+        typeArg = nextTypeArg;
+      }
+      fType.retType = fun.retType;
+
+      const pType = new PtrType();
+      pType.positionAt(node);
+      pType.baseType = fType;
+      return pType;
+    }
+
+    case Op.VARIABLE_EXPR: {
+      const varExpr = node as VariableExpr;
+      if (varExpr.myDef) {
+        const varDecl = varExpr.myDef as VarDecl;
+
+        if (
+          varDecl.op === Op.LOCAL ||
+          varDecl.op === Op.GLOBAL ||
+          varDecl.op === Op.PARAMETER ||
+          varDecl.op === Op.CLASS_FIELD
+        ) {
+          return varDecl.type;
+        } else if (varDecl.op === Op.RECORD_FIELD) {
+          programLogicError("Lone record fields will be undefined variables");
+
+          // The type of the name of a function is a pointer to a function type.
+        } else if (varDecl.op === Op.FUNCTION_PROTO) {
+          const functionProto = varDecl as AstNode as FunctionProto;
+          const fType = new FunctionType();
+          fType.positionAt(node);
+          let typeArgList: TypeArg = NULL;
+          for (
+            let parm: Parameter = functionProto.parmList;
+            parm;
+            parm = parm.next as Parameter
+          ) {
+            const typeArg = new TypeArg();
+            typeArg.positionAt(parm);
+            typeArg.type = parm.type;
+            typeArg.next = typeArgList;
+            typeArgList = typeArg;
+          }
+          let typeArg: TypeArg = typeArgList;
+          while (typeArg) {
+            const nextTypeArg: TypeArg = typeArg.next;
+            typeArg.next = fType.parmTypes;
+            fType.parmTypes = typeArg;
+            typeArg = nextTypeArg;
+          }
+          fType.retType = functionProto.retType;
+          const pType = new PtrType();
+          pType.positionAt(node);
+          pType.baseType = fType;
+          return pType;
+        } else {
+          // This happens after another error, such as a constant without a
+          // value.
+          error(
+            varExpr,
+            "Something is wrong with this expression; there should be another error message concerning the problem"
+          );
+        }
+      }
+
+      return NULL;
+    }
+
+    case Op.AS_PTR_TO_EXPR: {
+      const asPtrToExpr = node as AsPtrToExpr;
+      if (g.safe) {
+        error(
+          node,
+          "Using 'asPtrTo' is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
+        );
+      }
+      t = checkTypes(asPtrToExpr.expr);
+      checkTypes(asPtrToExpr.type);
+      const pType = new PtrType();
+      pType.positionAt(node);
+      pType.baseType = asPtrToExpr.type;
+      if (assignable(pType, t)) {
+        if (!isPtrToVoidType(t)) {
+          error(
+            node,
+            "You do not need 'asPtrTo' here; the expression already has the desired type"
+          );
+        }
+      }
+      if (!isIntType(t) && !isPtrType(t)) {
+        error(node, "You may only coerce a ptr or an int into a ptr type");
+        errorWithType("The type of this expression is", t);
+      }
+      return pType;
+    }
+
+    case Op.AS_INTEGER_EXPR: {
+      const asIntegerExpr = node as AsIntegerExpr;
+      // Twice, as in the C++, so an error in it is reported twice.
+      checkTypes(asIntegerExpr.expr);
+      t = checkTypes(asIntegerExpr.expr);
+      if (!isPtrType(t)) {
+        error(node, "You may only coerce a ptr into an int");
+        errorWithType("The type of this expression is", t);
+      }
+      return g.basicIntType;
+    }
+
+    case Op.ARRAY_SIZE_EXPR: {
+      const arraySizeExpr = node as ArraySizeExpr;
+      t = checkTypes(arraySizeExpr.expr);
+      const pType: PtrType = getPtrType(t);
+      if (pType !== NULL) {
+        arraySizeExpr.expr = insertDeref(arraySizeExpr.expr);
+        t = pType.baseType;
+      }
+      if (getArrayType(t) === NULL) {
+        error(
+          arraySizeExpr.expr,
+          "In 'Expr sizeOf', this expression is not an array"
+        );
+      }
+      return g.basicIntType;
+    }
+
+    case Op.IS_INSTANCE_OF_EXPR: {
+      const isInstanceOfExpr = node as IsInstanceOfExpr;
+      t = checkTypes(isInstanceOfExpr.expr);
+      const pType: PtrType = getPtrType(t);
+      if (pType !== NULL) {
+        isInstanceOfExpr.expr = insertDeref(isInstanceOfExpr.expr);
+        t = pType.baseType;
+      }
+
+      if (!isObjectType(t)) {
+        error(
+          node,
+          "In 'EXPR isInstanceOf TYPE', EXPR is not an object; it is impossible to check its type at runtime"
+        );
+        errorWithType("The type of 'expr' is", t);
+      }
+
+      checkTypes(isInstanceOfExpr.type);
+      checkConcreteClass(
+        isInstanceOfExpr.type,
+        isInstanceOfExpr.type,
+        "In 'EXPR isInstanceOf TYPE', the TYPE must be a concrete class"
+      );
+
+      isInstanceOfExpr.classDef = getClassDef(isInstanceOfExpr.type);
+      if (isInstanceOfExpr.classDef === NULL) {
+        error(
+          isInstanceOfExpr.type,
+          "In 'EXPR isInstanceOf TYPE', the TYPE is not a class"
+        );
+      } else if (isInstanceOfExpr.classDef.typeParms !== NULL) {
+        error(
+          isInstanceOfExpr,
+          "IMPLEMENTATION RESTRICTION: The type after 'isInstanceOf' must not be parameterized"
+        );
+        errorWithType(
+          "The type after 'isInstanceOf' is",
+          isInstanceOfExpr.type
+        );
+      }
+
+      return g.basicBoolType;
+    }
+
+    case Op.IS_KIND_OF_EXPR: {
+      const isKindOfExpr = node as IsKindOfExpr;
+      t = checkTypes(isKindOfExpr.expr);
+      const pType: PtrType = getPtrType(t);
+      if (pType !== NULL) {
+        isKindOfExpr.expr = insertDeref(isKindOfExpr.expr);
+        t = pType.baseType;
+      }
+
+      if (!isObjectType(t)) {
+        error(
+          node,
+          "In 'EXPR isKindOf TYPE', EXPR is not an object; it is impossible to check its type at runtime"
+        );
+        errorWithType("The type of 'expr' is", t);
+      }
+
+      checkTypes(isKindOfExpr.type);
+      checkConcreteClassOrInterface(
+        isKindOfExpr.type,
+        isKindOfExpr.type,
+        "In 'EXPR isKindOf TYPE', the TYPE must be a concrete class or interface"
+      );
+      isKindOfExpr.classOrInterface = getClassDef(isKindOfExpr.type);
+      if (isKindOfExpr.classOrInterface === NULL) {
+        isKindOfExpr.classOrInterface = getInterface(isKindOfExpr.type);
+      }
+      if (isKindOfExpr.classOrInterface === NULL) {
+        error(
+          isKindOfExpr.type,
+          "In 'EXPR isKindOf TYPE', the TYPE is not a class or interface"
+        );
+      }
+
+      return g.basicBoolType;
+    }
+
+    case Op.SIZE_OF_EXPR: {
+      const sizeOfExpr = node as SizeOfExpr;
+      t = checkTypes(sizeOfExpr.type);
+      // "evalExprsIn" would have replaced this if the size were known.
+      error(
+        node,
+        "Unable to determine at compile-time the size of this type of data"
+      );
+      return NULL;
+    }
+
+    case Op.DYNAMIC_CHECK:
+      return checkTypes((node as DynamicCheck).expr);
+
+    case Op.ARGUMENT: {
+      programLogicError("We will do each argument in a loop elsewhere");
+      const arg = node as Argument;
+      checkTypes(arg.expr);
+      return NULL;
+    }
+
+    case Op.COUNT_VALUE: {
+      programLogicError(
+        "We are checking CountValues within the constructor case"
+      );
+      const countValue = node as CountValue;
+      checkTypes(countValue.count);
+      checkTypes(countValue.value);
+      return NULL;
+    }
+
+    case Op.FIELD_INIT: {
+      programLogicError(
+        "We are checking FieldInits within the constructor case"
+      );
+      const fieldInit = node as FieldInit;
+      checkTypes(fieldInit.expr);
+      return NULL;
+    }
+
+    default:
+      programLogicError("Unkown op in checkTypes");
+  }
+  programLogicError("All cases should contain returns in checkTypes");
+}
+
+/**
+ * Not through "fieldMapping", which a copy made by "copyTypeWithSubst" does not
+ * have.  The compiler crashes there, so on any field of type record in a class
+ * with type parameters, if the record uses one of them.
+ */
+function findField(record: RecordType, id: string): RecordField {
+  let field = record.fields;
+  while (field && field.id !== id) {
+    field = field.next as RecordField;
+  }
+  return field;
+}
+
+export function checkConstructor(constructor: Constructor): Type {
+  let t: Type = checkTypes(constructor.type);
+  t = resolveNamedType2(constructor.type); // does not go to the constraint
+  if (t === NULL) return NULL;
+
+  const cl: ClassDef = getClassDef(t);
+  if (cl !== NULL) {
+    // The type may contain type parameters, as in "new List [T]".
+
+    if (t.op !== Op.NAMED_TYPE) {
+      programLogicError(
+        "resolveNamedType2(constructor->type) returns NAMED_TYPE if this is a class"
+      );
+    }
+
+    const nType = t as NamedType;
+    if (nType.subst === NULL) {
+      nType.subst = buildSubstitution(cl.typeParms, nType.typeArgs);
+    }
+
+    constructor.kind = Op.CLASS;
+    constructor.myClass = cl;
+    constructor.sizeInBytes = cl.sizeInBytes;
+
+    if (constructor.countValueList) {
+      error(
+        constructor.countValueList,
+        "Use count-value lists for array constructors; this is a class constructor"
+      );
+    }
+
+    const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+      NULL
+    );
+    for (
+      let fieldInit: FieldInit = constructor.fieldInits;
+      fieldInit;
+      fieldInit = fieldInit.next
+    ) {
+      const def: AstNode = cl.classMapping.find(fieldInit.id);
+      if (tempMap.find(fieldInit.id)) {
+        error(fieldInit, "You are assigning to this field more than once");
+      } else {
+        tempMap.enter(fieldInit.id, fieldInit);
+      }
+      if (def && def.op === Op.CLASS_FIELD) {
+        const classField = def as ClassField;
+        fieldInit.offset = classField.offset;
+        fieldInit.myDef = classField;
+        fieldInit.sizeInBytes = classField.sizeInBytes;
+        fieldInit.expr = checkAssignment(
+          fieldInit.expr,
+          copyTypeWithSubst(classField.type, nType.subst),
+          "This expression does not have the type expected by this field",
+          NULL
+        );
+      } else {
+        error(fieldInit, "This is not a field in this class");
+      }
+    }
+
+    if (constructor.fieldInits !== NULL) {
+      // Either all fields have an initial value or none has.
+      for (
+        let classField: ClassField = cl.fields;
+        classField;
+        classField = classField.next as ClassField
+      ) {
+        if (!tempMap.find(classField.id)) {
+          error(
+            constructor,
+            "You have failed to provide an initial value for some field in this class"
+          );
+          error2(classField, "Here is the missing field");
+        }
+      }
+    }
+
+    return t;
+  } else if (t.op === Op.RECORD_TYPE) {
+    const rType = t as RecordType;
+
+    constructor.kind = Op.RECORD;
+    constructor.sizeInBytes = rType.sizeInBytes;
+
+    if (constructor.countValueList) {
+      error(
+        constructor.countValueList,
+        "Use count-value lists for array constructors; this is a record constructor"
+      );
+    }
+
+    const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
+      NULL
+    );
+    for (
+      let fieldInit: FieldInit = constructor.fieldInits;
+      fieldInit;
+      fieldInit = fieldInit.next
+    ) {
+      const def: AstNode = findField(rType, fieldInit.id);
+      if (tempMap.find(fieldInit.id)) {
+        error(fieldInit, "You are assigning to this field more than once");
+      } else {
+        tempMap.enter(fieldInit.id, fieldInit);
+      }
+      if (def && def.op === Op.RECORD_FIELD) {
+        const recordField = def as RecordField;
+        fieldInit.offset = recordField.offset;
+        fieldInit.myDef = recordField;
+        fieldInit.sizeInBytes = recordField.sizeInBytes;
+        fieldInit.expr = checkAssignment(
+          fieldInit.expr,
+          recordField.type,
+          "This expression does not have the type expected by this field",
+          NULL
+        );
+      } else {
+        error(fieldInit, "This is not a field in this record");
+      }
+    }
+
+    // A record has no form without initial values.
+    for (
+      let recordField: RecordField = rType.fields;
+      recordField;
+      recordField = recordField.next as RecordField
+    ) {
+      if (!tempMap.find(recordField.id)) {
+        error(
+          constructor,
+          "You have failed to provide an initial value for some field in this record"
+        );
+        error2(recordField, "Here is the missing field");
+      }
+    }
+
+    return rType;
+  } else if (t.op === Op.ARRAY_TYPE) {
+    const aType = t as ArrayType;
+
+    constructor.kind = Op.ARRAY;
+    constructor.sizeInBytes = -1;
+
+    if (constructor.fieldInits) {
+      error(
+        constructor.fieldInits,
+        "Use field-init lists for classes or records; this is an array constructor"
+      );
+    }
+
+    if (constructor.countValueList === NULL) {
+      error(
+        constructor,
+        "This is an array constructor; you must have a count-value list"
+      );
+    }
+
+    // Adds up the size of the array if all the counts are known.
+    let count: number = 0;
+    let gotExpr: number = 0;
+    for (
+      let countValue: CountValue = constructor.countValueList;
+      countValue;
+      countValue = countValue.next
+    ) {
+      if (countValue.count) {
+        countValue.count = checkAssignment(
+          countValue.count,
+          g.basicIntType,
+          "In array constructor, the count expression is not an int",
+          NULL
+        );
+        if (countValue.count.op === Op.INT_CONST) {
+          const i: number = (countValue.count as IntConst).ivalue;
+          if (i <= 0) {
+            error(
+              countValue.count,
+              "This count expression must be greater than zero"
+            );
+          } else {
+            // This and the size below do not wrap around as an int of the C++
+            // does, so that an impossible size is an error here.
+            count += i;
+          }
+        } else {
+          gotExpr = 1;
+          if (aType.sizeExpr) {
+            error(
+              countValue.count,
+              "This is an array constructor for an array with a known size but I cannot evaluate this count expression at compile-time"
+            );
+          }
+        }
+      } else {
+        count++;
+      }
+      countValue.value = checkAssignment(
+        countValue.value,
+        aType.baseType,
+        "In array constructor, this value expression does not have the correct type",
+        NULL
+      );
+    }
+
+    // A type with a size must have as many elements.
+    if (aType.sizeExpr && aType.sizeExpr.op === Op.INT_CONST) {
+      const i: number = (aType.sizeExpr as IntConst).ivalue;
+      if (count !== i) {
+        error(
+          constructor,
+          "This is an array constructor for an array with a known size but the number of initial values you have provided is incorrect"
+        );
+      }
+    }
+
+    if (count > 0) {
+      let i: number = 4 + count * aType.sizeOfElements;
+      i += 3 - ((i + 3) % 4); // pad to a multiple of 4
+      constructor.sizeInBytes = i;
+    } else {
+      constructor.sizeInBytes = -1;
+    }
+
+    if (constructor.allocKind === Op.NEW && gotExpr) {
+      error(
+        constructor,
+        "A NEW ARRAY constructor requires that the number of array elements be computable at compile-time"
+      );
+    }
+
+    // The number of elements is known here, so the type gets it as its size.
+    if (!gotExpr && aType.sizeExpr === NULL) {
+      const intConst = new IntConst();
+      intConst.positionAt(aType);
+      intConst.ivalue = count;
+      const newAType = new ArrayType();
+      newAType.positionAt(aType);
+      newAType.baseType = aType.baseType;
+      newAType.sizeExpr = intConst;
+      newAType.sizeInBytes = constructor.sizeInBytes;
+      newAType.sizeOfElements = aType.sizeOfElements;
+      constructor.type = newAType;
+      return newAType;
+    }
+
+    return aType;
+  } else {
+    error(
+      constructor,
+      "The type in a constructor must be either a class, record, or array type"
+    );
+    return NULL;
+  }
+}
+
+export function checkStaticData(expr: Expression, errorNode: AstNode): void {
+  if (expr === NULL) return;
+  const where: AstNode = isStaticData(expr);
+  if (where) {
+    error(
+      errorNode,
+      "The initializing expression for this global variable could not be evaluated at compile-time"
+    );
+    error2(where, "The problem is here");
+  }
+}
+
+export function isStaticData(expr: Expression): AstNode {
+  switch (expr.op) {
+    case Op.INT_CONST:
+    case Op.DOUBLE_CONST:
+    case Op.CHAR_CONST:
+    case Op.BOOL_CONST:
+    case Op.NULL_CONST:
+      return NULL;
+
+    case Op.CLOSURE_EXPR:
+      return NULL;
+
+    case Op.DYNAMIC_CHECK:
+      return isStaticData((expr as DynamicCheck).expr);
+
+    case Op.CONSTRUCTOR: {
+      const constructor = expr as Constructor;
+      if (constructor.allocKind !== Op.NEW) {
+        return constructor;
+      }
+      if (constructor.kind === Op.ARRAY) {
+        for (
+          let countValue: CountValue = constructor.countValueList;
+          countValue;
+          countValue = countValue.next
+        ) {
+          if (countValue.count !== NULL) {
+            if (countValue.count.op !== Op.INT_CONST) {
+              return countValue.count;
+            }
+          }
+          const node: AstNode = isStaticData(countValue.value);
+          if (node !== NULL) {
+            return node;
+          }
+        }
+        return NULL;
+      } else if (
+        constructor.kind === Op.RECORD ||
+        constructor.kind === Op.CLASS
+      ) {
+        for (let f: FieldInit = constructor.fieldInits; f; f = f.next) {
+          const node: AstNode = isStaticData(f.expr);
+          if (node !== NULL) return node;
+        }
+        return NULL;
+      }
+      return NULL;
+    } // checkConstructor reported the error
+
+    case Op.VARIABLE_EXPR: {
+      const varExpr = expr as VariableExpr;
+      const funProto = varExpr.myDef as FunctionProto;
+      if (funProto === NULL || funProto.op !== Op.FUNCTION_PROTO) {
+        return expr;
+      }
+      return NULL;
+    }
+
+    case Op.SEND_EXPR: {
+      const sendExpr = expr as SendExpr;
+      if (sendExpr.primitiveSymbol !== Op.PRIMITIVE_ADDRESS_OF) {
+        return expr;
+      }
+      const varExpr = sendExpr.receiver as VariableExpr;
+      if (varExpr.op !== Op.VARIABLE_EXPR) {
+        return expr;
+      }
+      const glob = varExpr.myDef as Global;
+      if (glob === NULL || glob.op !== Op.GLOBAL) {
+        return expr;
+      }
+      return NULL;
+    }
+  }
+  return expr;
+}
+
+/**
+ * Checks the arguments of a call or a throw, and inserts conversions.  "proto"
+ * and "invocation" are only for error messages.
+ */
+export function checkArgList(
+  arg: Argument,
+  parm: Parameter,
+  proto: AstNode,
+  invocation: AstNode
+): void {
+  for (;;) {
+    if (parm === NULL && arg === NULL) break;
+    if (arg === NULL) {
+      error(
+        invocation,
+        "You are missing one or more arguments in this invocation"
+      );
+      error2(parm, "Here is a parameter for which there is no argument");
+      break;
+    }
+    if (parm === NULL) {
+      error(
+        invocation,
+        "You have supplied too many arguments in this invocation"
+      );
+      error2(proto, "Here is the prototype");
+      break;
+    }
+    arg.expr = checkAssignment(
+      arg.expr,
+      parm.type,
+      "The type of this argument is not assignable to the type of the corresponding parameter",
+      NULL
+    );
+    arg.offset = parm.offset;
+    arg.sizeInBytes = parm.sizeInBytes;
+    parm = parm.next as Parameter;
+    arg = arg.next;
+  }
+}
+
+/** Like "checkArgList", but for a call through a pointer to a function. */
+export function checkArgList2(
+  arg: Argument,
+  typeArg: TypeArg,
+  proto: AstNode,
+  invocation: AstNode
+): void {
+  for (;;) {
+    if (typeArg === NULL && arg === NULL) break;
+    if (arg === NULL) {
+      error(
+        invocation,
+        "You are missing one or more arguments in this invocation"
+      );
+      error2(typeArg, "Here is a parameter for which there is no argument");
+      break;
+    }
+    if (typeArg === NULL) {
+      error(
+        invocation,
+        "You have supplied too many arguments in this invocation"
+      );
+      error2(proto, "Here is the prototype");
+      break;
+    }
+    arg.expr = checkAssignment(
+      arg.expr,
+      typeArg.type,
+      "The type of this argument is not assignable the type of the corresponding parameter",
+      NULL
+    );
+    arg.offset = typeArg.offset;
+    arg.sizeInBytes = typeArg.sizeInBytes;
+    typeArg = typeArg.next;
+    arg = arg.next;
+  }
+}
+
+/**
+ * Checks that each type argument in, for example, "List [int]" is a subtype of
+ * the constraint.  "proto" and "invocation" are only for error messages.
+ */
+export function checkTypeInstantiation(
+  typeArg: TypeArg,
+  typeParm: TypeParm,
+  proto: AstNode,
+  invocation: AstNode
+): void {
+  for (;;) {
+    if (typeParm === NULL && typeArg === NULL) break;
+    if (typeArg === NULL) {
+      error(
+        invocation,
+        "This class or interface is parameterized but you have given too few types; please add more types in 'Type [Type, Type, ...]'"
+      );
+      error2(typeParm, "Here is a parameter for which there is no type");
+      break;
+    }
+    if (typeParm === NULL) {
+      error(
+        invocation,
+        "You have supplied too many type arguments in 'Type [ Type, Type, ...]'"
+      );
+      error2(proto, "Here is the interface or class definition");
+      break;
+    }
+
+    if (!isSubType(typeArg.type, typeParm.type)) {
+      error(
+        invocation,
+        "One of the arguments in 'Type [Type, Type, ...]' fails to match the corresponding constraint type in the interface or class definition"
+      );
+      error2(typeArg, "Here is the argument that is incorrect");
+      errorWithType("It should be equal to (or a subtype of)", typeParm.type);
+    }
+
+    if (typeParm.fourByteRestricted) {
+      const i: number = sizeInBytesOfWhole(typeArg.type, typeArg.type, 0);
+      if (i > 4 || i === -1) {
+        error(
+          invocation,
+          "One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller"
+        );
+        error2(typeArg, "Here is the argument that is causing the problem");
+        error2(
+          typeParm,
+          "This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller"
+        );
+      }
+    }
+    typeParm = typeParm.next;
+    typeArg = typeArg.next;
+  }
+}
+
+/**
+ * Checks the arguments of a message, and returns its result type.  "subst" is
+ * for the type parameters of the receiver.
+ */
+export function checkMessageSend(
+  methodProto: MethodProto,
+  sendExpr: SendExpr,
+  recvrType: Type,
+  subst: Mapping<TypeParm, Type>
+): Type {
+  if (methodProto === NULL) {
+    error(
+      sendExpr,
+      "This message is not understood by this type of receiver (2)"
+    );
+    errorWithType("The type of the receiver is", recvrType);
+    return NULL;
+  }
+
+  sendExpr.myProto = methodProto;
+
+  if (sendExpr.kind !== methodProto.kind) {
+    programLogicError("Kind mismatch in checkMessageSend");
+  }
+
+  let parm: Parameter = methodProto.parmList;
+  let arg: Argument = sendExpr.argList;
+  for (;;) {
+    if (parm === NULL && arg === NULL) break;
+    if (arg === NULL) {
+      error(
+        sendExpr,
+        "You are missing one or more arguments in this message-send"
+      );
+      error2(parm, "Here is a parameter for which there is no argument");
+      break;
+    }
+    if (parm === NULL) {
+      error(
+        sendExpr,
+        "You have supplied too many arguments in this message-send"
+      );
+      error2(methodProto, "Here is the method prototype");
+      break;
+    }
+    arg.expr = checkAssignment(
+      arg.expr,
+      copyTypeWithSubst(parm.type, subst),
+      "The type of this argument is not assignable to the type of the corresponding parameter",
+      NULL
+    );
+    arg.offset = parm.offset;
+    arg.sizeInBytes = parm.sizeInBytes;
+    parm = parm.next as Parameter;
+    arg = arg.next;
+  }
+
+  return copyTypeWithSubst(methodProto.retType, subst);
+}
