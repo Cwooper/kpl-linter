@@ -1,12 +1,19 @@
 import { Analysis, AnalysisOptions } from "./analysis";
-import { AstNode, MethOrFunction, SendExpr, Type } from "./compiler/ast";
+import {
+  AstNode,
+  ClassDef,
+  Interface,
+  Method,
+  MethOrFunction,
+  SendExpr,
+} from "./compiler/ast";
 import {
   extractFileIndex,
   extractLineNumber,
   Token,
   tokenize,
 } from "./compiler/lexer";
-import { g } from "./compiler/state";
+import { CompilerState, g } from "./compiler/state";
 import { Op } from "./compiler/symbols";
 import {
   errorNames,
@@ -17,8 +24,9 @@ import {
   Named,
   packageNames,
   routineAt,
+  typeParmsOf,
 } from "./program";
-import { SourceText } from "./sourceText";
+import { sourceTokens } from "./sourceTokens";
 
 export interface Completion {
   /** What belongs here; the editor adds keywords to "any" and "type". */
@@ -69,10 +77,10 @@ export function completionsAt(
   if (!source) {
     return NONE;
   }
-  // Offsets from here on are in the text that the compiler sees.
-  const text = source.forCompiler;
-  const cursor = new SourceText(source.text.slice(0, offset)).forCompiler
-    .length;
+  // From here on every offset is in bytes, as in the compiler's tokens, and the
+  // text has one character per byte.
+  const { text } = sourceTokens(analysis, file);
+  const cursor = source.byteOffsetOf(offset);
   const before = tokenize(file, text.slice(0, cursor));
   if (g.reports.some((r) => /End-of-file encountered/.test(r.message))) {
     return NONE; // Inside a comment or a string.
@@ -84,8 +92,8 @@ export function completionsAt(
 
   const last = before[before.length - 1];
   if (last?.type === Op.PERIOD) {
-    const type = typeBeforePeriod(analysis, file, text, cursor, before);
-    return { context: "member", names: membersOf(type) };
+    const names = membersBeforePeriod(analysis, file, text, cursor, before);
+    return { context: "member", names };
   } else if (last && BEFORE_NEW_NAME.has(last.type)) {
     return NONE;
   } else if (isInUses(before)) {
@@ -95,20 +103,47 @@ export function completionsAt(
   }
 
   const names = packageNames(analysis.state);
-  const routine = routineAt(
+  const locals = localNames(
     analysis.state,
-    analysis.state.files.findIndex((f) => f.name === file),
+    fileIndexOf(analysis.state, file),
     cursor
   );
-  const locals = routine ? localNames(routine) : [];
   if (isBeforeType(before)) {
-    const isParameter = ({ node }: Named) => node.op === Op.TYPE_PARM;
+    const parameters = [
+      ...locals.filter(({ node }) => node.op === Op.TYPE_PARM),
+      ...declaredTypeParms(analysis.state, file, before),
+    ];
     return {
       context: "type",
-      names: [...locals.filter(isParameter), ...names.filter(isTypeName)],
+      names: [...parameters, ...names.filter(isTypeName)],
     };
   }
   return { context: "any", names: [...locals, ...names] };
+}
+
+function fileIndexOf(state: CompilerState, file: string): number {
+  return state.files.findIndex(({ name }) => name === file);
+}
+
+/** The type parameters of the class or interface that is being declared. */
+function declaredTypeParms(
+  state: CompilerState,
+  file: string,
+  before: readonly Token[]
+): Named[] {
+  const limits = [Op.CLASS, Op.INTERFACE, Op.END_CLASS, Op.END_INTERFACE];
+  let i = before.length - 1;
+  while (i >= 0 && !limits.includes(before[i].type)) {
+    i--;
+  }
+  // No declaration has its name after an "endClass".
+  const declaration = state.parsedNodes.find(
+    ({ op, tokn }) =>
+      (op === Op.CLASS_DEF || op === Op.INTERFACE) &&
+      extractFileIndex(tokn) === fileIndexOf(state, file) &&
+      tokn.start === before[i + 1]?.start
+  ) as ClassDef | Interface | undefined;
+  return declaration ? typeParmsOf(declaration.typeParms) : [];
 }
 
 function isInUses(before: readonly Token[]): boolean {
@@ -163,52 +198,50 @@ function isDeclaredBefore(before: readonly Token[]): boolean {
 const PLACEHOLDER = "kplCompletion__";
 
 /**
- * The type of the expression that ends at the cursor.  "p." is a syntax error
- * and the program around it may have others, so this compiles the file again
- * with a message send in its place.
+ * The members of the expression that ends at the cursor.  "p." is a syntax
+ * error and the program around it may have others, so this compiles the file
+ * again with a message send in its place.
  */
-function typeBeforePeriod(
+function membersBeforePeriod(
   analysis: Analysis,
   file: string,
   text: string,
   cursor: number,
   before: readonly Token[]
-): Type | undefined {
+): Named[] {
   const from = startOfOperand(before, before.length - 2);
   const start = before[from]?.start;
   if (start === undefined) {
-    return undefined;
+    return [];
   }
   const period = before[before.length - 1];
   const send = `${text.slice(start, period.start)}.${PLACEHOLDER} ()`;
 
   // In place, which keeps the names of an enclosing catch or closure.
   const inPlace = text.slice(0, start) + send + " " + text.slice(cursor);
-  const type = typeOfReceiver(analysis.options, file, inPlace);
-  if (type) {
-    return type;
+  const members = membersOfReceiver(analysis.options, file, inPlace);
+  if (members) {
+    return members;
   }
 
   // That fails when the rest of the function is half finished, so make the
   // send the only statement in it.
   const routine = enclosingRoutine(analysis, file, text, before);
-  return (
-    routine &&
-    typeOfReceiver(
-      analysis.options,
-      file,
-      `${text.slice(0, routine.bodyStart)} ${send} ${routine.end} ${text.slice(
-        routine.after
-      )}`
-    )
-  );
+  if (!routine) {
+    return [];
+  }
+  const alone = `${text.slice(0, routine.bodyStart)} ${send} ${
+    routine.end
+  } ${text.slice(routine.after)}`;
+  return membersOfReceiver(analysis.options, file, alone) ?? [];
 }
 
-function typeOfReceiver(
+/** Undefined if the type of the receiver is not known. */
+function membersOfReceiver(
   options: AnalysisOptions,
   file: string,
   text: string
-): Type | undefined {
+): Named[] | undefined {
   const { state } = new Analysis({
     ...options,
     readFile: (name) => (name === file ? text : options.readFile(name)),
@@ -217,7 +250,27 @@ function typeOfReceiver(
     (node) =>
       node.op === Op.SEND_EXPR && (node as SendExpr).selector === PLACEHOLDER
   ) as SendExpr | undefined;
-  return send && expressionType(send.receiver);
+  // By token, since checking wraps the receiver in a dereference.
+  if (send?.receiver?.tokn.type === Op.SUPER) {
+    return overriddenMethods(state, fileIndexOf(state, file), send.tokn.start);
+  }
+  const type = send && expressionType(send.receiver);
+  return type && membersOf(type);
+}
+
+/** What "super" can be sent: only a method that the class overrides. */
+function overriddenMethods(
+  state: CompilerState,
+  file: number,
+  offset: number
+): Named[] | undefined {
+  const routine = routineAt(state, file, offset);
+  const cl = routine?.op === Op.METHOD ? (routine as Method).myClass : null;
+  return cl
+    ? membersOf(cl.superclass).filter(({ name }) =>
+        cl.localMethodMapping?.find(name)
+      )
+    : undefined;
 }
 
 /** The index of the first token of an operand such as "a.b (x) [i]". */
@@ -301,11 +354,12 @@ function enclosingRoutine(
     return undefined;
   }
 
-  const all = tokenize(file, text);
+  const all = sourceTokens(analysis, file).tokens;
   const closer = isMethod ? Op.END_METHOD : Op.END_FUNCTION;
   let after = text.length;
   for (let j = before.length; j < all.length; j++) {
-    if (all[j].type === closer && !closesClosure(all, i, j)) {
+    // That of a closure does as well: the parser recovers from what follows.
+    if (all[j].type === closer) {
       after = all[j].end;
       break;
     } else if (
@@ -321,22 +375,4 @@ function enclosingRoutine(
     end: isMethod ? "endMethod" : "endFunction",
     after,
   };
-}
-
-/** Whether the "endFunction" at "end" is for a closure in the routine. */
-function closesClosure(
-  tokens: readonly Token[],
-  start: number,
-  end: number
-): boolean {
-  let open = 0;
-  for (let i = start + 1; i < end; i++) {
-    if (tokens[i].type === Op.FUNCTION && tokens[i + 1]?.type === Op.L_PAREN) {
-      // Also a type, "ptr to function (int)", which has no end.
-      open += tokens[i - 1]?.type === Op.TO ? 0 : 1;
-    } else if (tokens[i].type === Op.END_FUNCTION) {
-      open--;
-    }
-  }
-  return tokens[end].type === Op.END_FUNCTION && open > 0;
 }

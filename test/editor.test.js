@@ -48,12 +48,18 @@ function at(file, marked, ask) {
   return ask(analyze(ZOO), file, offset);
 }
 
-/** The names offered at the "|" after replacing a piece of Zoo.k. */
-function complete(from, to) {
-  const files = edited("Zoo.k", from, to.replace("|", ""));
-  const offset = ZOO["Zoo.k"].indexOf(from) + to.indexOf("|");
-  const { context, names } = completionsAt(analyze(files), "Zoo.k", offset);
+/** The names offered at the "|" in one of the files. */
+function offered(file, files) {
+  const text = files[file].replace("|", "");
+  const analysis = analyze({ ...files, [file]: text });
+  const offset = files[file].indexOf("|");
+  const { context, names } = completionsAt(analysis, file, offset);
   return { context, names: names.map(({ name }) => name) };
+}
+
+/** The names offered at the "|" that replaces a piece of Zoo.k. */
+function complete(from, to) {
+  return offered("Zoo.k", edited("Zoo.k", from, to));
 }
 
 test("a correct program has no errors", () => {
@@ -464,6 +470,26 @@ test("hover shows the declaration, where it is, and its comment", () => {
   assert.equal(at("Zoo.k", "e|ndIf", hoverAt), undefined);
 });
 
+test("a name is found from its start to its end", () => {
+  const files = edited("Zoo.k", "sum + first.legs", "sum+first.legs");
+  const start = files["Zoo.k"].indexOf("sum+first");
+  const signatureAt = (offset) =>
+    hoverAt(analyze(files), "Zoo.k", start + offset)?.signature;
+  assert.equal(signatureAt("sum+".length), "first: ptr to Animal");
+  assert.equal(signatureAt("sum+first".length), "first: ptr to Animal");
+  assert.equal(signatureAt("sum".length), "+: int");
+});
+
+test("a comment is only about the names that start the line below it", () => {
+  assert.equal(at("Zoo.h", "countLegs (fir|st", hoverAt).comment, "");
+  const files = edited("Zoo.h", "legs: int", "-- How many.\n legs, eyes: int");
+  for (const name of ["legs, eyes", "eyes: int"]) {
+    const offset = files["Zoo.h"].indexOf(name);
+    const { comment } = hoverAt(analyze(files), "Zoo.h", offset);
+    assert.equal(comment, "How many.", name);
+  }
+});
+
 test("definition goes to the body, and from the body to the header", () => {
   const target = (marked) => {
     const span = at("Zoo.k", marked, definitionAt);
@@ -500,6 +526,7 @@ test("the outline nests methods and fields", () => {
 
 test("completion after a period offers the members", () => {
   const animal = ["legs", "next", "init", "feed"];
+  const closure = "f = function (n: int)\n n = 1\n endFunction";
   for (const [from, to] of [
     ["a = a.init (4)", "a.|"],
     ["a = a.init (4)", "a = a.in|"],
@@ -509,6 +536,12 @@ test("completion after a period offers the members", () => {
     // The rest of the function is broken too.
     ["if total > MAX_ANIMALS\n", "if a.|\n while ( \n"],
     ["self.next = null", "self.|"],
+    // So broken that only the types of the variables are left.
+    ["a = a.init (4)", "endWhile\n a.|"],
+    ["a = a.init (4)", "endWhile\n a.init (4).next.|"],
+    ["a = a.init (4)", "endWhile\n cages [0].animal.|"],
+    ["a = a.init (4)", `${closure}\n endWhile\n a.|`],
+    ["a = a.init (4)", `endWhile\n a.|\n ${closure}`],
   ]) {
     assert.deepEqual(
       complete(from, to),
@@ -540,22 +573,139 @@ test("completion offers the names that fit the place", () => {
   assert.equal(complete("-- Sets", "-- |").context, "none");
 });
 
-test("a makefile says how a package is compiled", () => {
-  const makefile = [
-    "System.s: System.h System.k",
-    "\tkpl System -unsafe",
-    "Main.s: Main.h Main.k",
-    "\tkpl Main -d ../lib/ -o Main.s",
-  ].join("\n");
-  assert.deepEqual(optionsFromMakefile(makefile, "System"), {
-    unsafe: true,
-    searchPrefix: undefined,
-  });
-  assert.deepEqual(optionsFromMakefile(makefile, "Main"), {
-    unsafe: false,
-    searchPrefix: "../lib/",
-  });
-  assert.equal(optionsFromMakefile(makefile, "Lib"), undefined);
+test("completion looks at the right place after longer characters", () => {
+  const locals = complete("return sum", "return |");
+  const members = ["legs", "next", "init", "feed"];
+  for (const dashes of [1, 40, 150]) {
+    const above = `-- ${"\u2014".repeat(dashes)}\r\n`;
+    const below = (to) => {
+      const files = edited("Zoo.k", "return sum", to);
+      return offered("Zoo.k", { ...files, "Zoo.k": above + files["Zoo.k"] });
+    };
+    for (const to of ["first.|", "first.le|", "endWhile first.|"]) {
+      const expected = { context: "member", names: members };
+      assert.deepEqual(below(to), expected, `${to} after ${dashes}`);
+    }
+    assert.deepEqual(below("return |"), locals);
+  }
+});
+
+test("the parameters of a catch are known in its body", () => {
+  const program = (body, inCatch, after) =>
+    `try\n ${body}\n catch ZooFull (count: int):\n ${inCatch}\n endTry\n ${after}`;
+  const isOffered = (...parts) =>
+    complete("a = a.init (4)", program(...parts)).names.includes("count");
+  assert.ok(!isOffered("|", "", ""));
+  assert.ok(isOffered("", "|", ""));
+  assert.ok(!isOffered("", "", "|"));
+  assert.ok(isOffered("", program("", "", "|"), ""));
+
+  const misspelled = program("", "total = cuont", "");
+  const [error] = errors(edited("Zoo.k", "a = a.init (4)", misspelled));
+  assert.ok(error.includes("Did you mean 'count'?"), `${error}`);
+});
+
+test("type parameters are offered in the class that declares them", () => {
+  const typesIn = (field, parameter, after) =>
+    offered(
+      "Zoo.h",
+      edited(
+        "Zoo.h",
+        "class Animal",
+        `class List [T: Object]
+           superclass Object
+           fields
+             x: ptr to ${field}
+           methods
+             add (p: ptr to ${parameter})
+         endClass
+         type Other = ptr to ${after}
+         class Animal`
+      )
+    ).names;
+  const others = ["Animal", "Cage", "List", "Object", "Other"];
+  assert.deepEqual(typesIn("|", "T", "int").sort(), [...others, "T"]);
+  assert.deepEqual(typesIn("T", "|", "int").sort(), [...others, "T"]);
+  assert.ok(!typesIn("T", "T", "|").includes("T"));
+});
+
+test("super offers the methods that the class overrides", () => {
+  const { "Zoo.h": header } = edited(
+    "Zoo.h",
+    "endHeader",
+    `class Bird
+       superclass Animal
+       fields
+         wings: int
+       methods
+         feed ()
+         fly ()
+     endClass
+     endHeader`
+  );
+  const { "Zoo.k": code } = edited(
+    "Zoo.k",
+    "endCode",
+    `behavior Bird
+       method feed ()
+           super.|
+         endMethod
+       method fly ()
+         endMethod
+     endBehavior
+     endCode`
+  );
+  const files = { ...ZOO, "Zoo.h": header, "Zoo.k": code };
+  assert.deepEqual(offered("Zoo.k", files).names, ["feed"]);
+});
+
+test("a renamed declaration goes by its new name", () => {
+  const base = `header Base
+    errors
+      Overflow ()
+    functions
+      Foo (n: int)
+    class Object
+    endClass
+  endHeader
+  `;
+  const renaming = "uses Base renaming Foo to Bar, Overflow to Full";
+  const { "Zoo.h": header } = edited("Zoo.h", "uses Base", renaming);
+  const namesAt = (to) =>
+    offered("Zoo.k", {
+      ...edited("Zoo.k", "a = a.init (4)", to),
+      "Base.h": base,
+      "Zoo.h": header,
+    }).names;
+  assert.ok(namesAt("|").includes("Bar"));
+  assert.ok(!namesAt("|").includes("Foo"));
+  assert.deepEqual(namesAt("throw |").sort(), ["Full", "ZooFull"]);
+});
+
+test("the command in a makefile can be written in many ways", () => {
+  const unsafe = { unsafe: true, searchPrefix: undefined };
+  const safe = { unsafe: false, searchPrefix: undefined };
+  for (const [makefile, expected] of [
+    ["KPLFLAGS = -unsafe # for now\nZoo.s:\n\tkpl Zoo $(KPLFLAGS)", unsafe],
+    ["\tkpl Zoo ${A}\nA := $(B)\nB = -g\nB += -unsafe", unsafe],
+    ["\tkpl Zoo \\\n\t  -unsafe", unsafe],
+    ["\tkpl Zoo \\\r\n\t  -unsafe\r\n", unsafe],
+    ["\tkpl Zoo -unsafe; asm Zoo.s", unsafe],
+    ["\tkpl Zoo -unsafe&& asm Zoo.s", unsafe],
+    ["\tkpl Zoo && kpl Other -unsafe", safe],
+    ["\tkpl Zoo # not -unsafe", safe],
+    ["\tkpl Zoo -o $@", safe],
+    [
+      "LIB = ../lib\n\tkpl Zoo -d $(LIB)/",
+      { ...safe, searchPrefix: "../lib/" },
+    ],
+    // Only make knows.
+    ["\tkpl Zoo $(KPLFLAGS)", undefined],
+    ["\tkpl Zoo -d $(shell pwd)/", undefined],
+    ["A = $(A) $(A)\n\tkpl Zoo $(A)", undefined],
+  ]) {
+    assert.deepEqual(optionsFromMakefile(makefile, "Zoo"), expected, makefile);
+  }
 });
 
 test("only a close name is suggested", () => {

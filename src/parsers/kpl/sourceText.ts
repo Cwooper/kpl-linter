@@ -6,12 +6,18 @@
 export class SourceText {
   /** What to give the compiler. */
   readonly forCompiler: string;
+  /** As in the editor, which does not show a byte order mark. */
+  readonly text: string;
+  readonly hasByteOrderMark: boolean;
   readonly hasCarriageReturns: boolean;
   /** Offsets in "text" by byte offset; undefined if they are equal. */
   private readonly offsets: Uint32Array | undefined;
   private lineStarts: number[] | undefined;
 
-  constructor(readonly text: string) {
+  constructor(source: string) {
+    this.hasByteOrderMark = source.startsWith("\ufeff");
+    const text = this.hasByteOrderMark ? source.slice(1) : source;
+    this.text = text;
     this.hasCarriageReturns = text.includes("\r\n");
     this.forCompiler = this.hasCarriageReturns
       ? text.replace(/\r\n/g, "\n")
@@ -27,6 +33,24 @@ export class SourceText {
       return Math.min(byteOffset, this.text.length);
     }
     return this.offsets[Math.min(byteOffset, this.offsets.length - 1)];
+  }
+
+  /** The other way around: the first byte at or after an offset in the text. */
+  byteOffsetOf(offset: number): number {
+    if (!this.offsets) {
+      return Math.min(offset, this.text.length);
+    }
+    let low = 0;
+    let high = this.offsets.length - 1;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (this.offsets[middle] < offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
   }
 
   /** The line and column, from 0, of an offset in the text. */

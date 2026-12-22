@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -13,12 +14,42 @@ const FIXTURES = path.join(__dirname, "fixtures");
 const text = (name) => fs.readFileSync(path.join(FIXTURES, name), "utf8");
 const problems = (file) =>
   (editor.collections.kpl.get(file) ?? []).map((d) => d.message.split("\n")[0]);
+const severities = (file) =>
+  (editor.collections.kpl.get(file) ?? []).map((d) => d.severity);
 /** Longer than the pause in typing that the extension waits for. */
 const settle = () => sleep(400);
 
 const subscriptions = [];
+editor.workspaceFolders.push(FIXTURES);
 activate({ subscriptions });
 test.after(() => subscriptions.forEach((s) => s?.dispose()));
+
+/** The files in a new directory, which is outside of the workspace. */
+function onDisk(files) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "kpl-editor-test-"));
+  test.after(() => fs.rmSync(directory, { recursive: true }));
+  const write = (name, content) => {
+    const file = path.join(directory, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    return file;
+  };
+  Object.entries(files).forEach(([name, content]) => write(name, content));
+  return { directory, write, at: (name) => path.join(directory, name) };
+}
+
+/** What completion offers where the "|" is, by label. */
+function complete(document, marked, triggerCharacter) {
+  const offset = marked.indexOf("|");
+  editor.edit(document, marked.replace("|", ""));
+  const items = editor.providers["kpl completion"].provideCompletionItems(
+    document,
+    document.positionAt(offset),
+    undefined,
+    { triggerCharacter }
+  );
+  return new Map(items.map((item) => [item.label, item]));
+}
 
 test("errors follow the text in the editor, not on disk", async () => {
   const code = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
@@ -63,7 +94,9 @@ test("the answers are for the text as it is, without waiting", () => {
 
   const items = editor.providers["kpl completion"].provideCompletionItems(
     document,
-    position("\n      a.")
+    position("\n      a."),
+    undefined,
+    { triggerCharacter: "." }
   );
   assert.deepEqual(
     items.map((item) => item.label),
@@ -94,10 +127,201 @@ test("the answers are for the text as it is, without waiting", () => {
 });
 
 test("a C header is left alone, although .h files are KPL here", async () => {
-  const c = editor.open(path.join(os.tmpdir(), "stdio.h"), "#define X 1\n");
+  for (const text of [
+    "#define X 1\n",
+    "/* A\n   header file for the utilities */\n#include <stdio.h>\n",
+    "struct\nheader { int a; };\n",
+  ]) {
+    const c = editor.open(path.join(os.tmpdir(), "util.h"), text);
+    await settle();
+    assert.equal(editor.collections.kpl.size, 0, text);
+    editor.close(c);
+  }
+  // A comment before the first word is fine in KPL.
+  const text = "-- Utilities\n/* and /* more */ */ header Other\n";
+  const kpl = editor.open(path.join(os.tmpdir(), "util.h"), text);
+  await settle();
+  assert.equal(editor.collections.kpl.size, 1);
+  editor.close(kpl);
+});
+
+test("a header that stops being KPL takes its errors with it", async () => {
+  const { directory, at } = onDisk({
+    "Foo.k": "code Foo\nendCode\n",
+    "Bar.h": "header Bar\n  uses Base\nendHeader\n",
+    "Zoo.k": "code Zoo\nendCode\n",
+    "Zoo.h": "header Zoo\n  uses Bar\nendHeader\n",
+    "Base.h": text("Base.h"),
+  });
+  const c = editor.open(path.join(directory, "Foo.h"), "#define X 1\n");
+  await settle();
+  assert.equal(problems("Foo.h").length, 1);
+  editor.setLanguage(c, "c");
+  assert.deepEqual(problems("Foo.h"), []);
+  editor.setLanguage(c, "kpl");
+  await settle();
+  assert.equal(problems("Foo.h").length, 1);
+  editor.close(c);
+
+  const zoo = editor.open(at("Zoo.k"), "code Zoo\nendCode\n");
+  const bar = editor.open(at("Bar.h"), "header Bar\n  uses\nendHeader\n");
+  await settle();
+  const [before] = problems("Bar.h");
+  assert.ok(before);
+  editor.edit(bar, "");
+  await settle();
+  const [after] = problems("Bar.h");
+  assert.match(after, /^A header file must start with/);
+  assert.notEqual(after, before);
+  assert.match(problems("Zoo.h")[0], /^Bar.h has errors/);
+  editor.close(zoo);
+  assert.deepEqual(problems("Bar.h"), [after]);
+  editor.edit(bar, "header Bar\n  uses Base\nendHeader\n");
   await settle();
   assert.equal(editor.collections.kpl.size, 0);
+  editor.close(bar);
+});
+
+test("text that was never saved is forgotten with its document", async () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
+  const header = editor.open(path.join(FIXTURES, "Zoo.h"), text("Zoo.h"));
+  const base = editor.open(path.join(FIXTURES, "Base.h"), text("Base.h"));
+  editor.edit(base, "header Base\n  class Object\nendHeader\n");
+  await settle();
+  assert.ok(problems("Zoo.h").length > 0);
+  editor.close(base);
+  await settle();
+  assert.equal(editor.collections.kpl.size, 0);
+  editor.close(header);
+  editor.close(zoo);
+});
+
+const POINTER =
+  "code P\n  function f (i: int) returns ptr to int\n    return i asPtrTo int\n  endFunction\nendCode\n";
+const POINTER_HEADER =
+  "header P\n  uses Base\n  functions\n    f (i: int) returns ptr to int\nendHeader\n";
+const UNSAFE = /^'asPtrTo' is only allowed with/;
+
+test("a package is checked as the makefile next to it compiles it", async () => {
+  const { write, at, directory } = onDisk({
+    "P.k": POINTER,
+    "P.h": POINTER_HEADER,
+    "lib/Base.h": text("Base.h"),
+    makefile: "P.s: P.k\n\tkpl P -d lib/\n",
+  });
+  const p = editor.open(at("P.k"), POINTER);
+  await settle();
+  assert.match(problems("P.k")[0], UNSAFE);
+  assert.deepEqual(severities("P.k"), ["Error"]);
+  assert.deepEqual(problems("P.h"), []);
+
+  editor.changedOnDisk(write("makefile", "\tkpl P -unsafe -d lib/\n"));
+  await settle();
+  assert.equal(editor.collections.kpl.size, 0);
+
+  // What the makefile searches is watched too.
+  editor.changedOnDisk(write("lib/Base.h", "header Base\n"));
+  await settle();
+  assert.ok(severities("Base.h").includes("Error"));
+  assert.match(problems("P.h")[0], /^Base.h has errors/);
+  assert.deepEqual(severities("P.h"), ["Warning"]);
+
+  // One that is not saved yet comes before the one that is found with "-d".
+  const local = editor.open(path.join(directory, "Base.h"), "");
+  editor.edit(local, text("Base.h"));
+  await settle();
+  assert.equal(editor.collections.kpl.size, 0);
+  editor.close(local);
+  editor.close(p);
+});
+
+test("the setting decides if no makefile does", async () => {
+  const { at } = onDisk({
+    "P.k": POINTER,
+    "P.h": POINTER_HEADER,
+    "Base.h": text("Base.h"),
+  });
+  const p = editor.open(at("P.k"), POINTER);
+  await settle();
+  assert.deepEqual(problems("P.k"), []);
+  editor.configure("kpl-linter.unsafe", false);
+  await settle();
+  assert.match(problems("P.k")[0], UNSAFE);
+  editor.configure("kpl-linter.unsafe", true);
+  await settle();
+  assert.deepEqual(problems("P.k"), []);
+  editor.close(p);
+});
+
+test(
+  "a named pipe is not waited for",
+  { skip: process.platform === "win32" },
+  async () => {
+    const { at } = onDisk({ "Zoo.k": text("Zoo.k"), "Zoo.h": text("Zoo.h") });
+    execFileSync("mkfifo", [at("Base.h")]);
+    // Ends the wait of a reader, so that this fails and does not hang.
+    const script = 'sleep 1; : > "$1"';
+    const writer = spawn("sh", ["-c", script, "sh", at("Base.h")]);
+    const zoo = editor.open(at("Zoo.k"), text("Zoo.k"));
+    await settle();
+    assert.deepEqual(problems("Zoo.h"), ["There is no file 'Base.h'"]);
+    editor.close(zoo);
+    writer.kill();
+  }
+);
+
+test("a byte order mark is one error, open or not", async () => {
+  const { write, at } = onDisk({
+    "Zoo.k": text("Zoo.k"),
+    "Zoo.h": "\ufeff" + text("Zoo.h"),
+    "Base.h": text("Base.h"),
+  });
+  const zoo = editor.open(at("Zoo.k"), text("Zoo.k"));
+  await settle();
+  const [message, ...rest] = problems("Zoo.h");
+  assert.match(message, /^This file starts with a byte order mark/);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(problems("Zoo.k"), []);
+
+  // VS Code leaves the mark out of the text of a document.
+  const header = editor.open(at("Zoo.h"), text("Zoo.h"));
+  editor.edit(zoo, text("Zoo.k").replace("return sum", "return zork"));
+  await settle();
+  assert.deepEqual(problems("Zoo.h"), [message]);
+  assert.deepEqual(problems("Zoo.k"), ["'zork' is not defined"]);
+
+  editor.changedOnDisk(write("Zoo.h", text("Zoo.h")));
+  await settle();
+  assert.deepEqual(problems("Zoo.h"), []);
+  editor.close(header);
+  editor.close(zoo);
+});
+
+test("a period offers nothing where no member can follow", () => {
+  const c = editor.open(path.join(os.tmpdir(), "util.h"), "");
+  assert.equal(complete(c, "x.|", ".").size, 0);
+  assert.ok(complete(c, "x|").size > 0);
   editor.close(c);
+
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const [before, after] = text("Zoo.k").split("return sum");
+  assert.equal(complete(zoo, `${before}sum = 3.|${after}`, ".").size, 0);
+  assert.ok(complete(zoo, `${before}first.|${after}`, ".").has("legs"));
+  editor.close(zoo);
+});
+
+test("arguments are not inserted before those that are there", () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const insert = (call, name) => {
+    const marked = text("Zoo.k").replace("countLegs (a)", call);
+    return complete(zoo, marked).get(name).insertText?.value;
+  };
+  assert.equal(insert("countL|", "countLegs"), "countLegs ($1)");
+  assert.equal(insert("countL| + (a)", "countLegs"), "countLegs ($1)");
+  assert.equal(insert("countL| (a)", "countLegs"), undefined);
+  assert.equal(insert("cou|ntLegs(a)", "countLegs"), undefined);
+  assert.equal(insert("a.in| (4)", "init"), undefined);
+  editor.close(zoo);
 });
 
 test("Blitz assembly is still checked", () => {

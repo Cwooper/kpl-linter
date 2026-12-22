@@ -62,21 +62,27 @@ class MarkdownString {
 const names = new Proxy({}, { get: (_, name) => name });
 
 function event() {
-  const listeners = [];
+  const listeners = new Set();
   const subscribe = (listener) => {
-    listeners.push(listener);
-    return { dispose() {} };
+    listeners.add(listener);
+    return { dispose: () => listeners.delete(listener) };
   };
   return [subscribe, (value) => listeners.forEach((l) => l(value))];
+}
+
+function isInside(folder, fsPath) {
+  return !path.relative(folder, fsPath).startsWith("..");
 }
 
 function createStub() {
   const [onDidOpenTextDocument, opened] = event();
   const [onDidCloseTextDocument, closed] = event();
   const [onDidChangeTextDocument, changed] = event();
-  const [onDidChangeConfiguration] = event();
-  const [onDisk, changedOnDisk] = event();
+  const [onDidChangeConfiguration, configured] = event();
   const noEvent = event()[0];
+  const watchers = new Set();
+  const workspaceFolders = [];
+  const settings = {};
   const providers = {};
   const collections = {};
   const documents = [];
@@ -88,6 +94,7 @@ function createStub() {
   const vscode = {
     ...{ Position, Range, Uri, MarkdownString },
     SnippetString: record("value"),
+    RelativePattern: record("baseUri", "pattern"),
     Location: record("uri", "range"),
     Diagnostic: record("range", "message", "severity"),
     DiagnosticRelatedInformation: record("location", "message"),
@@ -118,13 +125,22 @@ function createStub() {
       textDocuments: documents,
       ...{ onDidOpenTextDocument, onDidCloseTextDocument },
       ...{ onDidChangeTextDocument, onDidChangeConfiguration },
-      createFileSystemWatcher: () => ({
-        onDidChange: onDisk,
-        onDidCreate: noEvent,
-        onDidDelete: noEvent,
-        dispose() {},
+      createFileSystemWatcher(pattern) {
+        const [onDidChange, changed] = event();
+        const watcher = { pattern, changed };
+        watchers.add(watcher);
+        return {
+          onDidChange,
+          onDidCreate: noEvent,
+          onDidDelete: noEvent,
+          dispose: () => watchers.delete(watcher),
+        };
+      },
+      getWorkspaceFolder: ({ fsPath }) =>
+        workspaceFolders.find((folder) => isInside(folder, fsPath)),
+      getConfiguration: (section) => ({
+        get: (name, fallback) => settings[`${section}.${name}`] ?? fallback,
       }),
-      getConfiguration: () => ({ get: (_name, fallback) => fallback }),
     },
   };
 
@@ -135,7 +151,9 @@ function createStub() {
   function open(fsPath, text, languageId = "kpl") {
     const document = {
       ...{ uri: Uri.file(fsPath), languageId, version: 1, text },
+      isDirty: false,
       getText: () => document.text,
+      lineAt: ({ line }) => ({ text: document.text.split("\n")[line] }),
       offsetAt({ line, character }) {
         const lines = document.text.split("\n").slice(0, line);
         return lines.reduce((sum, l) => sum + l.length + 1, character);
@@ -153,6 +171,7 @@ function createStub() {
   function edit(document, text) {
     document.text = text;
     document.version++;
+    document.isDirty = true;
     changed({ document, contentChanges: [{}] });
   }
 
@@ -161,7 +180,35 @@ function createStub() {
     closed(document);
   }
 
-  return { providers, collections, open, edit, close, changedOnDisk, Uri };
+  /** The document only leaves "textDocuments" when it is really closed. */
+  function setLanguage(document, languageId) {
+    closed(document);
+    document.languageId = languageId;
+    opened(document);
+  }
+
+  /** A pattern that is only a string is for the folders of the workspace. */
+  function changedOnDisk(fsPath) {
+    for (const { pattern, changed } of watchers) {
+      const isWatched =
+        typeof pattern === "string"
+          ? workspaceFolders.some((folder) => isInside(folder, fsPath))
+          : pattern.baseUri.fsPath === path.dirname(fsPath);
+      if (isWatched) {
+        changed(Uri.file(fsPath));
+      }
+    }
+  }
+
+  function configure(name, value) {
+    settings[name] = value;
+    configured({ affectsConfiguration: (section) => name.startsWith(section) });
+  }
+
+  return {
+    ...{ providers, collections, workspaceFolders },
+    ...{ open, edit, close, setLanguage, changedOnDisk, configure },
+  };
 }
 
 module.exports = { createStub };
