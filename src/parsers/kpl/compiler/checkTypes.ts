@@ -24,12 +24,10 @@ import { NULL, Op } from "./symbols";
 import {
   AstNode,
   Header,
-  Code,
   Uses,
   Renaming,
   Interface,
   ClassDef,
-  Behavior,
   TypeDef,
   ConstDecl,
   ErrorDecl,
@@ -40,13 +38,6 @@ import {
   TypeParm,
   TypeArg,
   Type,
-  CharType,
-  IntType,
-  DoubleType,
-  BoolType,
-  VoidType,
-  TypeOfNullType,
-  AnyType,
   PtrType,
   ArrayType,
   RecordType,
@@ -77,12 +68,8 @@ import {
   RecordField,
   Expression,
   IntConst,
-  DoubleConst,
-  StringConst,
   CallExpr,
   SendExpr,
-  SelfExpr,
-  SuperExpr,
   FieldAccess,
   ArrayAccess,
   Constructor,
@@ -175,8 +162,6 @@ function checkNode(node: AstNode): Type {
   let newSelector: string;
 
   let recvrIsSuper: number;
-
-  let j: number;
 
   if (node === NULL) return NULL;
 
@@ -295,7 +280,7 @@ function checkNode(node: AstNode): Type {
         ) {
           error(
             node,
-            "Unable to determine the value of this constant at compile-time",
+            "Unable to determine the value of this constant at compile-time"
           );
         }
       }
@@ -320,7 +305,7 @@ function checkNode(node: AstNode): Type {
         if (functionProto.isPrivate) {
           error(
             functionProto,
-            "There is no prototype for the 'main' function in the header file",
+            "There is no prototype for the 'main' function in the header file"
           );
         }
         if (functionProto.isExternal) {
@@ -333,7 +318,7 @@ function checkNode(node: AstNode): Type {
       functionProto.retSize = sizeInBytesOfWhole(
         functionProto.retType,
         functionProto.retType,
-        0,
+        0
       ); // wantPrinting = 0
       checkTypes(functionProto.next);
       return NULL;
@@ -365,7 +350,7 @@ function checkNode(node: AstNode): Type {
           if (protoParm === NULL || funParm === NULL) {
             error(
               fun,
-              "This function does not have the same number of parameters as the corresponding prototype",
+              "This function does not have the same number of parameters as the corresponding prototype"
             );
             error2(functionProto, "Here is the prototype");
             break;
@@ -373,28 +358,28 @@ function checkNode(node: AstNode): Type {
           if (!typesEqual(protoParm.type, funParm.type)) {
             error(
               funParm,
-              "The type of this parameter does not match the type of the corresponding parameter in the prototype",
+              "The type of this parameter does not match the type of the corresponding parameter in the prototype"
             );
             error2(fun, "Here is the function");
             errorWithType(
               "The parameter type in the function is",
-              funParm.type,
+              funParm.type
             );
             errorWithType(
               "The parameter type in the function prototype is",
-              protoParm.type,
+              protoParm.type
             );
           }
           // Make sure that the parameters have the same names...
           if (protoParm.id !== funParm.id) {
             error(
               funParm,
-              "The name of this parameter does not match the name of the corresponding parameter in the function prototype",
+              "The name of this parameter does not match the name of the corresponding parameter in the function prototype"
             );
             error2(fun, "Here is the function");
             error2(
               protoParm,
-              "Here is the name used in the function prototype",
+              "Here is the name used in the function prototype"
             );
           }
           protoParm = protoParm.next as Parameter;
@@ -405,12 +390,12 @@ function checkNode(node: AstNode): Type {
         if (!typesEqual(fun.retType, functionProto.retType)) {
           error(
             fun,
-            "The return type of this function does not match the corresponding prototype",
+            "The return type of this function does not match the corresponding prototype"
           );
           errorWithType("The return type in the function is", fun.retType);
           errorWithType(
             "The return type in the function prototype is",
-            functionProto.retType,
+            functionProto.retType
           );
         }
       }
@@ -438,19 +423,19 @@ function checkNode(node: AstNode): Type {
           case Op.UNARY_STAR:
             error(
               methodProto,
-              "Defining a prefix method with this selector causes confusion with the built-in dereference operator, in '* ptrToObj'",
+              "Defining a prefix method with this selector causes confusion with the built-in dereference operator, in '* ptrToObj'"
             );
             break;
           case Op.UNARY_BANG:
             error(
               methodProto,
-              "Defining a prefix method with this selector causes confusion with a built-in operator in the boolean expression '! ptrToObj'",
+              "Defining a prefix method with this selector causes confusion with a built-in operator in the boolean expression '! ptrToObj'"
             );
             break;
           case Op.UNARY_AMP:
             error(
               methodProto,
-              "Defining a prefix method with this selector causes confusion with the built-in address-of operator",
+              "Defining a prefix method with this selector causes confusion with the built-in address-of operator"
             );
             break;
         }
@@ -460,37 +445,37 @@ function checkNode(node: AstNode): Type {
           case Op.MINUS:
             error(
               methodProto,
-              "Defining an infix method with this selector causes confusion with built-in pointer subtraction in 'ptrToObj - x'",
+              "Defining an infix method with this selector causes confusion with built-in pointer subtraction in 'ptrToObj - x'"
             );
             break;
           case Op.PLUS:
             error(
               methodProto,
-              "Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'",
+              "Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'"
             );
             break;
           case Op.BAR_BAR:
             error(
               methodProto,
-              "Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj || x'",
+              "Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj || x'"
             );
             break;
           case Op.AMP_AMP:
             error(
               methodProto,
-              "Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj && x'",
+              "Defining an infix method with this selector causes confusion with a built-in operator in the boolean expression 'ptrToObj && x'"
             );
             break;
           case Op.EQUAL_EQUAL:
             error(
               methodProto,
-              "Defining an infix method with this selector causes confusion with the built-in EQUALS operator",
+              "Defining an infix method with this selector causes confusion with the built-in EQUALS operator"
             );
             break;
           case Op.NOT_EQUAL:
             error(
               methodProto,
-              "Defining an infix method with this selector causes confusion with the built-in NOT-EQUALS operator",
+              "Defining an infix method with this selector causes confusion with the built-in NOT-EQUALS operator"
             );
             break;
         }
@@ -500,7 +485,7 @@ function checkNode(node: AstNode): Type {
       methodProto.retSize = sizeInBytesOfWhole(
         methodProto.retType,
         methodProto.retType,
-        0,
+        0
       ); // wantPrinting = 0
       checkTypes(methodProto.next);
       return NULL;
@@ -534,7 +519,7 @@ function checkNode(node: AstNode): Type {
       ) {
         error(
           typeParm,
-          "The constraint on this type parameter is a basic type; this is meaningless, since this parameter can only be instantiated by that type itself",
+          "The constraint on this type parameter is a basic type; this is meaningless, since this parameter can only be instantiated by that type itself"
         );
         errorWithType("The constraint is", typeParm.type);
       }
@@ -579,7 +564,7 @@ function checkNode(node: AstNode): Type {
       if (pType.baseType && pType.baseType.op === Op.VOID_TYPE && g.safe) {
         error(
           pType,
-          "Using 'ptr to void' is unsafe; you must compile with the 'unsafe' option if you wish to do this",
+          "Using 'ptr to void' is unsafe; you must compile with the 'unsafe' option if you wish to do this"
         );
       }
       return NULL;
@@ -595,7 +580,7 @@ function checkNode(node: AstNode): Type {
       if (aType.sizeExpr && aType.sizeExpr.op !== Op.INT_CONST) {
         error(
           aType,
-          "The array size expression must be an integer value determinable at compile-time",
+          "The array size expression must be an integer value determinable at compile-time"
         );
       }
       checkTypes(aType.baseType);
@@ -628,7 +613,7 @@ function checkNode(node: AstNode): Type {
             if (nType.typeArgs) {
               error(
                 node,
-                "This is the name of a type parameter of this class or interface; this type must not be followed with '[TypeArgs]'",
+                "This is the name of a type parameter of this class or interface; this type must not be followed with '[TypeArgs]'"
               );
             }
             break;
@@ -639,7 +624,7 @@ function checkNode(node: AstNode): Type {
               nType.typeArgs,
               inter.typeParms,
               inter,
-              nType,
+              nType
             );
             break;
           }
@@ -654,7 +639,7 @@ function checkNode(node: AstNode): Type {
             if (nType.typeArgs) {
               error(
                 node,
-                "This is the name of a defined type; this type must not be followed with '[TypeArgs]'",
+                "This is the name of a defined type; this type must not be followed with '[TypeArgs]'"
               );
               error2(nType.myDef, "Here is the type definition");
             }
@@ -676,7 +661,7 @@ function checkNode(node: AstNode): Type {
         ifStmt.expr,
         g.basicBoolType,
         "The conditional expression in this IF statement does not have type 'bool'",
-        NULL,
+        NULL
       );
       checkTypes(ifStmt.thenStmts);
       checkTypes(ifStmt.elseStmts);
@@ -691,7 +676,7 @@ function checkNode(node: AstNode): Type {
       if (!isLValue(assignStmt.lvalue)) {
         error(
           assignStmt.lvalue,
-          "The lefthand side of this assignment is not an l-value; it is not something that can be assigned to",
+          "The lefthand side of this assignment is not an l-value; it is not something that can be assigned to"
         );
       }
       assignStmt.sizeInBytes = sizeInBytesOfWhole(t2, node, 0); // wantPrinting = 0
@@ -701,7 +686,7 @@ function checkNode(node: AstNode): Type {
         assignStmt.expr,
         t2,
         "The expression on the righthand side of this assignment does not have the correct type",
-        assignStmt,
+        assignStmt
       );
       checkTypes(assignStmt.next);
       return NULL;
@@ -714,7 +699,7 @@ function checkNode(node: AstNode): Type {
       if (!isVoidType(t)) {
         error(
           node,
-          "This function returns a value; you must either assign this value to some variable or change the function to return nothing",
+          "This function returns a value; you must either assign this value to some variable or change the function to return nothing"
         );
         errorWithType("Here is the type returned", t);
       }
@@ -729,7 +714,7 @@ function checkNode(node: AstNode): Type {
       if (!isVoidType(t)) {
         error(
           node,
-          "This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing",
+          "This send-statement returns a value; you must either assign this value to some variable or change the method to return nothing"
         );
         errorWithType("Here is the type returned", t);
       }
@@ -746,7 +731,7 @@ function checkNode(node: AstNode): Type {
         whileStmt.expr,
         g.basicBoolType,
         "The conditional expression in this WHILE statement does not have type 'bool'",
-        NULL,
+        NULL
       );
       checkTypes(whileStmt.stmts);
       checkTypes(whileStmt.next);
@@ -763,7 +748,7 @@ function checkNode(node: AstNode): Type {
         doStmt.expr,
         g.basicBoolType,
         "The conditional expression in 'DO stmts UNTIL expr' does not have type 'bool'",
-        NULL,
+        NULL
       );
       checkTypes(doStmt.next);
       return NULL;
@@ -802,7 +787,7 @@ function checkNode(node: AstNode): Type {
             // If problems, resultType will be NULL; isVoid will return true...
             error(
               returnStmt.expr,
-              "This method/function does not return a value, yet one is provided in this RETURN statement",
+              "This method/function does not return a value, yet one is provided in this RETURN statement"
             );
           }
         } else {
@@ -812,14 +797,14 @@ function checkNode(node: AstNode): Type {
               returnStmt.expr,
               resultType,
               "The value in this RETURN statement does not have the type being returned by this method/function",
-              NULL,
+              NULL
             );
             returnStmt.retSize = sizeInBytesOfWhole(resultType, returnStmt, 0);
           } else {
             programLogicError("Checked during parsing");
             error(
               returnStmt.expr,
-              "This method/function returns a value, yet none is provided in this RETURN statement",
+              "This method/function returns a value, yet none is provided in this RETURN statement"
             );
           }
         }
@@ -836,19 +821,19 @@ function checkNode(node: AstNode): Type {
         if (g.safe) {
           error(
             forStmt.lvalue,
-            "Using a ptr as an index in a FOR statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+            "Using a ptr as an index in a FOR statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
           );
         }
       } else if (!isIntType(t2)) {
         error(
           forStmt.lvalue,
-          "The index of this FOR statement must have type 'int'",
+          "The index of this FOR statement must have type 'int'"
         );
       }
       if (!isLValue(forStmt.lvalue)) {
         error(
           forStmt.lvalue,
-          "The index of this FOR statement is not an l-value; it is not something that can be assigned to",
+          "The index of this FOR statement is not an l-value; it is not something that can be assigned to"
         );
       }
       if (!isPtrType(t2) || !isPtrType(checkTypes(forStmt.expr1))) {
@@ -856,7 +841,7 @@ function checkNode(node: AstNode): Type {
           forStmt.expr1,
           g.basicIntType,
           "The starting value in this FOR statement does not have the correct type",
-          NULL,
+          NULL
         );
       }
       if (!isPtrType(t2) || !isPtrType(checkTypes(forStmt.expr2))) {
@@ -864,7 +849,7 @@ function checkNode(node: AstNode): Type {
           forStmt.expr2,
           g.basicIntType,
           "The stopping value in this FOR statement does not have the correct type",
-          NULL,
+          NULL
         );
       }
       // t = checkTypes (forStmt->expr3);  // Checked below in checkAssignment
@@ -872,13 +857,13 @@ function checkNode(node: AstNode): Type {
         forStmt.expr3,
         g.basicIntType,
         "The increment value in this FOR statement does not have the correct type",
-        NULL,
+        NULL
       );
       const intConst = forStmt.expr3 as IntConst;
       if (intConst && intConst.op === Op.INT_CONST && intConst.ivalue < 1) {
         error(
           forStmt.expr3,
-          "The step expression in this FOR loop is negative",
+          "The step expression in this FOR loop is negative"
         );
       }
       checkTypes(forStmt.stmts);
@@ -893,7 +878,7 @@ function checkNode(node: AstNode): Type {
         switchStmt.expr,
         g.basicIntType,
         "The expression in this SWITCH statement must have type 'int'",
-        NULL,
+        NULL
       );
       // Run through the case clauses and process them...
       let numberOfCases: number = 0;
@@ -903,13 +888,13 @@ function checkNode(node: AstNode): Type {
           cas.expr,
           g.basicIntType,
           "The expression following CASE must have type 'int'",
-          NULL,
+          NULL
         );
         cas.expr = evalExprsIn(cas.expr) as Expression;
         if (cas.expr.op !== Op.INT_CONST) {
           error(
             cas.expr,
-            "The value following CASE must be an integer whose value can be determined at compile-time",
+            "The value following CASE must be an integer whose value can be determined at compile-time"
           );
         } else {
           cas.ivalue = (cas.expr as IntConst).ivalue;
@@ -930,7 +915,7 @@ function checkNode(node: AstNode): Type {
         if (other) {
           error(
             other,
-            "This CASE clause has the same value as some other CASE in this SWITCH",
+            "This CASE clause has the same value as some other CASE in this SWITCH"
           );
           error2(cas, "Here is another CASE clause with the same value");
         } else {
@@ -950,14 +935,14 @@ function checkNode(node: AstNode): Type {
       t = checkTypes(tryStmt.catchList);
       // Run thru the catch clauses and make sure each is different...
       const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        NULL,
+        NULL
       );
       for (let cat: Catch = tryStmt.catchList; cat; cat = cat.next) {
         const def: AstNode = tempMap.find(cat.id);
         if (def) {
           error(
             cat,
-            "This CATCH clause catches the same error as some other CATCH in this TRY statement",
+            "This CATCH clause catches the same error as some other CATCH in this TRY statement"
           );
           error2(def, "Here is another CATCH clause for the same error");
         } else {
@@ -967,7 +952,7 @@ function checkNode(node: AstNode): Type {
       if (tryStmt.catchList === NULL) {
         error(
           tryStmt,
-          "This TRY statement has no CATCH clauses; either eliminate 'try' and 'endTry' or add some CATCH clauses",
+          "This TRY statement has no CATCH clauses; either eliminate 'try' and 'endTry' or add some CATCH clauses"
         );
       }
       checkTypes(tryStmt.next);
@@ -983,7 +968,7 @@ function checkNode(node: AstNode): Type {
           throwStmt.argList,
           throwStmt.myDef.parmList,
           throwStmt.myDef,
-          throwStmt,
+          throwStmt
         );
       }
       checkTypes(throwStmt.next);
@@ -997,13 +982,13 @@ function checkNode(node: AstNode): Type {
       if (!isPtrType(t)) {
         error(
           freeStmt.expr,
-          "The expression in this FREE statement is not a pointer",
+          "The expression in this FREE statement is not a pointer"
         );
       }
       if (g.safe) {
         error(
           node,
-          "Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+          "Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
         );
       }
       checkTypes(freeStmt.next);
@@ -1035,7 +1020,7 @@ function checkNode(node: AstNode): Type {
           if (protoParm === NULL || subParm === NULL) {
             error(
               cat,
-              "This catch does not have the same number of parameters as the corresponding error declaration",
+              "This catch does not have the same number of parameters as the corresponding error declaration"
             );
             error2(cat.myDef, "Here is the error declaration");
             break;
@@ -1043,16 +1028,16 @@ function checkNode(node: AstNode): Type {
           if (!assignable(subParm.type, protoParm.type)) {
             error(
               subParm,
-              "The type of this parameter fails to match the type of the corresponding parameter in the error declaration (perhaps it is not general enough)",
+              "The type of this parameter fails to match the type of the corresponding parameter in the error declaration (perhaps it is not general enough)"
             );
             error2(cat.myDef, "Here is the error declaration");
             errorWithType(
               "The type of this parameter in the error declaration is",
-              protoParm.type,
+              protoParm.type
             );
             errorWithType(
               "The type of this parameter in the catch clause is",
-              subParm.type,
+              subParm.type
             );
           }
           protoParm = protoParm.next as Parameter;
@@ -1087,7 +1072,7 @@ function checkNode(node: AstNode): Type {
           global.initExpr,
           global.type,
           "The initializing expression does not have the correct type",
-          NULL,
+          NULL
         );
       }
       global.initExpr = evalExprsIn(global.initExpr) as Expression;
@@ -1108,7 +1093,7 @@ function checkNode(node: AstNode): Type {
           local.initExpr,
           local.type,
           "The initializing expression does not have the correct type",
-          NULL,
+          NULL
         );
       }
       checkTypes(local.next);
@@ -1145,7 +1130,6 @@ function checkNode(node: AstNode): Type {
 
     case Op.DOUBLE_CONST: {
       // in checkTypes
-      const doubleConst = node as DoubleConst;
       return g.basicDoubleType;
     }
 
@@ -1175,13 +1159,13 @@ function checkNode(node: AstNode): Type {
               callExpr.argList.expr,
               g.basicIntType,
               "Primitive INT_TO_DOUBLE expects its argument to be of type int",
-              NULL,
+              NULL
             );
             callExpr.primitiveSymbol = Op.PRIMITIVE_INT_TO_DOUBLE;
           } else {
             error(
               callExpr,
-              "Primitive INT_TO_DOUBLE expects exactly one argument",
+              "Primitive INT_TO_DOUBLE expects exactly one argument"
             );
           }
           return g.basicDoubleType;
@@ -1192,13 +1176,13 @@ function checkNode(node: AstNode): Type {
               callExpr.argList.expr,
               g.basicDoubleType,
               "Primitive DOUBLE_TO_INT expects its argument to be of type double",
-              NULL,
+              NULL
             );
             callExpr.primitiveSymbol = Op.PRIMITIVE_DOUBLE_TO_INT;
           } else {
             error(
               callExpr,
-              "Primitive DOUBLE_TO_INT expects exactly one argument",
+              "Primitive DOUBLE_TO_INT expects exactly one argument"
             );
           }
           return g.basicIntType;
@@ -1209,13 +1193,13 @@ function checkNode(node: AstNode): Type {
               callExpr.argList.expr,
               g.basicIntType,
               "Primitive INT_TO_CHAR expects its argument to be of type int",
-              NULL,
+              NULL
             );
             callExpr.primitiveSymbol = Op.PRIMITIVE_INT_TO_CHAR;
           } else {
             error(
               callExpr,
-              "Primitive INT_TO_CHAR expects exactly one argument",
+              "Primitive INT_TO_CHAR expects exactly one argument"
             );
           }
           return g.basicCharType;
@@ -1226,13 +1210,13 @@ function checkNode(node: AstNode): Type {
               callExpr.argList.expr,
               g.basicCharType,
               "Primitive CHAR_TO_INT expects its argument to be of type char",
-              NULL,
+              NULL
             );
             callExpr.primitiveSymbol = Op.PRIMITIVE_CHAR_TO_INT;
           } else {
             error(
               callExpr,
-              "Primitive CHAR_TO_INT expects exactly one argument",
+              "Primitive CHAR_TO_INT expects exactly one argument"
             );
           }
           return g.basicIntType;
@@ -1243,13 +1227,13 @@ function checkNode(node: AstNode): Type {
               callExpr.argList.expr,
               g.basicAnyPtrType,
               "Primitive PTR_TO_BOOL expects its argument to be of type ptr",
-              NULL,
+              NULL
             );
             callExpr.primitiveSymbol = Op.PRIMITIVE_PTR_TO_BOOL;
           } else {
             error(
               callExpr,
-              "Primitive PTR_TO_BOOL expects exactly one argument",
+              "Primitive PTR_TO_BOOL expects exactly one argument"
             );
           }
           return g.basicBoolType;
@@ -1269,7 +1253,7 @@ function checkNode(node: AstNode): Type {
               callExpr.argList.expr,
               g.basicIntType,
               "Primitive I_IS_ZERO expects its argument to be of type int",
-              NULL,
+              NULL
             );
             callExpr.primitiveSymbol = Op.PRIMITIVE_I_IS_ZERO;
           } else {
@@ -1283,13 +1267,13 @@ function checkNode(node: AstNode): Type {
               callExpr.argList.expr,
               g.basicIntType,
               "Primitive I_NOT_ZERO expects its argument to be of type int",
-              NULL,
+              NULL
             );
             callExpr.primitiveSymbol = Op.PRIMITIVE_I_NOT_ZERO;
           } else {
             error(
               callExpr,
-              "Primitive I_NOT_ZERO expects exactly one argument",
+              "Primitive I_NOT_ZERO expects exactly one argument"
             );
           }
           return g.basicBoolType;
@@ -1315,13 +1299,13 @@ function checkNode(node: AstNode): Type {
             callExpr.retSize = sizeInBytesOfWhole(
               fType.retType,
               fType.retType,
-              0,
+              0
             ); // wantPrinting = 0
             return fType.retType;
           } else {
             error(
               callExpr,
-              "The thing you are invoking here does not have type 'ptr to function'",
+              "The thing you are invoking here does not have type 'ptr to function'"
             );
             error2(varDecl, "Here is its definition");
             return NULL;
@@ -1333,23 +1317,23 @@ function checkNode(node: AstNode): Type {
             callExpr.argList,
             functionProto.parmList,
             functionProto,
-            callExpr,
+            callExpr
           );
           callExpr.retSize = sizeInBytesOfWhole(
             functionProto.retType,
             functionProto.retType,
-            0,
+            0
           ); // wantPrinting = 0
           return functionProto.retType;
         } else {
           programLogicError(
-            "Already checked that callExpr->myDef was the right sort of thing",
+            "Already checked that callExpr->myDef was the right sort of thing"
           );
         }
       } else {
         error(
           callExpr,
-          "There is no function with this name (nor is there a variable with this name known at this point)",
+          "There is no function with this name (nor is there a variable with this name known at this point)"
         );
         return g.basicVoidType;
       }
@@ -1372,7 +1356,7 @@ function checkNode(node: AstNode): Type {
       ) {
         error(
           sendExpr.receiver,
-          "Dereferencing super is not allowed; either use '* self' or use super directly, as in 'super.meth (x)' or 'super at: x put: y' or 'super ++ x'",
+          "Dereferencing super is not allowed; either use '* self' or use super directly, as in 'super.meth (x)' or 'super at: x put: y' or 'super ++ x'"
         );
         return NULL;
       } else {
@@ -1384,7 +1368,7 @@ function checkNode(node: AstNode): Type {
         if (g.currentClass === NULL) {
           error(
             sendExpr.receiver,
-            "Super may only be used within a method, not within a function",
+            "Super may only be used within a method, not within a function"
           );
         } else {
           t = g.currentClass.typeOfSelf;
@@ -1408,7 +1392,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_ADD,
-            Op.PRIMITIVE_D_ADD,
+            Op.PRIMITIVE_D_ADD
           );
           if (resultType) return resultType;
           // Check for the special case of ptr+int...
@@ -1419,7 +1403,7 @@ function checkNode(node: AstNode): Type {
                 if (g.safe) {
                   error(
                     sendExpr,
-                    "Adding ptrs to ints is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+                    "Adding ptrs to ints is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
                   );
                 }
                 sendExpr.primitiveSymbol = Op.PRIMITIVE_I_ADD;
@@ -1427,7 +1411,7 @@ function checkNode(node: AstNode): Type {
               } else {
                 error(
                   sendExpr,
-                  "This built-in operator expects the right operand to be an int",
+                  "This built-in operator expects the right operand to be an int"
                 );
                 return t;
               }
@@ -1440,7 +1424,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_SUB,
-            Op.PRIMITIVE_D_SUB,
+            Op.PRIMITIVE_D_SUB
           );
           if (resultType) return resultType;
           // Check for the special case of ptr-int or ptr-ptr...
@@ -1451,7 +1435,7 @@ function checkNode(node: AstNode): Type {
                 if (g.safe) {
                   error(
                     sendExpr,
-                    "Subtracting an int from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+                    "Subtracting an int from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
                   );
                 }
                 sendExpr.primitiveSymbol = Op.PRIMITIVE_I_SUB;
@@ -1460,7 +1444,7 @@ function checkNode(node: AstNode): Type {
                 if (g.safe) {
                   error(
                     sendExpr,
-                    "Subtracting a ptr from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+                    "Subtracting a ptr from a ptr is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
                   );
                 }
                 sendExpr.primitiveSymbol = Op.PRIMITIVE_I_SUB;
@@ -1468,7 +1452,7 @@ function checkNode(node: AstNode): Type {
               } else {
                 error(
                   sendExpr,
-                  "This built-in operator expects the right operand to be an int",
+                  "This built-in operator expects the right operand to be an int"
                 );
                 return t;
               }
@@ -1509,7 +1493,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_MUL,
-            Op.PRIMITIVE_D_MUL,
+            Op.PRIMITIVE_D_MUL
           );
           if (resultType) return resultType;
           break;
@@ -1519,7 +1503,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_DIV,
-            Op.PRIMITIVE_D_DIV,
+            Op.PRIMITIVE_D_DIV
           );
           if (resultType) return resultType;
           break;
@@ -1564,7 +1548,7 @@ function checkNode(node: AstNode): Type {
             ) {
               error(
                 sendExpr,
-                "Taking the address of a function is not allowed; just use the function name directly and a 'ptr to function' will be understood",
+                "Taking the address of a function is not allowed; just use the function name directly and a 'ptr to function' will be understood"
               );
             }
           }
@@ -1578,13 +1562,13 @@ function checkNode(node: AstNode): Type {
               if (sendExpr.receiver.op === Op.FIELD_ACCESS) {
                 error(
                   sendExpr,
-                  "Taking the address of field within a record or object is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+                  "Taking the address of field within a record or object is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
                 );
               }
               if (sendExpr.receiver.op === Op.ARRAY_ACCESS) {
                 error(
                   sendExpr,
-                  "Taking the address of an element within an array is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+                  "Taking the address of an element within an array is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
                 );
               }
               if (sendExpr.receiver.op === Op.VARIABLE_EXPR) {
@@ -1593,7 +1577,7 @@ function checkNode(node: AstNode): Type {
                 if (varDecl !== NULL && varDecl.op !== Op.GLOBAL) {
                   error(
                     sendExpr,
-                    "Taking the address of a non-global variable is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+                    "Taking the address of a non-global variable is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
                   );
                 }
               }
@@ -1639,7 +1623,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_LT,
-            Op.PRIMITIVE_D_LT,
+            Op.PRIMITIVE_D_LT
           );
           if (resultType) return resultType;
           break;
@@ -1649,7 +1633,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_LE,
-            Op.PRIMITIVE_D_LE,
+            Op.PRIMITIVE_D_LE
           );
           if (resultType) return resultType;
           break;
@@ -1659,7 +1643,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_GT,
-            Op.PRIMITIVE_D_GT,
+            Op.PRIMITIVE_D_GT
           );
           if (resultType) return resultType;
           break;
@@ -1669,7 +1653,7 @@ function checkNode(node: AstNode): Type {
             sendExpr,
             t,
             Op.PRIMITIVE_I_GE,
-            Op.PRIMITIVE_D_GE,
+            Op.PRIMITIVE_D_GE
           );
           if (resultType) return resultType;
           break;
@@ -1681,7 +1665,7 @@ function checkNode(node: AstNode): Type {
             Op.PRIMITIVE_I_EQ,
             Op.PRIMITIVE_D_EQ,
             Op.PRIMITIVE_B_EQ,
-            Op.PRIMITIVE_OBJECT_EQ,
+            Op.PRIMITIVE_OBJECT_EQ
           );
           if (resultType) return resultType;
           break;
@@ -1693,7 +1677,7 @@ function checkNode(node: AstNode): Type {
             Op.PRIMITIVE_I_NE,
             Op.PRIMITIVE_D_NE,
             Op.PRIMITIVE_B_NE,
-            Op.PRIMITIVE_OBJECT_NE,
+            Op.PRIMITIVE_OBJECT_NE
           );
           if (resultType) return resultType;
           break;
@@ -1746,7 +1730,7 @@ function checkNode(node: AstNode): Type {
           ) {
             error(
               sendExpr,
-              "This message was not overridden in this class; use 'self' not 'super'",
+              "This message was not overridden in this class; use 'self' not 'super'"
             );
           }
 
@@ -1775,14 +1759,14 @@ function checkNode(node: AstNode): Type {
       if (looksLikeDeref) {
         error(
           sendExpr,
-          "The dereference operator may only be applied to ptr types (Objects may understand a prefix * method, but this is not an object)",
+          "The dereference operator may only be applied to ptr types (Objects may understand a prefix * method, but this is not an object)"
         );
         errorWithType("The type of the receiver is", t);
         return NULL;
       }
       error(
         sendExpr,
-        "This message is not understood by this type of receiver (1)",
+        "This message is not understood by this type of receiver (1)"
       );
       errorWithType("The type of the receiver is", t);
       return NULL;
@@ -1790,11 +1774,10 @@ function checkNode(node: AstNode): Type {
 
     case Op.SELF_EXPR: {
       // in checkTypes
-      const selfExpr = node as SelfExpr;
       if (g.currentClass === NULL) {
         error(
           node,
-          "Self may only be used within a method, not within a function",
+          "Self may only be used within a method, not within a function"
         );
       } else {
         return g.currentClass.typeOfSelf;
@@ -1805,7 +1788,7 @@ function checkNode(node: AstNode): Type {
     case Op.SUPER_EXPR: // in checkTypes
       error(
         node,
-        "Super may only be used as the target of a message send; use 'self' instead",
+        "Super may only be used as the target of a message send; use 'self' instead"
       );
       return NULL;
 
@@ -1826,12 +1809,12 @@ function checkNode(node: AstNode): Type {
       if (t.op === Op.RECORD_TYPE) {
         const rType = t as RecordType;
         const recordField: RecordField = rType.fieldMapping.find(
-          fieldAccess.id,
+          fieldAccess.id
         );
         if (recordField === NULL) {
           error(
             node,
-            "In field access 'record.field', this field is not in this record",
+            "In field access 'record.field', this field is not in this record"
           );
           return NULL;
         }
@@ -1852,7 +1835,7 @@ function checkNode(node: AstNode): Type {
           if (classField === NULL || classField.op !== Op.CLASS_FIELD) {
             error(
               node,
-              "In field access 'ObjectExpr.field', this field is not in this class",
+              "In field access 'ObjectExpr.field', this field is not in this class"
             );
             errorWithType("The class of ObjectExpr is", nType);
             return NULL;
@@ -1869,7 +1852,7 @@ function checkNode(node: AstNode): Type {
       }
       error(
         fieldAccess.expr,
-        "In 'expr.field' the expression before the '.' is not a 'class', 'ptr to class', 'record', or 'ptr to record'",
+        "In 'expr.field' the expression before the '.' is not a 'class', 'ptr to class', 'record', or 'ptr to record'"
       );
       errorWithType("The type of the expression is", t);
       return NULL;
@@ -1890,7 +1873,7 @@ function checkNode(node: AstNode): Type {
       if (aType === NULL) {
         error(
           arrayAccess.arrayExpr,
-          "In array access 'a[i]', the expression 'a' is not an array",
+          "In array access 'a[i]', the expression 'a' is not an array"
         );
         return NULL;
       }
@@ -1898,7 +1881,7 @@ function checkNode(node: AstNode): Type {
         arrayAccess.indexExpr,
         g.basicIntType,
         "In array access 'a[i]', the index expression 'i' is not an int",
-        NULL,
+        NULL
       );
       arrayAccess.sizeOfElements = aType.sizeOfElements;
       return aType.baseType;
@@ -2016,7 +1999,7 @@ function checkNode(node: AstNode): Type {
           // value cannot be determined at compile-time.
           error(
             varExpr,
-            "Something is wrong with this expression; there should be another error message concerning the problem",
+            "Something is wrong with this expression; there should be another error message concerning the problem"
           );
         }
       }
@@ -2030,11 +2013,11 @@ function checkNode(node: AstNode): Type {
       if (g.safe) {
         error(
           node,
-          "Using 'asPtrTo' is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+          "Using 'asPtrTo' is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
         );
       }
       t = checkTypes(asPtrToExpr.expr);
-      const t2: Type = checkTypes(asPtrToExpr.type);
+      checkTypes(asPtrToExpr.type);
       const pType = new PtrType();
       pType.positionAt(node);
       pType.baseType = asPtrToExpr.type;
@@ -2042,7 +2025,7 @@ function checkNode(node: AstNode): Type {
         if (!isPtrToVoidType(t)) {
           error(
             node,
-            "You do not need 'asPtrTo' here; the expression already has the desired type",
+            "You do not need 'asPtrTo' here; the expression already has the desired type"
           );
         }
       }
@@ -2078,7 +2061,7 @@ function checkNode(node: AstNode): Type {
       if (getArrayType(t) === NULL) {
         error(
           arraySizeExpr.expr,
-          "In 'Expr sizeOf', this expression is not an array",
+          "In 'Expr sizeOf', this expression is not an array"
         );
       }
       return g.basicIntType;
@@ -2099,7 +2082,7 @@ function checkNode(node: AstNode): Type {
       if (!isObjectType(t)) {
         error(
           node,
-          "In 'EXPR isInstanceOf TYPE', EXPR is not an object; it is impossible to check its type at runtime",
+          "In 'EXPR isInstanceOf TYPE', EXPR is not an object; it is impossible to check its type at runtime"
         );
         errorWithType("The type of 'expr' is", t);
       }
@@ -2109,23 +2092,23 @@ function checkNode(node: AstNode): Type {
       checkConcreteClass(
         isInstanceOfExpr.type,
         isInstanceOfExpr.type,
-        "In 'EXPR isInstanceOf TYPE', the TYPE must be a concrete class",
+        "In 'EXPR isInstanceOf TYPE', the TYPE must be a concrete class"
       );
 
       isInstanceOfExpr.classDef = getClassDef(isInstanceOfExpr.type);
       if (isInstanceOfExpr.classDef === NULL) {
         error(
           isInstanceOfExpr.type,
-          "In 'EXPR isInstanceOf TYPE', the TYPE is not a class",
+          "In 'EXPR isInstanceOf TYPE', the TYPE is not a class"
         );
       } else if (isInstanceOfExpr.classDef.typeParms !== NULL) {
         error(
           isInstanceOfExpr,
-          "IMPLEMENTATION RESTRICTION: The type after 'isInstanceOf' must not be parameterized",
+          "IMPLEMENTATION RESTRICTION: The type after 'isInstanceOf' must not be parameterized"
         );
         errorWithType(
           "The type after 'isInstanceOf' is",
-          isInstanceOfExpr.type,
+          isInstanceOfExpr.type
         );
       }
 
@@ -2149,7 +2132,7 @@ function checkNode(node: AstNode): Type {
       if (!isObjectType(t)) {
         error(
           node,
-          "In 'EXPR isKindOf TYPE', EXPR is not an object; it is impossible to check its type at runtime",
+          "In 'EXPR isKindOf TYPE', EXPR is not an object; it is impossible to check its type at runtime"
         );
         errorWithType("The type of 'expr' is", t);
       }
@@ -2159,7 +2142,7 @@ function checkNode(node: AstNode): Type {
       checkConcreteClassOrInterface(
         isKindOfExpr.type,
         isKindOfExpr.type,
-        "In 'EXPR isKindOf TYPE', the TYPE must be a concrete class or interface",
+        "In 'EXPR isKindOf TYPE', the TYPE must be a concrete class or interface"
       );
       isKindOfExpr.classOrInterface = getClassDef(isKindOfExpr.type);
       if (isKindOfExpr.classOrInterface === NULL) {
@@ -2168,7 +2151,7 @@ function checkNode(node: AstNode): Type {
       if (isKindOfExpr.classOrInterface === NULL) {
         error(
           isKindOfExpr.type,
-          "In 'EXPR isKindOf TYPE', the TYPE is not a class or interface",
+          "In 'EXPR isKindOf TYPE', the TYPE is not a class or interface"
         );
       }
 
@@ -2183,7 +2166,7 @@ function checkNode(node: AstNode): Type {
       // then there must have been a problem in determining the value...
       error(
         node,
-        "Unable to determine at compile-time the size of this type of data",
+        "Unable to determine at compile-time the size of this type of data"
       );
       return NULL;
     }
@@ -2205,7 +2188,7 @@ function checkNode(node: AstNode): Type {
     case Op.COUNT_VALUE: {
       // in checkTypes
       programLogicError(
-        "We are checking CountValues within the constructor case",
+        "We are checking CountValues within the constructor case"
       );
       const countValue = node as CountValue;
       checkTypes(countValue.count);
@@ -2217,7 +2200,7 @@ function checkNode(node: AstNode): Type {
     case Op.FIELD_INIT: {
       // in checkTypes
       programLogicError(
-        "We are checking FieldInits within the constructor case",
+        "We are checking FieldInits within the constructor case"
       );
       const fieldInit = node as FieldInit;
       checkTypes(fieldInit.expr);
@@ -2253,7 +2236,7 @@ export function checkConstructor(constructor: Constructor): Type {
     // At this point, "t" points to a NamedType...
     if (t.op !== Op.NAMED_TYPE) {
       programLogicError(
-        "resolveNamedType2(constructor->type) returns NAMED_TYPE if this is a class",
+        "resolveNamedType2(constructor->type) returns NAMED_TYPE if this is a class"
       );
     }
 
@@ -2276,13 +2259,13 @@ export function checkConstructor(constructor: Constructor): Type {
     if (constructor.countValueList) {
       error(
         constructor.countValueList,
-        "Use count-value lists for array constructors; this is a class constructor",
+        "Use count-value lists for array constructors; this is a class constructor"
       );
     }
 
     // Run thru all FieldInits and match them to ClassFields...
     const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-      NULL,
+      NULL
     );
     for (
       let fieldInit: FieldInit = constructor.fieldInits;
@@ -2304,7 +2287,7 @@ export function checkConstructor(constructor: Constructor): Type {
           fieldInit.expr,
           copyTypeWithSubst(classField.type, nType.subst),
           "This expression does not have the type expected by this field",
-          NULL,
+          NULL
         );
       } else {
         error(fieldInit, "This is not a field in this class");
@@ -2326,7 +2309,7 @@ export function checkConstructor(constructor: Constructor): Type {
         if (!tempMap.find(classField.id)) {
           error(
             constructor,
-            "You have failed to provide an initial value for some field in this class",
+            "You have failed to provide an initial value for some field in this class"
           );
           error2(classField, "Here is the missing field");
         }
@@ -2348,13 +2331,13 @@ export function checkConstructor(constructor: Constructor): Type {
     if (constructor.countValueList) {
       error(
         constructor.countValueList,
-        "Use count-value lists for array constructors; this is a record constructor",
+        "Use count-value lists for array constructors; this is a record constructor"
       );
     }
 
     // Run thru all FieldInits and match them to RecordFields...
     const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-      NULL,
+      NULL
     );
     for (
       let fieldInit: FieldInit = constructor.fieldInits;
@@ -2376,7 +2359,7 @@ export function checkConstructor(constructor: Constructor): Type {
           fieldInit.expr,
           recordField.type,
           "This expression does not have the type expected by this field",
-          NULL,
+          NULL
         );
       } else {
         error(fieldInit, "This is not a field in this record");
@@ -2394,7 +2377,7 @@ export function checkConstructor(constructor: Constructor): Type {
       if (!tempMap.find(recordField.id)) {
         error(
           constructor,
-          "You have failed to provide an initial value for some field in this record",
+          "You have failed to provide an initial value for some field in this record"
         );
         error2(recordField, "Here is the missing field");
       }
@@ -2416,7 +2399,7 @@ export function checkConstructor(constructor: Constructor): Type {
     if (constructor.fieldInits) {
       error(
         constructor.fieldInits,
-        "Use field-init lists for classes or records; this is an array constructor",
+        "Use field-init lists for classes or records; this is an array constructor"
       );
     }
 
@@ -2424,7 +2407,7 @@ export function checkConstructor(constructor: Constructor): Type {
     if (constructor.countValueList === NULL) {
       error(
         constructor,
-        "This is an array constructor; you must have a count-value list",
+        "This is an array constructor; you must have a count-value list"
       );
     }
 
@@ -2443,14 +2426,14 @@ export function checkConstructor(constructor: Constructor): Type {
           countValue.count,
           g.basicIntType,
           "In array constructor, the count expression is not an int",
-          NULL,
+          NULL
         );
         if (countValue.count.op === Op.INT_CONST) {
           const i: number = (countValue.count as IntConst).ivalue;
           if (i <= 0) {
             error(
               countValue.count,
-              "This count expression must be greater than zero",
+              "This count expression must be greater than zero"
             );
           } else {
             count += i;
@@ -2460,7 +2443,7 @@ export function checkConstructor(constructor: Constructor): Type {
           if (aType.sizeExpr) {
             error(
               countValue.count,
-              "This is an array constructor for an array with a known size but I cannot evaluate this count expression at compile-time",
+              "This is an array constructor for an array with a known size but I cannot evaluate this count expression at compile-time"
             );
           }
         }
@@ -2471,7 +2454,7 @@ export function checkConstructor(constructor: Constructor): Type {
         countValue.value,
         aType.baseType,
         "In array constructor, this value expression does not have the correct type",
-        NULL,
+        NULL
       );
     }
 
@@ -2482,7 +2465,7 @@ export function checkConstructor(constructor: Constructor): Type {
       if (count !== i) {
         error(
           constructor,
-          "This is an array constructor for an array with a known size but the number of initial values you have provided is incorrect",
+          "This is an array constructor for an array with a known size but the number of initial values you have provided is incorrect"
         );
       }
     }
@@ -2500,7 +2483,7 @@ export function checkConstructor(constructor: Constructor): Type {
     if (constructor.allocKind === Op.NEW && gotExpr) {
       error(
         constructor,
-        "A NEW ARRAY constructor requires that the number of array elements be computable at compile-time",
+        "A NEW ARRAY constructor requires that the number of array elements be computable at compile-time"
       );
     }
 
@@ -2528,7 +2511,7 @@ export function checkConstructor(constructor: Constructor): Type {
   } else {
     error(
       constructor,
-      "The type in a constructor must be either a class, record, or array type",
+      "The type in a constructor must be either a class, record, or array type"
     );
     return NULL;
   }
@@ -2545,7 +2528,7 @@ export function checkStaticData(expr: Expression, errorNode: AstNode): void {
   if (where) {
     error(
       errorNode,
-      "The initializing expression for this global variable could not be evaluated at compile-time",
+      "The initializing expression for this global variable could not be evaluated at compile-time"
     );
     error2(where, "The problem is here");
   }
@@ -2650,14 +2633,14 @@ export function checkArgList(
   arg: Argument,
   parm: Parameter,
   proto: AstNode,
-  invocation: AstNode,
+  invocation: AstNode
 ): void {
   for (;;) {
     if (parm === NULL && arg === NULL) break;
     if (arg === NULL) {
       error(
         invocation,
-        "You are missing one or more arguments in this invocation",
+        "You are missing one or more arguments in this invocation"
       );
       error2(parm, "Here is a parameter for which there is no argument");
       break;
@@ -2665,7 +2648,7 @@ export function checkArgList(
     if (parm === NULL) {
       error(
         invocation,
-        "You have supplied too many arguments in this invocation",
+        "You have supplied too many arguments in this invocation"
       );
       error2(proto, "Here is the prototype");
       break;
@@ -2674,7 +2657,7 @@ export function checkArgList(
       arg.expr,
       parm.type,
       "The type of this argument is not assignable to the type of the corresponding parameter",
-      NULL,
+      NULL
     );
     arg.offset = parm.offset;
     arg.sizeInBytes = parm.sizeInBytes;
@@ -2698,14 +2681,14 @@ export function checkArgList2(
   arg: Argument,
   typeArg: TypeArg,
   proto: AstNode,
-  invocation: AstNode,
+  invocation: AstNode
 ): void {
   for (;;) {
     if (typeArg === NULL && arg === NULL) break;
     if (arg === NULL) {
       error(
         invocation,
-        "You are missing one or more arguments in this invocation",
+        "You are missing one or more arguments in this invocation"
       );
       error2(typeArg, "Here is a parameter for which there is no argument");
       break;
@@ -2713,7 +2696,7 @@ export function checkArgList2(
     if (typeArg === NULL) {
       error(
         invocation,
-        "You have supplied too many arguments in this invocation",
+        "You have supplied too many arguments in this invocation"
       );
       error2(proto, "Here is the prototype");
       break;
@@ -2722,7 +2705,7 @@ export function checkArgList2(
       arg.expr,
       typeArg.type,
       "The type of this argument is not assignable the type of the corresponding parameter",
-      NULL,
+      NULL
     );
     arg.offset = typeArg.offset;
     arg.sizeInBytes = typeArg.sizeInBytes;
@@ -2746,7 +2729,7 @@ export function checkTypeInstantiation(
   typeArg: TypeArg,
   typeParm: TypeParm,
   proto: AstNode,
-  invocation: AstNode,
+  invocation: AstNode
 ): void {
   // Run thru the lists of typeParms and typeArgs in parallel.  Check each pair...
   for (;;) {
@@ -2754,7 +2737,7 @@ export function checkTypeInstantiation(
     if (typeArg === NULL) {
       error(
         invocation,
-        "This class or interface is parameterized but you have given too few types; please add more types in 'Type [Type, Type, ...]'",
+        "This class or interface is parameterized but you have given too few types; please add more types in 'Type [Type, Type, ...]'"
       );
       error2(typeParm, "Here is a parameter for which there is no type");
       break;
@@ -2762,7 +2745,7 @@ export function checkTypeInstantiation(
     if (typeParm === NULL) {
       error(
         invocation,
-        "You have supplied too many type arguments in 'Type [ Type, Type, ...]'",
+        "You have supplied too many type arguments in 'Type [ Type, Type, ...]'"
       );
       error2(proto, "Here is the interface or class definition");
       break;
@@ -2771,7 +2754,7 @@ export function checkTypeInstantiation(
     if (!isSubType(typeArg.type, typeParm.type)) {
       error(
         invocation,
-        "One of the arguments in 'Type [Type, Type, ...]' fails to match the corresponding constraint type in the interface or class definition",
+        "One of the arguments in 'Type [Type, Type, ...]' fails to match the corresponding constraint type in the interface or class definition"
       );
       error2(typeArg, "Here is the argument that is incorrect");
       errorWithType("It should be equal to (or a subtype of)", typeParm.type);
@@ -2782,12 +2765,12 @@ export function checkTypeInstantiation(
       if (i > 4 || i === -1) {
         error(
           invocation,
-          "One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller",
+          "One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller"
         );
         error2(typeArg, "Here is the argument that is causing the problem");
         error2(
           typeParm,
-          "This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller",
+          "This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller"
         );
       }
     }
@@ -2807,12 +2790,12 @@ export function checkMessageSend(
   methodProto: MethodProto,
   sendExpr: SendExpr,
   recvrType: Type,
-  subst: Mapping<TypeParm, Type>,
+  subst: Mapping<TypeParm, Type>
 ): Type {
   if (methodProto === NULL) {
     error(
       sendExpr,
-      "This message is not understood by this type of receiver (2)",
+      "This message is not understood by this type of receiver (2)"
     );
     errorWithType("The type of the receiver is", recvrType);
     return NULL;
@@ -2837,7 +2820,7 @@ export function checkMessageSend(
     if (arg === NULL) {
       error(
         sendExpr,
-        "You are missing one or more arguments in this message-send",
+        "You are missing one or more arguments in this message-send"
       );
       error2(parm, "Here is a parameter for which there is no argument");
       break;
@@ -2845,7 +2828,7 @@ export function checkMessageSend(
     if (parm === NULL) {
       error(
         sendExpr,
-        "You have supplied too many arguments in this message-send",
+        "You have supplied too many arguments in this message-send"
       );
       error2(methodProto, "Here is the method prototype");
       break;
@@ -2854,7 +2837,7 @@ export function checkMessageSend(
       arg.expr,
       copyTypeWithSubst(parm.type, subst),
       "The type of this argument is not assignable to the type of the corresponding parameter",
-      NULL,
+      NULL
     );
     arg.offset = parm.offset;
     arg.sizeInBytes = parm.sizeInBytes;

@@ -95,7 +95,7 @@ import {
 //
 export function bindTypeNames(
   node: AstNode,
-  typeMapping: Mapping<string, AstNode>,
+  typeMapping: Mapping<string, AstNode>
 ): void {
   let newMap: Mapping<string, AstNode>;
 
@@ -150,7 +150,7 @@ export function bindTypeNames(
           if (def) {
             error(
               typeParm,
-              "The name for this type parameter is already in use",
+              "The name for this type parameter is already in use"
             );
             error2(def, "Here is something else with the same name");
           } else {
@@ -158,7 +158,7 @@ export function bindTypeNames(
             if (primitiveSymbolOf(typeParm.id)) {
               error(
                 typeParm,
-                "This item happens to have the same name as that of a built-in primitive function; please select a different name",
+                "This item happens to have the same name as that of a built-in primitive function; please select a different name"
               );
             }
           }
@@ -190,7 +190,7 @@ export function bindTypeNames(
           if (def) {
             error(
               typeParm,
-              "The name for this type parameter is already in use",
+              "The name for this type parameter is already in use"
             );
             error2(def, "Here is something else with the same name");
           } else {
@@ -198,7 +198,7 @@ export function bindTypeNames(
             if (primitiveSymbolOf(typeParm.id)) {
               error(
                 typeParm,
-                "This item happens to have the same name as that of a built-in primitive function; please select a different name",
+                "This item happens to have the same name as that of a built-in primitive function; please select a different name"
               );
             }
 
@@ -370,7 +370,7 @@ export function bindTypeNames(
           if (nType.myDef) {
             if (nType.myDef !== def) {
               programLogicError(
-                "myDef already filled in with something different",
+                "myDef already filled in with something different"
               );
             }
           } else {
@@ -380,7 +380,7 @@ export function bindTypeNames(
         } else {
           error(
             nType,
-            "This type names something that is not a class, interface, typeDef, or type parameter",
+            "This type names something that is not a class, interface, typeDef, or type parameter"
           );
           error2(def, "Here is the item being named");
         }
@@ -486,12 +486,12 @@ export function bindTypeNames(
     case Op.THROW_STMT: {
       const throwStmt = node as ThrowStmt;
       const errorDecl: ErrorDecl = g.currentHeader.errorMapping.find(
-        throwStmt.id,
+        throwStmt.id
       );
       if (errorDecl === NULL) {
         error(
           throwStmt,
-          "There is no declaration for the error named in this TRY statement",
+          "There is no declaration for the error named in this TRY statement"
         );
       } else if (errorDecl.op !== Op.ERROR_DECL) {
         programLogicError("We only store ErrorDecls in this mapping");
@@ -529,7 +529,7 @@ export function bindTypeNames(
       if (errorDecl === NULL) {
         error(
           cat,
-          "There is no declaration for the error named in this CATCH clause",
+          "There is no declaration for the error named in this CATCH clause"
         );
       } else if (errorDecl.op !== Op.ERROR_DECL) {
         programLogicError("We only store ErrorDecls in this mapping");
@@ -779,7 +779,7 @@ export function findCoreType(typ: Type): Type {
           if (typeDef.mark !== 0) {
             error(
               typeDef,
-              "This type definition is involved in a circular definition",
+              "This type definition is involved in a circular definition"
             );
           } else {
             typeDef.mark = 1;

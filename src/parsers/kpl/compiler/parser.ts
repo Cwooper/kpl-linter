@@ -195,7 +195,7 @@ export function mustHaveID(msg: string): string {
 export function mustHave(
   tok: number,
   msg: string,
-  opener: AstNode = NULL,
+  opener: AstNode = NULL
 ): void {
   if (tokenType() === tok) {
     scan();
@@ -621,13 +621,12 @@ export function inCodeSet(): boolean {
 //
 export function appendStmtLists(
   stmtList1: Statement,
-  stmtList2: Statement,
+  stmtList2: Statement
 ): Statement {
-  let p: Statement;
-
   if (stmtList1 === NULL) return stmtList2;
   if (stmtList2 === NULL) return stmtList1;
-  for (p = stmtList1; p.next; p = p.next) {}
+  let p = stmtList1;
+  while (p.next) p = p.next;
   p.next = stmtList2;
   return stmtList1;
 }
@@ -651,7 +650,7 @@ export function parseStmtList(
   enclosingStmtForBreak: Statement,
   enclosingStmtForContinue: Statement,
   enclosingMethOrFunction: MethOrFunction,
-  endsWithSemiColon: number,
+  endsWithSemiColon: number
 ): Statement {
   let firstStmt: Statement = NULL;
   let lastStmt: Statement = NULL;
@@ -670,11 +669,11 @@ export function parseStmtList(
       const nextStmt: Statement = parseStmt(
         enclosingStmtForBreak,
         enclosingStmtForContinue,
-        enclosingMethOrFunction,
+        enclosingMethOrFunction
       );
       if (tokenType() === Op.SEMI_COLON && !endsWithSemiColon) {
         syntaxError(
-          "Unexpected SEMI_COLON; statements are not terminated with ';' in this language",
+          "Unexpected SEMI_COLON; statements are not terminated with ';' in this language"
         );
         scan();
       }
@@ -727,7 +726,7 @@ export function parseStmtList(
 export function parseStmt(
   enclosingStmtForBreak: Statement,
   enclosingStmtForContinue: Statement,
-  enclosingMethOrFunction: MethOrFunction,
+  enclosingMethOrFunction: MethOrFunction
 ): Statement {
   let lastIfStmt: IfStmt;
 
@@ -741,20 +740,20 @@ export function parseStmt(
       enclosingStmtForBreak,
       enclosingStmtForContinue,
       enclosingMethOrFunction,
-      0,
+      0
     );
     let nextIfStmt: IfStmt = (lastIfStmt = firstIfStmt);
     while (tokenType() === Op.ELSE_IF) {
       nextIfStmt = new IfStmt();
       scan();
       nextIfStmt.expr = parseExpr(
-        "Expecting a boolean expression after 'elseIf'",
+        "Expecting a boolean expression after 'elseIf'"
       );
       nextIfStmt.thenStmts = parseStmtList(
         enclosingStmtForBreak,
         enclosingStmtForContinue,
         enclosingMethOrFunction,
-        0,
+        0
       );
       lastIfStmt.elseStmts = nextIfStmt;
       lastIfStmt = nextIfStmt;
@@ -765,7 +764,7 @@ export function parseStmt(
         enclosingStmtForBreak,
         enclosingStmtForContinue,
         enclosingMethOrFunction,
-        0,
+        0
       );
     }
     mustHave(Op.END_IF, "Expecting 'endIf'", firstIfStmt);
@@ -778,7 +777,7 @@ export function parseStmt(
       whileStmt,
       whileStmt,
       enclosingMethOrFunction,
-      0,
+      0
     );
     mustHave(Op.END_WHILE, "Expecting 'endWhile'", whileStmt);
     return whileStmt;
@@ -797,40 +796,44 @@ export function parseStmt(
       whileStmt,
       whileStmt,
       enclosingMethOrFunction,
-      1,
+      1
     ); // endsWithSemiColon = 1
     mustHave(
       Op.SEMI_COLON,
-      "Expecting first ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'",
+      "Expecting first ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'"
     );
     if (tokenType() === Op.SEMI_COLON) {
       whileStmt.expr = new BoolConst(1);
     } else {
       whileStmt.expr = parseExpr(
-        "Expecting expr in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'",
+        "Expecting expr in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'"
       );
     }
     mustHave(
       Op.SEMI_COLON,
-      "Expecting second ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'",
+      "Expecting second ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'"
     );
     const incrStmts: Statement = parseStmtList(
       whileStmt,
       whileStmt,
       enclosingMethOrFunction,
-      1,
+      1
     ); // endsWithSemiColon = 1
     mustHave(
       Op.R_PAREN,
-      "Expecting ')' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'",
+      "Expecting ')' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'"
     );
     const bodyStmts: Statement = parseStmtList(
       whileStmt,
       whileStmt,
       enclosingMethOrFunction,
-      0,
+      0
     );
-    mustHave(Op.END_FOR, "Expecting in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'", whileStmt);
+    mustHave(
+      Op.END_FOR,
+      "Expecting in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'",
+      whileStmt
+    );
     whileStmt.stmts = appendStmtLists(bodyStmts, incrStmts);
     return appendStmtLists(initStmts, whileStmt);
   } else if (tokenType() === Op.FOR) {
@@ -839,16 +842,16 @@ export function parseStmt(
     forStmt.lvalue = parseExpr("Expecting an L-Value after 'for'");
     mustHave(Op.EQUAL, "Expecting '=' in 'for lvalue = Expr to Expr...'");
     forStmt.expr1 = parseExpr(
-      "Expecting Expr1 in 'for lvalue = Expr1 to Expr2...",
+      "Expecting Expr1 in 'for lvalue = Expr1 to Expr2..."
     );
     mustHave(Op.TO, "Expecting 'to' in 'for lvalue = Expr to Expr...'");
     forStmt.expr2 = parseExpr(
-      "Expecting Expr2 in 'for lvalue = Expr1 to Expr2...",
+      "Expecting Expr2 in 'for lvalue = Expr1 to Expr2..."
     );
     if (tokenType() === Op.BY) {
       scan();
       forStmt.expr3 = parseExpr(
-        "Expecting Expr3 in 'for lvalue = Expr1 to Expr2 by Expr3",
+        "Expecting Expr3 in 'for lvalue = Expr1 to Expr2 by Expr3"
       );
     }
     forStmt.stmts = parseStmtList(forStmt, forStmt, enclosingMethOrFunction, 0);
@@ -874,7 +877,7 @@ export function parseStmt(
         switchStmt,
         enclosingStmtForContinue,
         enclosingMethOrFunction,
-        0,
+        0
       );
     }
     if (tokenType() === Op.DEFAULT) {
@@ -885,7 +888,7 @@ export function parseStmt(
         switchStmt,
         enclosingStmtForContinue,
         enclosingMethOrFunction,
-        0,
+        0
       );
     }
     mustHave(Op.END_SWITCH, "Expecting 'endSwitch'", switchStmt);
@@ -901,7 +904,7 @@ export function parseStmt(
       enclosingStmtForBreak,
       enclosingStmtForContinue,
       enclosingMethOrFunction,
-      0,
+      0
     );
     let lastCatch: Catch = NULL;
     while (tokenType() === Op.CATCH) {
@@ -926,7 +929,7 @@ export function parseStmt(
         enclosingStmtForBreak,
         enclosingStmtForContinue,
         enclosingMethOrFunction,
-        0,
+        0
       );
       cat.enclosingMethOrFunction = enclosingMethOrFunction;
       cat.nextInMethOrFunction = enclosingMethOrFunction.catchList;
@@ -938,7 +941,7 @@ export function parseStmt(
     let breakStmt = new BreakStmt();
     if (enclosingStmtForBreak === NULL) {
       syntaxError(
-        "This BREAK is not within a WHILE, DO, FOR, or SWITCH statement",
+        "This BREAK is not within a WHILE, DO, FOR, or SWITCH statement"
       );
       breakStmt = NULL;
     } else {
@@ -1034,7 +1037,7 @@ export function parseStmt(
     return debugStmt;
   } else if (inFirstExpr(g.token)) {
     const expr1: Expression = parseExpr(
-      "In assignment, call, or send statement",
+      "In assignment, call, or send statement"
     );
     if (tokenType() === Op.EQUAL) {
       scan();
@@ -1065,7 +1068,7 @@ export function parseStmt(
     } else {
       syntaxErrorWithToken(
         expr1.tokn,
-        "Unexpected expression when expecting a statement",
+        "Unexpected expression when expecting a statement"
       );
       return NULL;
     }
@@ -1127,7 +1130,7 @@ export function parseParmList(): Parameter {
     // Pick up a type
     mustHave(Op.COLON, "Expecting ':' in 'parameterID: Type'");
     const type: Type = parseType(
-      "Expecting a type after ':' in 'parameterID: Type'",
+      "Expecting a type after ':' in 'parameterID: Type'"
     );
     // Now run through the ID's.  Add in the type and add to the growing parm list.
     while (idListFirst) {
@@ -1202,7 +1205,7 @@ export function parseFunction(expectingID: number): FunctionDef {
     NULL, // enclosingStmtForBreak
     NULL, // enclosingStmtForContinue
     fun, // enclosingMethOrFunction
-    0,
+    0
   );
   mustHave(Op.END_FUNCTION, "Expecting 'endFunction'", fun);
   fun.endTokn = g.tokenMinusOne;
@@ -1291,7 +1294,7 @@ export function parseMethod(): Method {
     NULL, // enclosingStmtForBreak
     NULL, // enclosingStmtForContinue
     meth, // enclosingMethOrFunction
-    0,
+    0
   );
   mustHave(Op.END_METHOD, "Expecting 'endMethod'", meth);
   meth.endTokn = g.tokenMinusOne;
@@ -1355,11 +1358,11 @@ export function parseMethodProto(): MethodProto {
     }
     mustHave(
       Op.L_PAREN,
-      "Expecting '()' after 'prefix OP' in method prototype",
+      "Expecting '()' after 'prefix OP' in method prototype"
     );
     mustHave(
       Op.R_PAREN,
-      "Expecting '()' after 'prefix OP' in method prototype",
+      "Expecting '()' after 'prefix OP' in method prototype"
     );
     if (tokenType() === Op.RETURNS) {
       scan();
@@ -1418,7 +1421,7 @@ export function parseMethodProto(): MethodProto {
       scan(); // COLON
       mustHave(
         Op.L_PAREN,
-        "Expecting '(ID: Type)' in keyword method prototype",
+        "Expecting '(ID: Type)' in keyword method prototype"
       );
       parm = new Parameter();
       parm.id = mustHaveID("Expecting ID in '(ID: Type)'");
@@ -1612,11 +1615,11 @@ export function parseHeader(): Header {
       default: {
         if (tokenType() === Op.BEHAVIOR) {
           syntaxError(
-            "Behaviors must be placed in a CodeFile, not in a HeaderFile",
+            "Behaviors must be placed in a CodeFile, not in a HeaderFile"
           );
         } else {
           syntaxError(
-            "Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTIONS, INTERFACE, CLASS, or END_HEADER in HeaderFile",
+            "Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTIONS, INTERFACE, CLASS, or END_HEADER in HeaderFile"
           );
         }
         let count: number = 0;
@@ -1794,7 +1797,7 @@ export function parseCode(): Code {
         return code;
       default: {
         syntaxError(
-          "Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTION, INTERFACE, CLASS, BEHAVIOR, or END_CODE in CodeFile",
+          "Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTION, INTERFACE, CLASS, BEHAVIOR, or END_CODE in CodeFile"
         );
         let count: number = 0;
         for (;;) {
@@ -1988,7 +1991,7 @@ export function parseInterface(): Interface {
     for (;;) {
       const typeArg = new TypeArg();
       typeArg.type = parseNamedType(
-        "Expecting an interface name after 'extends'",
+        "Expecting an interface name after 'extends'"
       );
       if (lastTypeArg === NULL) {
         inter.extends = typeArg;
@@ -2128,7 +2131,7 @@ export function parseClass(): ClassDef {
     tokenType() !== Op.EOF
   ) {
     syntaxError(
-      "Expecting IMPLEMENTS, SUPER_CLASS, FIELDS, METHODS, or END_CLASS in a class definition",
+      "Expecting IMPLEMENTS, SUPER_CLASS, FIELDS, METHODS, or END_CLASS in a class definition"
     );
     scan();
   }
@@ -2138,7 +2141,7 @@ export function parseClass(): ClassDef {
     for (;;) {
       const typeArg = new TypeArg();
       typeArg.type = parseNamedType(
-        "Expecting an interface name after 'implements'",
+        "Expecting an interface name after 'implements'"
       );
       if (lastTypeArg === NULL) {
         cl.implements = typeArg;
@@ -2163,7 +2166,7 @@ export function parseClass(): ClassDef {
     tokenType() !== Op.EOF
   ) {
     syntaxError(
-      "Expecting SUPER_CLASS, FIELDS, METHODS, or END_CLASS in a class definition",
+      "Expecting SUPER_CLASS, FIELDS, METHODS, or END_CLASS in a class definition"
     );
     scan();
   }
@@ -2176,7 +2179,7 @@ export function parseClass(): ClassDef {
   } else {
     if (!gotObject) {
       syntaxError(
-        "Expecting 'superclass...'; all classes except 'Object' must have a single superclass",
+        "Expecting 'superclass...'; all classes except 'Object' must have a single superclass"
       );
     }
   }
@@ -2184,7 +2187,7 @@ export function parseClass(): ClassDef {
   // Check for common errors...
   if (tokenType() === Op.IMPLEMENTS) {
     syntaxError(
-      "The 'implements' clause should come before the 'superclass' clause",
+      "The 'implements' clause should come before the 'superclass' clause"
     );
   }
 
@@ -2197,7 +2200,7 @@ export function parseClass(): ClassDef {
     tokenType() !== Op.EOF
   ) {
     syntaxError(
-      "Expecting FIELDS, METHODS, or END_CLASS in a class definition",
+      "Expecting FIELDS, METHODS, or END_CLASS in a class definition"
     );
     scan();
   }
@@ -2238,7 +2241,7 @@ export function parseClass(): ClassDef {
       } else {
         if (tokenType() === Op.METHOD) {
           syntaxError(
-            "Methods must be placed in a 'behavior', not in the class specification",
+            "Methods must be placed in a 'behavior', not in the class specification"
           );
         } else {
           syntaxError("Expecting next method prototype or 'endClass'");
@@ -2326,7 +2329,7 @@ export function parseType(errorMsg: string): Type {
       scan();
       mustHave(Op.TO, "Expecting 'to' in 'ptr to Type'");
       ptrType.baseType = parseType(
-        "Expecting type after 'to' in 'ptr to Type'",
+        "Expecting type after 'to' in 'ptr to Type'"
       );
       return ptrType;
     }
@@ -2351,7 +2354,7 @@ export function parseType(errorMsg: string): Type {
           return arrayType;
         }
         arrayType.baseType = parseType(
-          "Expecting base type in 'array of BaseType'",
+          "Expecting base type in 'array of BaseType'"
         );
         return arrayType;
       }
@@ -2369,7 +2372,7 @@ export function parseType(errorMsg: string): Type {
 
     case Op.ID:
       return parseNamedType(
-        "Program Logic Error: only prints error if an ID is not seen",
+        "Program Logic Error: only prints error if an ID is not seen"
       );
 
     default: {
@@ -2446,14 +2449,14 @@ export function parseFunctionType(): FunctionType {
   scan(); // FUNCTION keyword
   mustHave(
     Op.L_PAREN,
-    "Expecting '(Type, Type, ...)' after 'function' in function type",
+    "Expecting '(Type, Type, ...)' after 'function' in function type"
   );
   if (tokenType() !== Op.R_PAREN) {
     let last: TypeArg = NULL;
     for (;;) {
       const typeArg = new TypeArg();
       typeArg.type = parseType(
-        "Expecting next type in 'function (Type, Type, ...)'",
+        "Expecting next type in 'function (Type, Type, ...)'"
       );
       if (last === NULL) {
         functionType.parmTypes = typeArg;
@@ -2507,7 +2510,7 @@ export function parseNamedType(errorMsg: string): NamedType {
     for (;;) {
       const typeArg = new TypeArg();
       typeArg.type = parseType(
-        "Expecting next type in parameterized type 'ID[Type,Type,...]'",
+        "Expecting next type in parameterized type 'ID[Type,Type,...]'"
       );
       if (last === NULL) {
         namedType.typeArgs = typeArg;
@@ -2544,7 +2547,7 @@ export function parseArrayType(tokenForPos: Token): ArrayType {
     arrayType.sizeExpr = parseExpr("Expecting a size expression");
   } else {
     syntaxError(
-      "Expecting Expr or '*' after '[' or ',' in 'array [...] of Type'",
+      "Expecting Expr or '*' after '[' or ',' in 'array [...] of Type'"
     );
     scanToFollowType();
     return arrayType;
@@ -2559,7 +2562,7 @@ export function parseArrayType(tokenForPos: Token): ArrayType {
       return arrayType;
     }
     arrayType.baseType = parseType(
-      "Expecting base type in 'array [...] of BaseType'",
+      "Expecting base type in 'array [...] of BaseType'"
     );
     return arrayType;
   } else if (tokenType() === Op.COMMA) {
@@ -3150,7 +3153,7 @@ export function parseExpr16(errorMsg: string): Expression {
         scan();
         isInstanceOfExpr.expr = a;
         isInstanceOfExpr.type = parseType(
-          "Expecting type in 'expr isInstanceOf Type'",
+          "Expecting type in 'expr isInstanceOf Type'"
         );
         a = isInstanceOfExpr;
         break;
@@ -3370,7 +3373,7 @@ export function parseExpr17(errorMsg: string): Expression {
 //
 export function parseArrayAccess(
   tokenForPos: Token,
-  soFar: Expression,
+  soFar: Expression
 ): ArrayAccess {
   const arrayAccess = new ArrayAccess();
   arrayAccess.positionAtToken(tokenForPos);
@@ -3483,7 +3486,7 @@ export function parseConstructor(): Constructor {
   constructor.allocKind = tokenType(); // NEW or ALLOC
   scan();
   constructor.type = parseType(
-    "Expecting type in constructor, after NEW or ALLOC",
+    "Expecting type in constructor, after NEW or ALLOC"
   );
 
   if (tokenType() !== Op.L_BRACE) {
@@ -3503,18 +3506,18 @@ export function parseConstructor(): Constructor {
       scan(); // COMMA
       fieldInit = new FieldInit();
       fieldInit.id = mustHaveID(
-        "Expecting ID after ',' in class/record constructor initialization list",
+        "Expecting ID after ',' in class/record constructor initialization list"
       );
       mustHave(
         Op.EQUAL,
-        "Expecting '=' after ID in class/record constructor initialization list",
+        "Expecting '=' after ID in class/record constructor initialization list"
       );
       fieldInit.expr = parseExpr("Expecting an initial value after '='");
       lastFieldInit.next = fieldInit;
       lastFieldInit = fieldInit;
       if (tokenType() !== Op.COMMA && tokenType() !== Op.R_BRACE) {
         syntaxError(
-          "Expecting ',' or '}' in class/record constructor initialization list",
+          "Expecting ',' or '}' in class/record constructor initialization list"
         );
         if (token2Type() === Op.COMMA || token2Type() === Op.R_BRACE) {
           scan(); // junk
@@ -3523,7 +3526,7 @@ export function parseConstructor(): Constructor {
     }
     mustHave(
       Op.R_BRACE,
-      "Expecting ',' or '}' in class/record constructor initialization list",
+      "Expecting ',' or '}' in class/record constructor initialization list"
     );
     constructor.fieldInits = firstFieldInit;
     return constructor;
@@ -3532,20 +3535,20 @@ export function parseConstructor(): Constructor {
   } else {
     if (tokenType() === Op.R_BRACE) {
       syntaxError(
-        "Empty list in constructor is not allowed; just omit the '{}' entirely",
+        "Empty list in constructor is not allowed; just omit the '{}' entirely"
       );
       scan(); // R_BRACE
       return constructor;
     }
     let countValue = new CountValue();
     countValue.value = parseExpr(
-      "Expecting an expression after '[' in array constructor initialization list",
+      "Expecting an expression after '[' in array constructor initialization list"
     );
     if (tokenType() === Op.OF) {
       scan();
       countValue.count = countValue.value;
       countValue.value = parseExpr(
-        "Expecting an expression after 'of' in 'CountExpr of ValueExpr'",
+        "Expecting an expression after 'of' in 'CountExpr of ValueExpr'"
       );
     }
     const firstCountValue: CountValue = (lastCountValue = countValue);
@@ -3553,13 +3556,13 @@ export function parseConstructor(): Constructor {
       scan(); // COMMA
       countValue = new CountValue();
       countValue.value = parseExpr(
-        "Expecting next expression after ',' in array constructor initialization list",
+        "Expecting next expression after ',' in array constructor initialization list"
       );
       if (tokenType() === Op.OF) {
         scan();
         countValue.count = countValue.value;
         countValue.value = parseExpr(
-          "Expecting an expression after 'of' in 'CountExpr of ValueExpr'",
+          "Expecting an expression after 'of' in 'CountExpr of ValueExpr'"
         );
       }
       lastCountValue.next = countValue;
@@ -3573,7 +3576,7 @@ export function parseConstructor(): Constructor {
     }
     mustHave(
       Op.R_BRACE,
-      "Expecting ',' or '}' in array constructor initialization list",
+      "Expecting ',' or '}' in array constructor initialization list"
     );
     constructor.countValueList = firstCountValue;
     return constructor;
@@ -3819,7 +3822,7 @@ export function parseClassFields(): ClassField {
     const type: Type = parseType("Expecting Type after ':' in field decl");
     if (tokenType() === Op.EQUAL) {
       syntaxError(
-        "Fields may not be initialized; they are always initialized to zero-equivalents",
+        "Fields may not be initialized; they are always initialized to zero-equivalents"
       );
       scan();
       parseExpr("Problems after '=' in field declaration");
@@ -3969,10 +3972,10 @@ export function parseEnums(): ConstDecl {
     // There should not be "= Expr" here...
     if (tokenType() === Op.EQUAL) {
       syntaxError(
-        "An initial expression is only allowed for the first 'enum ID'",
+        "An initial expression is only allowed for the first 'enum ID'"
       );
       scan();
-      const junk: Expression = parseExpr("In ENUM initializing expression");
+      parseExpr("In ENUM initializing expression");
     }
     last.next = constDecl;
     last = constDecl;

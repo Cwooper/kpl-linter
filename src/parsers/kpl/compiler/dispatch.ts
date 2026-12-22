@@ -109,7 +109,7 @@ export function assignDispatchTableOffsets(hdr: Header): void {
       abs,
       hdr,
       abs.superAbstractsInThisPackage,
-      abs.supersAbstractsInOtherPackages,
+      abs.supersAbstractsInOtherPackages
     );
   }
 
@@ -149,19 +149,19 @@ export function assignDispatchTableOffsets(hdr: Header): void {
             // This error occurs in "test9>>F>>mess2"
             error(
               abs,
-              "A problem has been encountered when laying out the dispatch table for this class or interface.  This class or interface inherits a message from two or more classes or interfaces which are in a different package from the one being compiled now.  When the other package was compiled, this message happens to have been assigned different offsets in the different super-classes or super-interfaces.  This was possible since the classes or interfaces in the other package were unrelated (e.g., had no common sub-class or sub-interface).  The class or interface in which this problem is arising inherits this message from these previously unrelated classes or interfaces.  The problem is that it is not possible now to assign this message a single offset consistent with all super-classes and super-interfaces, without changing the offset assigned to this message in the super-classes or super-interfaces.  You may resolve this problem by forcing this message to be given identical offsets in all relevant super-classes and super-interfaces.  This can be done by adding a dummy class or interface to the other package and making it extend all relevant classes or interfaces in that other package.  (Inheritance conflict type 1)",
+              "A problem has been encountered when laying out the dispatch table for this class or interface.  This class or interface inherits a message from two or more classes or interfaces which are in a different package from the one being compiled now.  When the other package was compiled, this message happens to have been assigned different offsets in the different super-classes or super-interfaces.  This was possible since the classes or interfaces in the other package were unrelated (e.g., had no common sub-class or sub-interface).  The class or interface in which this problem is arising inherits this message from these previously unrelated classes or interfaces.  The problem is that it is not possible now to assign this message a single offset consistent with all super-classes and super-interfaces, without changing the offset assigned to this message in the super-classes or super-interfaces.  You may resolve this problem by forcing this message to be given identical offsets in all relevant super-classes and super-interfaces.  This can be done by adding a dummy class or interface to the other package and making it extend all relevant classes or interfaces in that other package.  (Inheritance conflict type 1)"
             );
             const methProto2: MethodProto =
               abs.selectorMapping.findInTopScope(sel);
             if (methProto2) {
               error2(
                 methProto2,
-                "Here is the message that is causing the problem",
+                "Here is the message that is causing the problem"
               );
             }
             error2(
               nextAbs,
-              "Here is one of the classes or interfaces in other packages that are contributing to the problem",
+              "Here is one of the classes or interfaces in other packages that are contributing to the problem"
             );
           }
 
@@ -220,7 +220,6 @@ export function assignDispatchTableOffsets(hdr: Header): void {
 
       // If this selector already has an offset, then skip to the next selector...
       if (abs.selectorToOffset.findInTopScope(sel)) {
-        const offset: Offset = abs.selectorToOffset.findInTopScope(sel);
         methProto = abs.selectorMapping.getNext();
         continue;
       }
@@ -328,7 +327,7 @@ export function assignDispatchTableOffsets(hdr: Header): void {
     methProto = abs.selectorMapping.getFirst();
     while (methProto) {
       const offset: Offset = abs.selectorToOffset.findInTopScope(
-        methProto.selector,
+        methProto.selector
       );
       if (offset === NULL) {
         programLogicError("Offset should have been assigned for all selectors");
@@ -350,7 +349,7 @@ export function assignDispatchTableOffsets(hdr: Header): void {
 export function isThisOffsetOK(
   sel: string,
   offset: Offset,
-  setToCheck: Mapping<Abstract, Abstract>,
+  setToCheck: Mapping<Abstract, Abstract>
 ): boolean {
   let abs: Abstract = setToCheck.getFirst();
   while (abs) {
@@ -373,7 +372,7 @@ export function assignOffsetToSelector(
   sel: string,
   offset: Offset,
   relatedSet: Mapping<Abstract, Abstract>,
-  affectedSet: Mapping<Abstract, Abstract>,
+  affectedSet: Mapping<Abstract, Abstract>
 ): void {
   // Run through all abstracts in "related set"...
   let abs: Abstract = relatedSet.getFirst();
@@ -384,19 +383,16 @@ export function assignOffsetToSelector(
       if (prevOff !== offset) {
         error(
           abs,
-          "A problem has been encountered when laying out the dispatch table for this class or interface.  This class or interface shares a message with other classes or interfaces via inheritance.  Two or more related classes or interfaces in this package inherit this message from classes or interfaces which are in a different package from the one being compiled now.  When the other package was compiled, this message happens to have been assigned different offsets in the different super-classes or super-interfaces in that package.  This was possible since the classes or interfaces in the other package were unrelated (e.g., had no common sub-class or sub-interface).  The class or interface in which this problem is arising must assign an offset to this message that is compatible with these (previously unrelated) classes or interfaces in the other package.  The problem is that it is not possible now to assign this message a single offset consistent with all related classes and interfaces, since it is not possible to change the offset assigned to this message in classes or interfaces in other packages.  You may resolve this problem by forcing this message to be given identical offsets in all relevant super-classes and super-interfaces.  This can be done by adding a dummy class or interface to the other package and making it extend all relevant classes or interfaces in that other package.  (Inheritance conflict type 2)",
+          "A problem has been encountered when laying out the dispatch table for this class or interface.  This class or interface shares a message with other classes or interfaces via inheritance.  Two or more related classes or interfaces in this package inherit this message from classes or interfaces which are in a different package from the one being compiled now.  When the other package was compiled, this message happens to have been assigned different offsets in the different super-classes or super-interfaces in that package.  This was possible since the classes or interfaces in the other package were unrelated (e.g., had no common sub-class or sub-interface).  The class or interface in which this problem is arising must assign an offset to this message that is compatible with these (previously unrelated) classes or interfaces in the other package.  The problem is that it is not possible now to assign this message a single offset consistent with all related classes and interfaces, since it is not possible to change the offset assigned to this message in classes or interfaces in other packages.  You may resolve this problem by forcing this message to be given identical offsets in all relevant super-classes and super-interfaces.  This can be done by adding a dummy class or interface to the other package and making it extend all relevant classes or interfaces in that other package.  (Inheritance conflict type 2)"
         );
         const methodProto: MethodProto =
           abs.selectorMapping.findInTopScope(sel);
         if (methodProto) {
           error2(
             methodProto,
-            "Here is the message that is causing the problem",
+            "Here is the message that is causing the problem"
           );
         }
-
-        // If we found another abstract which has this selector at the same offset...
-      } else {
       }
 
       // Else this abstract does not have an offset for this selector...
@@ -413,7 +409,7 @@ export function assignOffsetToSelector(
         prevOff = superAbs.selectorToOffset.findInTopScope(sel);
         if (prevOff !== NULL && prevOff !== offset) {
           programLogicError(
-            "We have already inherited all messages from supers",
+            "We have already inherited all messages from supers"
           );
         }
         superAbs = abs.supersAbstractsInOtherPackages.getNext();
@@ -445,7 +441,7 @@ export function addAllSuperAbstracts(
   abs: Abstract,
   hdr: Header,
   supersInThisPackage: Mapping<Abstract, Abstract>,
-  supersInOtherPackages: Mapping<Abstract, Abstract>,
+  supersInOtherPackages: Mapping<Abstract, Abstract>
 ): void {
   // Only consider Abstracts in this package...
   if (abs.myHeader !== hdr) {
@@ -470,7 +466,7 @@ export function addAllSuperAbstracts(
         supercl,
         hdr,
         supersInThisPackage,
-        supersInOtherPackages,
+        supersInOtherPackages
       );
     }
     for (
@@ -491,7 +487,7 @@ export function addAllSuperAbstracts(
           superInter,
           hdr,
           supersInThisPackage,
-          supersInOtherPackages,
+          supersInOtherPackages
         );
       }
     }
@@ -515,7 +511,7 @@ export function addAllSuperAbstracts(
           superInter,
           hdr,
           supersInThisPackage,
-          supersInOtherPackages,
+          supersInOtherPackages
         );
       }
     }
@@ -554,7 +550,7 @@ export function nextDispatchOffset(previousOffset: Offset): Offset {
 // This routine pushes an Abstract onto the stack given stack.
 //
 export function stackPush(st: AbstractStack, elt: Abstract): void {
-  let n: AbstractStack = new AbstractStack();
+  const n: AbstractStack = new AbstractStack();
   n.element = elt;
   n.next = st.next;
   st.next = n;
@@ -566,7 +562,7 @@ export function stackPush(st: AbstractStack, elt: Abstract): void {
 // If the stack is empty, a programLogicError will be generated.
 //
 export function stackPop(st: AbstractStack): Abstract {
-  let old: AbstractStack = st.next;
+  const old: AbstractStack = st.next;
   if (old === NULL) {
     programLogicError("Attempt to pop from an empty stack of Abstracts");
   }
@@ -589,7 +585,7 @@ export function stackEmpty(st: AbstractStack): boolean {
 // This routine returns a dummy element and is used to initialize the stack.
 //
 export function newStack(): AbstractStack {
-  let n: AbstractStack = new AbstractStack();
+  const n: AbstractStack = new AbstractStack();
   n.element = NULL;
   n.next = NULL;
   return n;

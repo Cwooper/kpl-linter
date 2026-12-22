@@ -54,7 +54,7 @@ import {
 //
 export function copyTypeWithSubst(
   type: Type,
-  subst: Mapping<TypeParm, Type>,
+  subst: Mapping<TypeParm, Type>
 ): Type {
   if (type === NULL) return NULL;
 
@@ -91,7 +91,7 @@ export function copyTypeWithSubst(
     // Build a new Fieldlist, performing the substitution.
     const newFieldList: RecordField = copyRecordFieldsWithSubst(
       rType.fields,
-      subst,
+      subst
     );
 
     // If the new type will look the same, then return the old type.
@@ -168,7 +168,7 @@ export function copyTypeWithSubst(
 //
 export function copyArgListWithSubst(
   argList: TypeArg,
-  subst: Mapping<TypeParm, Type>,
+  subst: Mapping<TypeParm, Type>
 ): TypeArg {
   if (argList === NULL) return NULL;
 
@@ -199,13 +199,13 @@ export function copyArgListWithSubst(
 //
 export function copyRecordFieldsWithSubst(
   fieldList: RecordField,
-  subst: Mapping<TypeParm, Type>,
+  subst: Mapping<TypeParm, Type>
 ): RecordField {
   if (fieldList === NULL) return NULL;
 
   const newTail: RecordField = copyRecordFieldsWithSubst(
     fieldList.next as RecordField,
-    subst,
+    subst
   );
   const newType: Type = copyTypeWithSubst(fieldList.type, subst);
 
@@ -231,13 +231,13 @@ export function copyRecordFieldsWithSubst(
 //
 export function copyParmListWithSubst(
   parmList: Parameter,
-  subst: Mapping<TypeParm, Type>,
+  subst: Mapping<TypeParm, Type>
 ): Parameter {
   if (parmList === NULL) return NULL;
 
   const newTail: Parameter = copyParmListWithSubst(
     parmList.next as Parameter,
-    subst,
+    subst
   );
   const newType: Type = copyTypeWithSubst(parmList.type, subst);
 
@@ -267,7 +267,7 @@ export function copyParmListWithSubst(
 //
 export function buildSubstitution(
   typeParm: TypeParm,
-  typeArg: TypeArg,
+  typeArg: TypeArg
 ): Mapping<TypeParm, Type> {
   if (typeParm === NULL) return NULL;
   if (typeArg === NULL) return NULL;

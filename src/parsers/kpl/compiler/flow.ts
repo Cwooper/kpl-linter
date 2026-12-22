@@ -21,12 +21,10 @@ import { NULL, Op } from "./symbols";
 import {
   AstNode,
   Header,
-  Code,
   Uses,
   Renaming,
   Interface,
   ClassDef,
-  Behavior,
   TypeDef,
   ConstDecl,
   ErrorDecl,
@@ -36,13 +34,6 @@ import {
   Method,
   TypeParm,
   TypeArg,
-  CharType,
-  IntType,
-  DoubleType,
-  BoolType,
-  VoidType,
-  TypeOfNullType,
-  AnyType,
   PtrType,
   ArrayType,
   RecordType,
@@ -55,15 +46,12 @@ import {
   SendStmt,
   WhileStmt,
   DoStmt,
-  BreakStmt,
-  ContinueStmt,
   ReturnStmt,
   ForStmt,
   SwitchStmt,
   TryStmt,
   ThrowStmt,
   FreeStmt,
-  DebugStmt,
   Case,
   Catch,
   Global,
@@ -71,21 +59,12 @@ import {
   Parameter,
   ClassField,
   RecordField,
-  IntConst,
-  DoubleConst,
-  CharConst,
-  StringConst,
   BoolConst,
-  NullConst,
   CallExpr,
   SendExpr,
-  SelfExpr,
-  SuperExpr,
   FieldAccess,
   ArrayAccess,
   Constructor,
-  ClosureExpr,
-  VariableExpr,
   AsPtrToExpr,
   AsIntegerExpr,
   ArraySizeExpr,
@@ -210,7 +189,8 @@ export function fallsThru(node: AstNode): number {
           returnStmt.positionAt(fun);
           returnStmt.enclosingMethOrFunction = fun;
           if (fun.stmts) {
-            for (stmt = fun.stmts; stmt.next; stmt = stmt.next) {}
+            stmt = fun.stmts;
+            while (stmt.next) stmt = stmt.next;
             stmt.next = returnStmt;
             returnStmt.positionAt(stmt);
           } else {
@@ -219,7 +199,7 @@ export function fallsThru(node: AstNode): number {
         } else {
           error(
             fun,
-            "Execution may fall through the bottom of this function; please add a RETURN statement (with return-expression)",
+            "Execution may fall through the bottom of this function; please add a RETURN statement (with return-expression)"
           );
         }
       }
@@ -247,7 +227,8 @@ export function fallsThru(node: AstNode): number {
           returnStmt.positionAt(meth);
           returnStmt.enclosingMethOrFunction = meth;
           if (meth.stmts) {
-            for (stmt = meth.stmts; stmt.next; stmt = stmt.next) {}
+            stmt = meth.stmts;
+            while (stmt.next) stmt = stmt.next;
             stmt.next = returnStmt;
             returnStmt.positionAt(stmt);
           } else {
@@ -256,7 +237,7 @@ export function fallsThru(node: AstNode): number {
         } else {
           error(
             meth,
-            "Execution may fall through the bottom of this method; please add a RETURN statement (with return-expression)",
+            "Execution may fall through the bottom of this method; please add a RETURN statement (with return-expression)"
           );
         }
       }
@@ -353,7 +334,7 @@ export function fallsThru(node: AstNode): number {
       if (!falls && !whileStmt.containsAnyContinues) {
         error(
           whileStmt,
-          "Execution can never reach the bottom of the loop body; therefore this loop will not iterate",
+          "Execution can never reach the bottom of the loop body; therefore this loop will not iterate"
         );
       }
       if (
@@ -374,7 +355,7 @@ export function fallsThru(node: AstNode): number {
       if (!falls && !doStmt.containsAnyContinues) {
         error(
           doStmt,
-          "Execution can never reach the bottom of the loop body; therefore this loop will not iterate",
+          "Execution can never reach the bottom of the loop body; therefore this loop will not iterate"
         );
       }
       return 1;
@@ -402,7 +383,7 @@ export function fallsThru(node: AstNode): number {
       if (!falls && !forStmt.containsAnyContinues) {
         error(
           forStmt,
-          "Execution can never reach the bottom of the loop body; therefore this loop will not iterate",
+          "Execution can never reach the bottom of the loop body; therefore this loop will not iterate"
         );
       }
       return 1;
@@ -445,7 +426,6 @@ export function fallsThru(node: AstNode): number {
     }
 
     case Op.DEBUG_STMT: {
-      const debugStmt = node as DebugStmt;
       return 1;
     }
 
@@ -635,7 +615,7 @@ export function fallsThruStmtList(stmtList: Statement): number {
     if (!falls && stmt.next !== NULL) {
       error(
         stmt.next,
-        "This statement is unreachable (dead code) and will never be executed",
+        "This statement is unreachable (dead code) and will never be executed"
       );
       falls = 1;
     }

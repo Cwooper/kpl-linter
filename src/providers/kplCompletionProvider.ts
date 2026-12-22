@@ -1,4 +1,5 @@
 // src/providers/kplCompletionProvider.ts
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { 
     BLOCK_STATEMENTS, 
@@ -6,50 +7,79 @@ import {
     PRIMITIVE_TYPES,
     SPECIAL_TYPES
 } from '../constants/kplStatements';
+import { FunctionProto } from '../parsers/kpl/compiler/ast';
+import { Op } from '../parsers/kpl/compiler/symbols';
+import { completionsAt } from '../parsers/kpl/completion';
+import { Named, signatureOf } from '../parsers/kpl/program';
+import { KplLanguageService } from './kplLanguageService';
+
+const COMPLETION_KINDS = new Map<Op, vscode.CompletionItemKind>([
+    [Op.CLASS_DEF, vscode.CompletionItemKind.Class],
+    [Op.INTERFACE, vscode.CompletionItemKind.Interface],
+    [Op.TYPE_DEF, vscode.CompletionItemKind.Struct],
+    [Op.TYPE_PARM, vscode.CompletionItemKind.TypeParameter],
+    [Op.CLASS_FIELD, vscode.CompletionItemKind.Field],
+    [Op.RECORD_FIELD, vscode.CompletionItemKind.Field],
+    [Op.METHOD_PROTO, vscode.CompletionItemKind.Method],
+    [Op.FUNCTION_PROTO, vscode.CompletionItemKind.Function],
+    [Op.CONST_DECL, vscode.CompletionItemKind.Constant],
+    [Op.ERROR_DECL, vscode.CompletionItemKind.Event],
+]);
 
 export class KPLCompletionProvider implements vscode.CompletionItemProvider {
-    private getCompletionContext(
-        document: vscode.TextDocument,
-        position: vscode.Position
-    ): 'type' | 'block' | 'general' {
-        const linePrefix = document.lineAt(position).text.substring(0, position.character);
-        
-        // Check if we're in a type context
-        if (linePrefix.trim().match(/^(var|function.*:|method.*:)\s*$/)) {
-            return 'type';
-        }
-        
-        // Check if we're in a known block context
-        // Add more context checks as needed
-        
-        return 'general';
-    }
+    constructor(private readonly service: KplLanguageService) {}
 
     provideCompletionItems(
         document: vscode.TextDocument,
-        position: vscode.Position,
-        token: vscode.CancellationToken,
-        context: vscode.CompletionContext
-    ): vscode.ProviderResult<vscode.CompletionItem[]> {
-        const completionItems: vscode.CompletionItem[] = [];
-        const completionContext = this.getCompletionContext(document, position);
-
-        switch (completionContext) {
-            case 'type':
-                // Provide type completions with high priority
-                this.addTypeCompletions(completionItems, true);
-                break;
-            
-            case 'general':
-            default:
-                // Add all completions with appropriate priorities
-                this.addBlockCompletions(completionItems);
-                this.addTypeCompletions(completionItems, false);
-                this.addSpecialStatementCompletions(completionItems);
-                break;
+        position: vscode.Position
+    ): vscode.CompletionItem[] {
+        const items: vscode.CompletionItem[] = [];
+        const analysis = this.service.analysisOf(document);
+        if (!analysis) {
+            this.addBlockCompletions(items);
+            this.addTypeCompletions(items, false);
+            this.addSpecialStatementCompletions(items);
+            return items;
         }
 
-        return completionItems;
+        const file = path.basename(document.uri.fsPath);
+        const { context, names } = completionsAt(
+            analysis,
+            file,
+            document.offsetAt(position)
+        );
+        items.push(...names.map((named) => this.nameCompletion(named)));
+        if (context === 'package') {
+            for (const name of this.service.packagesNextTo(document)) {
+                items.push(
+                    new vscode.CompletionItem(name, vscode.CompletionItemKind.Module)
+                );
+            }
+        } else if (context === 'type') {
+            this.addTypeCompletions(items, true);
+        } else if (context === 'any') {
+            this.addBlockCompletions(items);
+            this.addTypeCompletions(items, false);
+            this.addSpecialStatementCompletions(items);
+        }
+        return items;
+    }
+
+    private nameCompletion({ name, node }: Named): vscode.CompletionItem {
+        const item = new vscode.CompletionItem(
+            name,
+            COMPLETION_KINDS.get(node.op) ?? vscode.CompletionItemKind.Variable
+        );
+        item.detail = signatureOf(node);
+        // Names from the program come before keywords and snippets.
+        item.sortText = `0-${name}`;
+        const { parmList } = node as FunctionProto;
+        if ([Op.FUNCTION_PROTO, Op.METHOD_PROTO, Op.ERROR_DECL].includes(node.op)) {
+            item.insertText = new vscode.SnippetString(
+                parmList ? `${name} ($1)` : `${name} ()`
+            );
+        }
+        return item;
     }
 
     private addBlockCompletions(items: vscode.CompletionItem[]): void {

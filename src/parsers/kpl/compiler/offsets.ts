@@ -23,12 +23,10 @@ import { NULL, Op } from "./symbols";
 import {
   AstNode,
   Header,
-  Code,
   Uses,
   Renaming,
   Interface,
   ClassDef,
-  Behavior,
   TypeDef,
   ConstDecl,
   ErrorDecl,
@@ -69,12 +67,9 @@ import {
   IntConst,
   CallExpr,
   SendExpr,
-  SelfExpr,
-  SuperExpr,
   FieldAccess,
   ArrayAccess,
   Constructor,
-  ClosureExpr,
   AsPtrToExpr,
   AsIntegerExpr,
   ArraySizeExpr,
@@ -158,7 +153,7 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
         global.sizeInBytes = sizeInBytesOfWhole(
           global.type,
           global,
-          wantPrinting,
+          wantPrinting
         );
       }
       assignOffsets2(header.typeDefs, wantPrinting);
@@ -234,7 +229,7 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       errorDecl.totalParmSize = assignOffsetsInParmList(
         errorDecl.parmList,
         wantPrinting,
-        8,
+        8
       );
       // starting offset = 8
 
@@ -248,7 +243,7 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       functionProto.totalParmSize = assignOffsetsInParmList(
         functionProto.parmList,
         wantPrinting,
-        8,
+        8
       );
       // starting offset = 8
       assignOffsets2(functionProto.retType, wantPrinting);
@@ -264,7 +259,7 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       fun.totalParmSize = assignOffsetsInParmList(
         fun.parmList,
         wantPrinting,
-        8,
+        8
       );
       // starting offset = 8
 
@@ -359,11 +354,7 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
         aType.sizeOfElements = sizeInBytesOfWhole(aType.baseType, node, 0);
         // wantPrinting = 0
       }
-      const junk: number = sizeInBytesOfWhole(
-        aType.baseType,
-        aType.baseType,
-        wantPrinting,
-      );
+      sizeInBytesOfWhole(aType.baseType, aType.baseType, wantPrinting);
       return;
     }
 
@@ -593,12 +584,10 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     }
 
     case Op.SELF_EXPR: {
-      const selfExpr = node as SelfExpr;
       return;
     }
 
     case Op.SUPER_EXPR: {
-      const superExpr = node as SuperExpr;
       return;
     }
 
@@ -624,7 +613,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     }
 
     case Op.CLOSURE_EXPR: {
-      const closureExpr = node as ClosureExpr;
       // Skip this, since we'll walk the function when we do header->closures...
       return;
     }
@@ -736,14 +724,14 @@ export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
     const incr: number = sizeInBytesOfWhole(
       classField.type,
       classField,
-      wantPrinting,
+      wantPrinting
     );
     classField.sizeInBytes = incr;
     if (incr < 0) {
       nextOffset = -1;
       break;
     }
-    nextOffset = nextOffset + incr;
+    nextOffset = (nextOffset + incr) | 0;
   }
 
   // Fill in the size of this class...
@@ -752,7 +740,6 @@ export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
     nextOffset += padding;
     cl.sizeInBytes = nextOffset;
     g.changed = true;
-  } else {
   }
 }
 
@@ -763,7 +750,7 @@ export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
 //
 export function assignOffsetsInRecord(
   recordType: RecordType,
-  wantPrinting: number,
+  wantPrinting: number
 ): void {
   // We start numbering record fields at 4.
   const STARTING_RECORD_OFFSET = 0;
@@ -808,8 +795,6 @@ export function assignOffsetsInRecord(
     if (needsAlignment(recordField.type)) {
       const padding: number = 3 - ((nextOffset + 3) % 4);
       nextOffset += padding;
-    } else {
-      const padding: number = 0;
     }
 
     // Determine size, set "offset", and increment "nextOffset"...
@@ -817,14 +802,14 @@ export function assignOffsetsInRecord(
     const incr: number = sizeInBytesOfWhole(
       recordField.type,
       recordField,
-      wantPrinting,
+      wantPrinting
     );
     recordField.sizeInBytes = incr;
     if (incr < 0) {
       nextOffset = -1;
       break;
     }
-    nextOffset = nextOffset + incr;
+    nextOffset = (nextOffset + incr) | 0;
   }
 
   // Fill in the size of this record.
@@ -833,7 +818,6 @@ export function assignOffsetsInRecord(
     nextOffset += padding;
     recordType.sizeInBytes = nextOffset;
     g.changed = true;
-  } else {
   }
 }
 
@@ -847,7 +831,7 @@ export function assignOffsetsInRecord(
 export function assignOffsetsInParmList(
   parmList: Parameter,
   wantPrinting: number,
-  startingOffset: number,
+  startingOffset: number
 ): number {
   // We start numbering parameters at the 'startingOffset'...
   let nextOffset: number = startingOffset;
@@ -862,8 +846,6 @@ export function assignOffsetsInParmList(
     if (needsAlignment(parm.type)) {
       const padding: number = 3 - ((nextOffset + 3) % 4);
       nextOffset += padding;
-    } else {
-      const padding: number = 0;
     }
 
     // Determine size, set "offset", and increment "nextOffset"...
@@ -882,14 +864,13 @@ export function assignOffsetsInParmList(
       g.changed = true;
     }
 
-    nextOffset = nextOffset + incr;
+    nextOffset = (nextOffset + incr) | 0;
   }
 
   // Figure out the padding (if necessary)...
   if (nextOffset >= 0) {
     const padding: number = 3 - ((nextOffset + 3) % 4);
     nextOffset += padding;
-  } else {
   }
   return nextOffset - startingOffset;
 }
@@ -933,7 +914,7 @@ export function setParmSizeInFunctionType(fType: FunctionType): void {
     parm.sizeInBytes = incr;
 
     // Increment the running sum...
-    nextOffset = nextOffset + incr;
+    nextOffset = (nextOffset + incr) | 0;
   }
 
   // Figure out the padding (if necessary)...
@@ -1063,7 +1044,7 @@ export function getTypeDef(type: Type): AstNode {
 export function sizeInBytesOfWhole(
   type: Type,
   errNode: AstNode,
-  wantPrinting: number,
+  wantPrinting: number
 ): number {
   const node: AstNode = getTypeDef(type);
   if (node === NULL) return -1;
@@ -1085,7 +1066,7 @@ export function sizeInBytesOfWhole(
       if (wantPrinting) {
         error(
           errNode,
-          "You may not have a variable with type 'void' since it has no specific size (Perhaps you can use a 'ptr to void'...)",
+          "You may not have a variable with type 'void' since it has no specific size (Perhaps you can use a 'ptr to void'...)"
         );
       }
       return -1;
@@ -1097,7 +1078,7 @@ export function sizeInBytesOfWhole(
       if (wantPrinting) {
         error(
           errNode,
-          "You may not have a variable with type 'anyType' since it has no specific size (Perhaps you can use a 'ptr to anyType'...)",
+          "You may not have a variable with type 'anyType' since it has no specific size (Perhaps you can use a 'ptr to anyType'...)"
         );
       }
       return -1;
@@ -1120,14 +1101,14 @@ export function sizeInBytesOfWhole(
       const elementSize: number = sizeInBytesOfWhole(
         arrayType.baseType,
         errNode,
-        wantPrinting,
+        wantPrinting
       );
       g.recursionCounter--;
       if (elementSize < 0) {
         if (wantPrinting) {
           error(
             errNode,
-            "I am unable to determine the size of this variable (since I am unable to determine the size of the array elements)",
+            "I am unable to determine the size of this variable (since I am unable to determine the size of the array elements)"
           );
         }
         return -1;
@@ -1136,7 +1117,7 @@ export function sizeInBytesOfWhole(
         if (wantPrinting) {
           error(
             errNode,
-            "I am unable to determine the size of this variable since the number of array elements is unspecified; use something like 'array [100] of ...'",
+            "I am unable to determine the size of this variable since the number of array elements is unspecified; use something like 'array [100] of ...'"
           );
         }
         return -1;
@@ -1146,17 +1127,17 @@ export function sizeInBytesOfWhole(
         if (wantPrinting) {
           error(
             errNode,
-            "I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value",
+            "I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value"
           );
         }
         return -1;
       }
-      let size: number = intConst.ivalue * elementSize + 4; // 4 bytes for "number of elements"
+      let size: number = (Math.imul(intConst.ivalue, elementSize) + 4) | 0; // 4 bytes for "number of elements"
       if (intConst.ivalue <= 0) {
         if (wantPrinting) {
           error(
             errNode,
-            "The number of array elements must be greater than zero",
+            "The number of array elements must be greater than zero"
           );
         }
         return -1;
@@ -1180,7 +1161,7 @@ export function sizeInBytesOfWhole(
       if (wantPrinting && (node as RecordType).sizeInBytes === -1) {
         error(
           errNode,
-          "I am unable to determine the size of this variable (since I am unable to determine the size of its RecordType)",
+          "I am unable to determine the size of this variable (since I am unable to determine the size of its RecordType)"
         );
       }
       return (node as RecordType).sizeInBytes;
@@ -1189,7 +1170,7 @@ export function sizeInBytesOfWhole(
       if (wantPrinting) {
         error(
           errNode,
-          "You may not have a variable with type 'function' since it has no specific size (Perhaps you can use a 'ptr to function'...)",
+          "You may not have a variable with type 'function' since it has no specific size (Perhaps you can use a 'ptr to function'...)"
         );
       }
       return -1;
@@ -1198,7 +1179,7 @@ export function sizeInBytesOfWhole(
       if (wantPrinting && (node as ClassDef).sizeInBytes === -1) {
         error(
           errNode,
-          "I am unable to determine the size of this variable (since I am unable to determine the size of its Class type)",
+          "I am unable to determine the size of this variable (since I am unable to determine the size of its Class type)"
         );
       }
       return (node as ClassDef).sizeInBytes;
@@ -1207,7 +1188,7 @@ export function sizeInBytesOfWhole(
       if (wantPrinting) {
         error(
           errNode,
-          "You may not have a variable whose type is an interface since I cannot determine the size of the object (Perhaps you can use a ptr to it...)",
+          "You may not have a variable whose type is an interface since I cannot determine the size of the object (Perhaps you can use a ptr to it...)"
         );
       }
       return -1;
@@ -1219,7 +1200,7 @@ export function sizeInBytesOfWhole(
         if (wantPrinting) {
           error(
             node,
-            "This Type Parameter is used in way that requires its size to be known, but it cannot be known at compile-time",
+            "This Type Parameter is used in way that requires its size to be known, but it cannot be known at compile-time"
           );
           error2(errNode, "Here is the place where the problem was noticed");
         }

@@ -135,7 +135,7 @@ export function typesEqual(t1: Type, t2: Type): boolean {
       }
       const equal: boolean = typesEqual(
         (t1 as PtrType).baseType,
-        (t2 as PtrType).baseType,
+        (t2 as PtrType).baseType
       );
       g.recursionCounter--;
       return equal;
@@ -190,7 +190,7 @@ export function typesEqual(t1: Type, t2: Type): boolean {
       }
       const equal: boolean = typesEqual(
         (t1 as ArrayType).baseType,
-        (t2 as ArrayType).baseType,
+        (t2 as ArrayType).baseType
       );
       g.recursionCounter--;
       if (!equal) return false;
@@ -207,7 +207,7 @@ export function typesEqual(t1: Type, t2: Type): boolean {
       if (intCon1.op !== Op.INT_CONST) {
         error(
           intCon1,
-          "The size of the array cannot be determined at this time",
+          "The size of the array cannot be determined at this time"
         );
         errorWithType("when comparing for equality, this type", t1);
         errorWithType("and this type", t2);
@@ -216,7 +216,7 @@ export function typesEqual(t1: Type, t2: Type): boolean {
       if (intCon2.op !== Op.INT_CONST) {
         error(
           intCon2,
-          "The size of the array cannot be determined at this time",
+          "The size of the array cannot be determined at this time"
         );
         errorWithType("when comparing for equality, this type", t1);
         errorWithType("and this type", t2);
@@ -385,7 +385,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
       }
       const sub: boolean = isSubType(
         (t1 as PtrType).baseType,
-        (t2 as PtrType).baseType,
+        (t2 as PtrType).baseType
       );
       g.recursionCounter--;
       return sub;
@@ -421,7 +421,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
       }
       const sub: boolean = typesEqual(
         (t1 as ArrayType).baseType,
-        (t2 as ArrayType).baseType,
+        (t2 as ArrayType).baseType
       );
       g.recursionCounter--;
       return sub;
@@ -513,12 +513,12 @@ export function isSubType(t1: Type, t2: Type): boolean {
       // so check that they both name a class or interface.
       if (def1.op !== Op.CLASS_DEF && def1.op !== Op.INTERFACE) {
         programLogicError(
-          "In isSubType: This must be a CLASS_DEF or INTERFACE",
+          "In isSubType: This must be a CLASS_DEF or INTERFACE"
         );
       }
       if (def2.op !== Op.CLASS_DEF && def2.op !== Op.INTERFACE) {
         programLogicError(
-          "In isSubType: This must be a CLASS_DEF or INTERFACE",
+          "In isSubType: This must be a CLASS_DEF or INTERFACE"
         );
       }
 
@@ -546,7 +546,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
           // looks like this "List [T:...]".  Build a subst "T->int".
           const subst: Mapping<TypeParm, Type> = buildSubstitution(
             classDef1.typeParms,
-            namedType1.typeArgs,
+            namedType1.typeArgs
           );
 
           // If t1 has a superclass, then try going up that chain...
@@ -559,7 +559,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
             }
             const sub: boolean = isSubType(
               copyTypeWithSubst(classDef1.superclass, subst),
-              t2,
+              t2
             );
             g.recursionCounter--;
             if (sub) return true;
@@ -580,7 +580,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
             }
             const sub: boolean = isSubType(
               copyTypeWithSubst(typeArg1.type, subst),
-              t2,
+              t2
             );
             g.recursionCounter--;
             if (sub) return true;
@@ -595,7 +595,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
           // looks like this "List [T:...]".  Build a subst "T->int".
           const subst: Mapping<TypeParm, Type> = buildSubstitution(
             interface1.typeParms,
-            namedType1.typeArgs,
+            namedType1.typeArgs
           );
 
           // Run through the interfaces that t1 extends and see if
@@ -613,7 +613,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
             }
             const sub: boolean = isSubType(
               copyTypeWithSubst(typeArg1.type, subst),
-              t2,
+              t2
             );
             g.recursionCounter--;
             if (sub) return true;
@@ -621,7 +621,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
           return false;
         } else {
           programLogicError(
-            "Tested above that t1 was either Class or Interface",
+            "Tested above that t1 was either Class or Interface"
           );
         }
       }
@@ -705,7 +705,7 @@ export function assignable(t1: Type, t2: Type): boolean {
       }
       const sub: boolean = isSubType(
         (t2 as PtrType).baseType,
-        (t1 as PtrType).baseType,
+        (t1 as PtrType).baseType
       );
       g.recursionCounter--;
       return sub;
@@ -742,7 +742,7 @@ export function assignable(t1: Type, t2: Type): boolean {
 
       const equal: boolean = typesEqual(
         (t1 as ArrayType).baseType,
-        (t2 as ArrayType).baseType,
+        (t2 as ArrayType).baseType
       );
       g.recursionCounter--;
       if (!equal) return false;
@@ -758,7 +758,7 @@ export function assignable(t1: Type, t2: Type): boolean {
       if (intCon1.op !== Op.INT_CONST) {
         error(
           intCon1,
-          "The size of the array cannot be determined at this time",
+          "The size of the array cannot be determined at this time"
         );
         errorWithType("when testing for assignability, this type", t1);
         errorWithType("and this type", t2);
@@ -767,7 +767,7 @@ export function assignable(t1: Type, t2: Type): boolean {
       if (intCon2.op !== Op.INT_CONST) {
         error(
           intCon2,
-          "The size of the array cannot be determined at this time",
+          "The size of the array cannot be determined at this time"
         );
         errorWithType("when testing for assignability, this type", t1);
         errorWithType("and this type", t2);
@@ -811,7 +811,7 @@ export function assignable(t1: Type, t2: Type): boolean {
       // must both name a class.
       if (def1.op !== Op.CLASS_DEF) {
         programLogicError(
-          "In assignable: This must be a CLASS_DEF, but is not",
+          "In assignable: This must be a CLASS_DEF, but is not"
         );
       }
 

@@ -120,11 +120,13 @@ export class Analysis {
     if (file === undefined || !source) {
       return undefined;
     }
-    return {
-      file,
-      start: source.offsetOf(token.start),
-      end: source.offsetOf(token.end),
-    };
+    const start = source.offsetOf(token.start);
+    let end = source.offsetOf(token.end);
+    if (end === start && token.end > token.start) {
+      // One byte of a longer character.
+      end += String.fromCodePoint(source.text.codePointAt(start) ?? 0).length;
+    }
+    return { file, start, end };
   }
 
   /** The names in a file, in order. */
@@ -135,9 +137,7 @@ export class Analysis {
 
   nameAt(file: string, offset: number): NameAt | undefined {
     const names = this.namesIn(file);
-    return names.find(
-      ({ span }) => span.start <= offset && offset <= span.end
-    );
+    return names.find(({ span }) => span.start <= offset && offset <= span.end);
   }
 
   private findNames(): Map<string, NameAt[]> {

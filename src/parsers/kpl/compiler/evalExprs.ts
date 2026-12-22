@@ -23,12 +23,10 @@ import { NULL, Op } from "./symbols";
 import {
   AstNode,
   Header,
-  Code,
   Uses,
   Renaming,
   Interface,
   ClassDef,
-  Behavior,
   TypeDef,
   ConstDecl,
   ErrorDecl,
@@ -38,13 +36,6 @@ import {
   Method,
   TypeParm,
   TypeArg,
-  CharType,
-  IntType,
-  DoubleType,
-  BoolType,
-  VoidType,
-  TypeOfNullType,
-  AnyType,
   PtrType,
   ArrayType,
   RecordType,
@@ -76,17 +67,12 @@ import {
   IntConst,
   DoubleConst,
   CharConst,
-  StringConst,
   BoolConst,
-  NullConst,
   CallExpr,
   SendExpr,
-  SelfExpr,
-  SuperExpr,
   FieldAccess,
   ArrayAccess,
   Constructor,
-  ClosureExpr,
   VariableExpr,
   AsPtrToExpr,
   AsIntegerExpr,
@@ -304,37 +290,30 @@ export function evalExprsIn(node: AstNode): AstNode {
     }
 
     case Op.CHAR_TYPE: {
-      const charType = node as CharType;
       return node;
     }
 
     case Op.INT_TYPE: {
-      const intType = node as IntType;
       return node;
     }
 
     case Op.DOUBLE_TYPE: {
-      const doubleType = node as DoubleType;
       return node;
     }
 
     case Op.BOOL_TYPE: {
-      const boolType = node as BoolType;
       return node;
     }
 
     case Op.VOID_TYPE: {
-      const voidType = node as VoidType;
       return node;
     }
 
     case Op.TYPE_OF_NULL_TYPE: {
-      const typeOfNullType = node as TypeOfNullType;
       return node;
     }
 
     case Op.ANY_TYPE: {
-      const anyType = node as AnyType;
       return node;
     }
 
@@ -393,7 +372,7 @@ export function evalExprsIn(node: AstNode): AstNode {
       if (callStmt.expr && callStmt.expr.op !== Op.CALL_EXPR) {
         error(
           node,
-          "This built-in function returns a value; it may not be used as a statement",
+          "This built-in function returns a value; it may not be used as a statement"
         );
         callStmt.expr = NULL;
       }
@@ -413,7 +392,7 @@ export function evalExprsIn(node: AstNode): AstNode {
       if (sendStmt.expr && sendStmt.expr.op !== Op.SEND_EXPR) {
         error(
           node,
-          "This built-in method returns a value; it may not be used as a statement",
+          "This built-in method returns a value; it may not be used as a statement"
         );
         sendStmt.expr = NULL;
       }
@@ -558,22 +537,18 @@ export function evalExprsIn(node: AstNode): AstNode {
     }
 
     case Op.INT_CONST: {
-      const intConst = node as IntConst;
       return node;
     }
 
     case Op.DOUBLE_CONST: {
-      const doubleConst = node as DoubleConst;
       return node;
     }
 
     case Op.CHAR_CONST: {
-      const charConst = node as CharConst;
       return node;
     }
 
     case Op.STRING_CONST: {
-      const stringConst = node as StringConst;
       return node;
     }
 
@@ -582,7 +557,6 @@ export function evalExprsIn(node: AstNode): AstNode {
       return node;
 
     case Op.NULL_CONST: {
-      const nullConst = node as NullConst;
       return node;
     }
 
@@ -615,7 +589,7 @@ export function evalExprsIn(node: AstNode): AstNode {
             if (i < -128 || i > 255) {
               error(
                 node,
-                "During the compile-time evaluation of intToChar, the argument was not between -128 and 255",
+                "During the compile-time evaluation of intToChar, the argument was not between -128 and 255"
               );
             }
             const charConst = new CharConst();
@@ -726,7 +700,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (overflow) {
                 error(
                   node,
-                  "Overflow detected during compile-time evaluation of integer addition",
+                  "Overflow detected during compile-time evaluation of integer addition"
                 );
               }
               g.changed = true;
@@ -743,7 +717,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
-                  "During the compile-time evaluation of this double addition operation, the result was not-a-number",
+                  "During the compile-time evaluation of this double addition operation, the result was not-a-number"
                 );
               }
               g.changed = true;
@@ -771,7 +745,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (overflow) {
                 error(
                   node,
-                  "Overflow detected during compile-time evaluation of integer subtraction",
+                  "Overflow detected during compile-time evaluation of integer subtraction"
                 );
               }
               g.changed = true;
@@ -788,7 +762,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
-                  "During the compile-time evaluation of this double subtraction operation, the result was not-a-number",
+                  "During the compile-time evaluation of this double subtraction operation, the result was not-a-number"
                 );
               }
               g.changed = true;
@@ -807,7 +781,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (i === -0x80000000) {
                 error(
                   node,
-                  "Overflow detected during compile-time evaluation of -(0x80000000)",
+                  "Overflow detected during compile-time evaluation of -(0x80000000)"
                 );
                 g.changed = true;
                 return sendExpr.receiver;
@@ -840,7 +814,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (i * j !== Math.imul(i, j)) {
                 error(
                   node,
-                  "Overflow detected during compile-time evaluation of integer multiplication",
+                  "Overflow detected during compile-time evaluation of integer multiplication"
                 );
               }
               g.changed = true;
@@ -857,7 +831,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
-                  "During the compile-time evaluation of this double multiplication operation, the result was not-a-number",
+                  "During the compile-time evaluation of this double multiplication operation, the result was not-a-number"
                 );
               }
               g.changed = true;
@@ -875,13 +849,13 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (j === 0) {
                 error(
                   node,
-                  "During the compile-time evaluation of this integer division operation, the divisor was found to be zero",
+                  "During the compile-time evaluation of this integer division operation, the divisor was found to be zero"
                 );
               }
               if (i === -0x80000000 && j === -1) {
                 error(
                   node,
-                  "During the compile-time evaluation of this integer division operation, overflow occurred",
+                  "During the compile-time evaluation of this integer division operation, overflow occurred"
                 );
               }
               const intConst = new IntConst();
@@ -901,7 +875,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
-                  "During the compile-time evaluation of this double division operation, the result was not-a-number",
+                  "During the compile-time evaluation of this double division operation, the result was not-a-number"
                 );
               }
               g.changed = true;
@@ -919,13 +893,13 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (j === 0) {
                 error(
                   node,
-                  "During the compile-time evaluation of this integer remainder operation, the divisor was found to be zero",
+                  "During the compile-time evaluation of this integer remainder operation, the divisor was found to be zero"
                 );
               }
               if (i === -0x80000000 && j === -1) {
                 error(
                   node,
-                  "During the compile-time evaluation of this integer remainder operation, overflow occurred",
+                  "During the compile-time evaluation of this integer remainder operation, overflow occurred"
                 );
               }
               const intConst = new IntConst();
@@ -1216,7 +1190,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (j > 31 || j < 0) {
                 error(
                   node,
-                  "During the compile-time evaluation of shift-left-logical, the shift amount was not between 0 and 31",
+                  "During the compile-time evaluation of shift-left-logical, the shift amount was not between 0 and 31"
                 );
               }
               const intConst = new IntConst();
@@ -1236,7 +1210,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (j > 31 || j < 0) {
                 error(
                   node,
-                  "During the compile-time evaluation of shift-right-arithmetic, the shift amount was not between 0 and 31",
+                  "During the compile-time evaluation of shift-right-arithmetic, the shift amount was not between 0 and 31"
                 );
               }
               const intConst = new IntConst();
@@ -1256,7 +1230,7 @@ export function evalExprsIn(node: AstNode): AstNode {
               if (j > 31 || j < 0) {
                 error(
                   node,
-                  "During the compile-time evaluation of shift-right-logical, the shift amount was not between 0 and 31",
+                  "During the compile-time evaluation of shift-right-logical, the shift amount was not between 0 and 31"
                 );
               }
               const intConst = new IntConst();
@@ -1272,12 +1246,10 @@ export function evalExprsIn(node: AstNode): AstNode {
     }
 
     case Op.SELF_EXPR: {
-      const selfExpr = node as SelfExpr;
       return node;
     }
 
     case Op.SUPER_EXPR: {
-      const superExpr = node as SuperExpr;
       return node;
     }
 
@@ -1303,7 +1275,6 @@ export function evalExprsIn(node: AstNode): AstNode {
     }
 
     case Op.CLOSURE_EXPR: {
-      const closureExpr = node as ClosureExpr;
       // Skip this, since we'll walk the function when we do header->closures...
       return node;
     }

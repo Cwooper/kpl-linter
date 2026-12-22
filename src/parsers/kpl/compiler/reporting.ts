@@ -72,7 +72,7 @@ function report(
   token: Token,
   message: string,
   text: string,
-  extra: { type?: Type; opener?: AstNode } = {},
+  extra: { type?: Type; opener?: AstNode } = {}
 ): void {
   g.reports.push({ kind, token, message, text, ...extra });
 }
@@ -101,7 +101,11 @@ export function syntaxError(message: string, opener: AstNode = NULL): void {
   syntaxErrorWithToken(g.token, message, opener);
 }
 
-export function syntaxErrorWithToken(token: Token, message: string, opener: AstNode = NULL): void {
+export function syntaxErrorWithToken(
+  token: Token,
+  message: string,
+  opener: AstNode = NULL
+): void {
   // If the last message was on this token, then suppress this message.
   if (token.tokenPos !== g.tokenPosOfLastError) {
     g.errorsDetected++;
@@ -113,7 +117,7 @@ export function syntaxErrorWithToken(token: Token, message: string, opener: AstN
 export function lexicalError(
   message: string,
   line: number,
-  token: Token,
+  token: Token
 ): void {
   const file = g.files[g.files.length - 1].name;
   const where = line >= 65535 ? "<line number not available>" : line;
@@ -121,7 +125,7 @@ export function lexicalError(
     "lexical",
     token,
     message,
-    `${file}:${where}: *****  LEXICAL ERROR: ${message}`,
+    `${file}:${where}: *****  LEXICAL ERROR: ${message}`
   );
   g.errorsDetected++;
 }
@@ -132,7 +136,7 @@ export function reportUnopenedFile(name: string, usedAt: Token): void {
     "lexical",
     usedAt,
     message,
-    `${name}:0: *****  LEXICAL ERROR: ${message}`,
+    `${name}:0: *****  LEXICAL ERROR: ${message}`
   );
   g.errorsDetected++;
 }
@@ -154,7 +158,7 @@ export function programLogicError(message: string): never {
       `*****  Error message: "${message}"`,
       "*****",
       stars,
-    ].join("\n"),
+    ].join("\n")
   );
   g.errorsDetected++;
   terminateCompiler();
@@ -165,14 +169,14 @@ function doMessage(
   token: Token,
   prefix: string,
   message: string,
-  opener: AstNode = NULL,
+  opener: AstNode = NULL
 ): void {
   report(
     kind,
     token,
     message,
     `${position(token)} ${prefix} at ${describeToken(token)}: ${message}`,
-    { opener: opener ?? undefined },
+    { opener: opener ?? undefined }
   );
   if (g.errorsDetected >= g.maxErrors) {
     const tooMany = "Too many errors - I'm giving up";
@@ -213,7 +217,7 @@ export function errorWithType(message: string, type: Type): void {
     token,
     message,
     `${position(token)}              ${message}: ${typeToString(type)}`,
-    { type },
+    { type }
   );
 }
 
@@ -228,7 +232,7 @@ export function checkTokenSkipping(count: number): void {
       "skipping",
       g.token,
       message,
-      `${position(g.token)}        ${message}`,
+      `${position(g.token)}        ${message}`
     );
   }
   if (g.token.type === Op.EOF) {
@@ -237,7 +241,7 @@ export function checkTokenSkipping(count: number): void {
       "syntax",
       g.token,
       message,
-      `${position(g.token)} *****  SYNTAX ERROR: ${message}`,
+      `${position(g.token)} *****  SYNTAX ERROR: ${message}`
     );
     terminateCompiler();
   }
@@ -345,7 +349,7 @@ export function typeToString(type: Type, expandNames = true): string {
       const { parmTypes, retType } = type as FunctionType;
       return `function (${typeList(parmTypes)}) returns ${typeToString(
         retType,
-        false,
+        false
       )}`;
     }
     case Op.TYPE_PARM: {

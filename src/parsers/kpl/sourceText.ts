@@ -9,13 +9,13 @@ export class SourceText {
   readonly hasCarriageReturns: boolean;
   /** Offsets in "text" by byte offset; undefined if they are equal. */
   private readonly offsets: Uint32Array | undefined;
+  private lineStarts: number[] | undefined;
 
   constructor(readonly text: string) {
     this.hasCarriageReturns = text.includes("\r\n");
     this.forCompiler = this.hasCarriageReturns
       ? text.replace(/\r\n/g, "\n")
       : text;
-    // eslint-disable-next-line no-control-regex
     if (this.hasCarriageReturns || !/^[\x00-\x7f]*$/.test(text)) {
       this.offsets = this.mapOffsets();
     }
@@ -27,6 +27,27 @@ export class SourceText {
       return Math.min(byteOffset, this.text.length);
     }
     return this.offsets[Math.min(byteOffset, this.offsets.length - 1)];
+  }
+
+  /** The line and column, from 0, of an offset in the text. */
+  positionAt(offset: number): { line: number; character: number } {
+    if (!this.lineStarts) {
+      this.lineStarts = [0];
+      for (const { index = 0, 0: end } of this.text.matchAll(/\r?\n/g)) {
+        this.lineStarts.push(index + end.length);
+      }
+    }
+    let low = 0;
+    let high = this.lineStarts.length - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (this.lineStarts[middle] <= offset) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return { line: low, character: offset - this.lineStarts[low] };
   }
 
   private mapOffsets(): Uint32Array {

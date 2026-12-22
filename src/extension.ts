@@ -6,49 +6,35 @@ import {
   BlitzHoverProvider,
 } from "./providers/blitzProvider";
 import { BlitzParser } from "./parsers/blitz/parser";
-import { WorkspaceManager } from "./workspace/workspaceManager";
 import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
-import { KPLManager } from "./parsers/kpl/manager";
+import { KplLanguageService } from "./providers/kplLanguageService";
+import {
+  KplDefinitionProvider,
+  KplHoverProvider,
+  KplOutlineProvider,
+} from "./providers/kplProviders";
 
 export function activate(context: vscode.ExtensionContext) {
-  // Initialize workspace manager
-  const workspaceManager = WorkspaceManager.getInstance();
-
-  // Register KPL completion provider
-  const kplCompletionProvider = new KPLCompletionProvider();
+  const kpl = new KplLanguageService();
   context.subscriptions.push(
+    kpl,
     vscode.languages.registerCompletionItemProvider(
       "kpl",
-      kplCompletionProvider
+      new KPLCompletionProvider(kpl),
+      "."
+    ),
+    vscode.languages.registerHoverProvider("kpl", new KplHoverProvider(kpl)),
+    vscode.languages.registerDefinitionProvider(
+      "kpl",
+      new KplDefinitionProvider(kpl)
+    ),
+    vscode.languages.registerDocumentSymbolProvider(
+      "kpl",
+      new KplOutlineProvider(kpl)
     )
   );
 
-  if (vscode.workspace.workspaceFolders?.length) {
-    const manager = new KPLManager(
-      vscode.workspace.workspaceFolders[0].uri.fsPath
-    );
-
-    // Add to disposables
-    context.subscriptions.push(manager);
-
-    // Watch for KPL file changes
-    const fileWatcher = vscode.workspace.createFileSystemWatcher("**/*.{k,h}");
-    fileWatcher.onDidChange(async (uri) => {
-      await manager.processFile(uri);
-    });
-    fileWatcher.onDidCreate(async (uri) => {
-      await manager.processFile(uri);
-    });
-
-    // Initial processing of files
-    vscode.workspace.findFiles("**/*.{k,h}").then((files) => {
-      files.forEach(async (file) => {
-        await manager.processFile(file);
-      });
-    });
-  }
-
-  // Existing Blitz-related registrations
+  // Blitz assembly
   const parser = new BlitzParser();
   const blitzFormatter = new BlitzFormatter();
   context.subscriptions.push(

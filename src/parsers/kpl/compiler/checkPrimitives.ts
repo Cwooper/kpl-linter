@@ -19,7 +19,7 @@
 import { error, errorWithType } from "./reporting";
 import { g } from "./state";
 import { NULL } from "./symbols";
-import { AstNode, ClassDef, Type, SendExpr } from "./ast";
+import { Type, SendExpr } from "./ast";
 import {
   insertIntToDouble,
   insertCharToInt,
@@ -58,7 +58,7 @@ export function checkForPrimitive(
   sendExpr: SendExpr,
   recvrType: Type,
   PRIMITIVE_I_OP: number,
-  PRIMITIVE_D_OP: number,
+  PRIMITIVE_D_OP: number
 ): Type {
   if (argCount(sendExpr.argList) === 1) {
     const t2: Type = checkTypes(sendExpr.argList.expr);
@@ -78,7 +78,7 @@ export function checkForPrimitive(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char, int or double",
+          "This built-in operator expects the right operand to be char, int or double"
         );
         return g.basicIntType;
       }
@@ -93,7 +93,7 @@ export function checkForPrimitive(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be int or double",
+          "This built-in operator expects the right operand to be int or double"
         );
         return g.basicDoubleType;
       }
@@ -110,7 +110,7 @@ export function checkForPrimitive(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char or int",
+          "This built-in operator expects the right operand to be char or int"
         );
         return g.basicIntType;
       }
@@ -136,7 +136,7 @@ export function checkForPrimitive(
 export function checkForPrimitive2(
   sendExpr: SendExpr,
   recvrType: Type,
-  PRIMITIVE_I_OP: number,
+  PRIMITIVE_I_OP: number
 ): Type {
   if (argCount(sendExpr.argList) === 1) {
     const t2: Type = checkTypes(sendExpr.argList.expr);
@@ -152,7 +152,7 @@ export function checkForPrimitive2(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char or int",
+          "This built-in operator expects the right operand to be char or int"
         );
         return g.basicIntType;
       }
@@ -169,7 +169,7 @@ export function checkForPrimitive2(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char or int",
+          "This built-in operator expects the right operand to be char or int"
         );
         return g.basicIntType;
       }
@@ -196,7 +196,7 @@ export function checkForPrimitive3(
   sendExpr: SendExpr,
   recvrType: Type,
   PRIMITIVE_I_OP: number,
-  PRIMITIVE_D_OP: number,
+  PRIMITIVE_D_OP: number
 ): Type {
   if (argCount(sendExpr.argList) === 1) {
     const t2: Type = checkTypes(sendExpr.argList.expr);
@@ -217,7 +217,7 @@ export function checkForPrimitive3(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char, int or double",
+          "This built-in operator expects the right operand to be char, int or double"
         );
         return g.basicBoolType;
       }
@@ -227,7 +227,7 @@ export function checkForPrimitive3(
         if (g.safe) {
           error(
             sendExpr,
-            "Comparing ptrs to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
+            "Comparing ptrs to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
           );
         }
         sendExpr.primitiveSymbol = PRIMITIVE_I_OP;
@@ -235,7 +235,7 @@ export function checkForPrimitive3(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be a ptr",
+          "This built-in operator expects the right operand to be a ptr"
         );
         return g.basicBoolType;
       }
@@ -250,7 +250,7 @@ export function checkForPrimitive3(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be int or double",
+          "This built-in operator expects the right operand to be int or double"
         );
         return g.basicBoolType;
       }
@@ -267,7 +267,7 @@ export function checkForPrimitive3(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char or int",
+          "This built-in operator expects the right operand to be char or int"
         );
         return g.basicBoolType;
       }
@@ -293,7 +293,7 @@ export function checkForPrimitive3(
 export function checkForPrimitive4(
   sendExpr: SendExpr,
   recvrType: Type,
-  PRIMITIVE_B_OP: number,
+  PRIMITIVE_B_OP: number
 ): Type {
   if (argCount(sendExpr.argList) === 1) {
     const t2: Type = checkTypes(sendExpr.argList.expr);
@@ -309,7 +309,7 @@ export function checkForPrimitive4(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be bool or ptr",
+          "This built-in operator expects the right operand to be bool or ptr"
         );
         return g.basicBoolType;
       }
@@ -326,7 +326,7 @@ export function checkForPrimitive4(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be bool or ptr",
+          "This built-in operator expects the right operand to be bool or ptr"
         );
         return g.basicBoolType;
       }
@@ -356,7 +356,7 @@ export function checkForPrimitive5(
   PRIMITIVE_I_OP: number,
   PRIMITIVE_D_OP: number,
   PRIMITIVE_B_OP: number,
-  PRIMITIVE_OBJ_OP: number,
+  PRIMITIVE_OBJ_OP: number
 ): Type {
   if (argCount(sendExpr.argList) === 1) {
     const t2: Type = checkTypes(sendExpr.argList.expr);
@@ -381,7 +381,7 @@ export function checkForPrimitive5(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char, int or double",
+          "This built-in operator expects the right operand to be char, int or double"
         );
         return g.basicBoolType;
       }
@@ -396,7 +396,7 @@ export function checkForPrimitive5(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be int or double",
+          "This built-in operator expects the right operand to be int or double"
         );
         return g.basicBoolType;
       }
@@ -411,7 +411,7 @@ export function checkForPrimitive5(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be char or int",
+          "This built-in operator expects the right operand to be char or int"
         );
         return g.basicBoolType;
       }
@@ -430,7 +430,7 @@ export function checkForPrimitive5(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be a bool or ptr",
+          "This built-in operator expects the right operand to be a bool or ptr"
         );
         return g.basicBoolType;
       }
@@ -450,7 +450,7 @@ export function checkForPrimitive5(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be a bool or ptr",
+          "This built-in operator expects the right operand to be a bool or ptr"
         );
         return g.basicBoolType;
       }
@@ -471,7 +471,7 @@ export function checkForPrimitive5(
       } else {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be a bool or ptr",
+          "This built-in operator expects the right operand to be a bool or ptr"
         );
         return g.basicBoolType;
       }
@@ -479,7 +479,7 @@ export function checkForPrimitive5(
       if (!isObjectType(t2)) {
         error(
           sendExpr,
-          "This built-in operator expects the right operand to be an object",
+          "This built-in operator expects the right operand to be an object"
         );
         errorWithType("The type of the right operand is", t2);
         return g.basicBoolType;
@@ -487,7 +487,7 @@ export function checkForPrimitive5(
       if (!isSubType(recvrType, t2) && !isSubType(t2, recvrType)) {
         error(
           sendExpr,
-          "When comparing objects, the types of the two operands must be related but are not",
+          "When comparing objects, the types of the two operands must be related but are not"
         );
         errorWithType("The type of the left operand is", recvrType);
         errorWithType("The type of the right operand is", t2);

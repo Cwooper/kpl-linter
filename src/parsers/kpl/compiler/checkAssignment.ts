@@ -25,7 +25,6 @@ import {
   stringPtrToBool,
   stringUnaryStar,
 } from "./strings";
-import { g } from "./state";
 import { NULL, Op } from "./symbols";
 import {
   AstNode,
@@ -84,7 +83,7 @@ export function checkAssignment(
   expr: Expression,
   expectedType: Type,
   errorMsg: string,
-  assignStmt: AssignStmt,
+  assignStmt: AssignStmt
 ): Expression {
   let i: number;
 
@@ -134,7 +133,7 @@ export function checkAssignment(
       if (!isSubType(expectedType, t) && !isSubType(t, expectedType)) {
         error(
           assignStmt.lvalue,
-          "In this object assignment, there is no subtype relation between the left-hand side type and the right-hand side type; this object copy cannot succeed at runtime",
+          "In this object assignment, there is no subtype relation between the left-hand side type and the right-hand side type; this object copy cannot succeed at runtime"
         );
         errorWithType("The type of the left-hand side is", expectedType);
         errorWithType("The type of the right-hand side is", t);
@@ -151,7 +150,7 @@ export function checkAssignment(
       if (!isSubType(t, expectedType)) {
         error(
           assignStmt.lvalue,
-          "In this object assignment, there is a type error; the pointer on the left-hand side cannot possibly point to an object of the same class as on the right-hand side",
+          "In this object assignment, there is a type error; the pointer on the left-hand side cannot possibly point to an object of the same class as on the right-hand side"
         );
         errorWithType("The type of the left-hand side is", expectedType);
         errorWithType("The type of the right-hand side is", t);
@@ -165,7 +164,7 @@ export function checkAssignment(
         error(expr, errorMsg);
         error2(
           expr,
-          "This object assignment calls for a dynamic class-check, but the type of this expression is not a class",
+          "This object assignment calls for a dynamic class-check, but the type of this expression is not a class"
         );
         errorWithType("The type of the expression is", t);
         errorWithType("The expected type is", expectedType);
@@ -180,7 +179,7 @@ export function checkAssignment(
       if (!isSubType(expectedType, t)) {
         error(
           assignStmt.lvalue,
-          "In this object assignment, there is a type error; the pointer on the right-hand side cannot possibly point to an object of the same class as on the left-hand side",
+          "In this object assignment, there is a type error; the pointer on the right-hand side cannot possibly point to an object of the same class as on the left-hand side"
         );
         errorWithType("The type of the left-hand side is", expectedType);
         errorWithType("The type of the right-hand side is", t);
@@ -194,7 +193,7 @@ export function checkAssignment(
         error(expr, errorMsg);
         error2(
           expr,
-          "This object assignment calls for a dynamic class-check, but the type of this expression is not a class",
+          "This object assignment calls for a dynamic class-check, but the type of this expression is not a class"
         );
         errorWithType("The type of the expression is", t);
         errorWithType("The expected type is", expectedType);
@@ -215,7 +214,7 @@ export function checkAssignment(
     if (!typesEqual(aType1.baseType, aType2.baseType)) {
       error(
         assignStmt.lvalue,
-        "In this array assignment statement, the types of the array elements must be the same",
+        "In this array assignment statement, the types of the array elements must be the same"
       );
       errorWithType("The type of the left-hand side is", aType1);
       errorWithType("The type of the right-hand side is", aType2);
@@ -234,7 +233,7 @@ export function checkAssignment(
       if (aType1.sizeInBytes !== aType2.sizeInBytes) {
         error(
           assignStmt.lvalue,
-          "In this array assignment statement, the sizes of the array are not the same",
+          "In this array assignment statement, the sizes of the array are not the same"
         );
         errorWithType("The type of the left-hand side is", aType1);
         errorWithType("The type of the right-hand side is", aType2);
@@ -244,7 +243,7 @@ export function checkAssignment(
         i = (aType1.sizeExpr as IntConst).ivalue;
       } else {
         programLogicError(
-          "Array size must be known if sizeInBytes is known (1)",
+          "Array size must be known if sizeInBytes is known (1)"
         );
       }
       assignStmt.dynamicCheck = 4;
@@ -257,7 +256,7 @@ export function checkAssignment(
         i = (aType1.sizeExpr as IntConst).ivalue;
       } else {
         programLogicError(
-          "Array size must be known if sizeInBytes is known (2)",
+          "Array size must be known if sizeInBytes is known (2)"
         );
       }
       assignStmt.dynamicCheck = 5;
@@ -271,7 +270,7 @@ export function checkAssignment(
         assignStmt.sizeInBytes = aType2.sizeInBytes;
       } else {
         programLogicError(
-          "Array size must be known if sizeInBytes is known (3)",
+          "Array size must be known if sizeInBytes is known (3)"
         );
       }
       assignStmt.dynamicCheck = 6;
@@ -296,7 +295,7 @@ export function checkAssignment(
         error(expr, errorMsg);
         error2(
           expr,
-          "Dereferencing a ptr to an object calls for dynamic class-check, but the expected type is not a class",
+          "Dereferencing a ptr to an object calls for dynamic class-check, but the expected type is not a class"
         );
         errorWithType("The type of the expression is", t);
         errorWithType("The expected type is", expectedType);
@@ -306,7 +305,7 @@ export function checkAssignment(
         error(expr, errorMsg);
         errorWithType(
           "This expression cannot point to the expected class of object; at runtime the class of the object will be... (or one of its subclasses)",
-          t,
+          t
         );
         errorWithType("The expected class is", expectedType);
         return expr;
@@ -337,7 +336,7 @@ export function checkAssignment(
         error(expr, errorMsg);
         error2(
           expr,
-          "When copying an array, the types of the array elements must be the same",
+          "When copying an array, the types of the array elements must be the same"
         );
         errorWithType("The type of the expression is", aType1);
         errorWithType("The expected type is", aType2);
@@ -357,7 +356,7 @@ export function checkAssignment(
           error(expr, errorMsg);
           error2(
             expr,
-            "When copying an array, the array sizes must be the same",
+            "When copying an array, the array sizes must be the same"
           );
           errorWithType("The type of the expression is", aType2);
           errorWithType("The expected type is", aType1);
@@ -367,7 +366,7 @@ export function checkAssignment(
           i = (aType1.sizeExpr as IntConst).ivalue;
         } else {
           programLogicError(
-            "Array size must be known if sizeInBytes is known (3)",
+            "Array size must be known if sizeInBytes is known (3)"
           );
         }
         // Need to add something into the AST...
@@ -389,7 +388,7 @@ export function checkAssignment(
           i = (aType1.sizeExpr as IntConst).ivalue;
         } else {
           programLogicError(
-            "Array size must be known if sizeInBytes is known (4)",
+            "Array size must be known if sizeInBytes is known (4)"
           );
         }
         // Need to add something into the AST...
@@ -413,7 +412,7 @@ export function checkAssignment(
         error(expr, errorMsg);
         error2(
           expr,
-          "In array copy, the target type must not be a dynamic array (1)",
+          "In array copy, the target type must not be a dynamic array (1)"
         );
         errorWithType("The type of the expression is", aType2);
         errorWithType("The expected type is", aType1);
@@ -427,7 +426,7 @@ export function checkAssignment(
         error(expr, errorMsg);
         error2(
           expr,
-          "In array copy, the target type must not be a dynamic array (2)",
+          "In array copy, the target type must not be a dynamic array (2)"
         );
         errorWithType("The type of the expression is", aType2);
         errorWithType("The expected type is", aType1);
@@ -449,7 +448,7 @@ export function checkAssignment(
     error(expr, errorMsg);
     errorWithType(
       "I cannot determine the size of the type of this expr, which is",
-      t,
+      t
     );
   }
 
@@ -458,7 +457,7 @@ export function checkAssignment(
     error(expr, errorMsg);
     errorWithType(
       "I cannot determine the size of the expected type, which is",
-      expectedType,
+      expectedType
     );
   }
 

@@ -54,7 +54,7 @@ export function topoProcessAllPackages(): void {
   // This mapping is from package names to packages.  It is used to make
   // sure each package has a distinct name.
   const tempMapping: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-    NULL,
+    NULL
   );
 
   // Run through all headers and put them on a temp list.
@@ -105,7 +105,7 @@ export function topoProcessOnePackage(hdr: Header): void {
   if (hdr.mark === 1) {
     error(
       hdr,
-      "Circularity in package-use hierarchy (this package appears to use itself, possibly indirectly)",
+      "Circularity in package-use hierarchy (this package appears to use itself, possibly indirectly)"
     );
     return;
   }
@@ -155,7 +155,7 @@ export function buildPackageMapping(hdr: Header): void {
   // This mapping is from package names to anything.  It is used to make
   // sure each use clause has a different package name.
   const tempMapping: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-    NULL,
+    NULL
   );
 
   // Run through the uses list...
@@ -166,14 +166,14 @@ export function buildPackageMapping(hdr: Header): void {
       if (renaming.alreadyDefined(ren.from)) {
         error(
           ren,
-          "This symbol appears more than once as a 'from' symbol in this renaming clause",
+          "This symbol appears more than once as a 'from' symbol in this renaming clause"
         );
       } else {
         renaming.enter(ren.from, ren.to);
         if (primitiveSymbolOf(ren.to)) {
           error(
             ren,
-            "The 'to' symbol happens to be the same as the name of a built-in primitive function; please select a different symbol",
+            "The 'to' symbol happens to be the same as the name of a built-in primitive function; please select a different symbol"
           );
         }
       }
@@ -208,7 +208,7 @@ export function buildPackageMapping(hdr: Header): void {
         if (oldDef && oldDef !== val) {
           error(
             val,
-            "The name to be used for this item also names something else in this package",
+            "The name to be used for this item also names something else in this package"
           );
           error2(oldDef, "Here is the other item with the same name");
           error2(hdr, "The naming conflict was detected within this package");
@@ -233,7 +233,7 @@ export function buildPackageMapping(hdr: Header): void {
         if (otherErrorDecl && otherErrorDecl !== errorDecl) {
           error(
             errorDecl,
-            "The name to be used for this error already names a different error in this package",
+            "The name to be used for this error already names a different error in this package"
           );
           error2(otherErrorDecl, "Here is the other error with the same name");
           error2(hdr, "The naming conflict was detected within this package");
@@ -265,7 +265,7 @@ export function buildPackageMapping(hdr: Header): void {
     if (oldDef) {
       error(
         errorDecl,
-        "This error has already been declared within this package",
+        "This error has already been declared within this package"
       );
       error2(oldDef, "Here is the other declaration");
     } else {
@@ -315,13 +315,6 @@ export function buildPackageMapping(hdr: Header): void {
     functionProto.myHeader = hdr;
   }
 
-  // Run though all functionProtos and link them to their headers...
-  for (
-    let proto: FunctionProto = hdr.functionProtos;
-    proto;
-    proto = proto.next
-  ) {}
-
   // Run through the interfaces and add them...
   for (let inter: Interface = hdr.interfaces; inter; inter = inter.next) {
     const oldDef: AstNode = hdr.packageMapping.find(inter.id);
@@ -354,7 +347,7 @@ export function buildPackageMapping(hdr: Header): void {
   if (g.code.packageName !== hdr.packageName) {
     error(
       g.code,
-      "The package name in the code file must be the same as the package name in the header file",
+      "The package name in the code file must be the same as the package name in the header file"
     );
     error2(hdr, "Here is the name used in the header file");
   }
@@ -386,7 +379,7 @@ export function buildPackageMapping(hdr: Header): void {
     if (oldDef) {
       error(
         errorDecl,
-        "This error has already been declared within this package",
+        "This error has already been declared within this package"
       );
       error2(oldDef, "Here is the other declaration");
     } else {
@@ -453,13 +446,13 @@ export function buildPackageMapping(hdr: Header): void {
         } else if (proto.isExternal) {
           error(
             proto,
-            "External functions must not have definitions in the code file",
+            "External functions must not have definitions in the code file"
           );
           error2(fun, "Here is a definition");
         } else if (proto.myHeader !== hdr) {
           error(
             fun,
-            "This function has the same name as a function supplied in another package",
+            "This function has the same name as a function supplied in another package"
           );
           error2(proto, "Here is a matching prototype from other package");
         } else {
@@ -545,7 +538,7 @@ export function buildPackageMapping(hdr: Header): void {
         error(behav, "The name used here must match the name of a class");
         error2(
           cl,
-          "Here is another item with the same name which is not a class",
+          "Here is another item with the same name which is not a class"
         );
       } else {
         // Make sure this behavior does not occur more than once...
@@ -559,7 +552,7 @@ export function buildPackageMapping(hdr: Header): void {
           if (primitiveSymbolOf(behav.id)) {
             error(
               behav,
-              "This item happens to have the same name as that of a built-in primitive function; please select a different name",
+              "This item happens to have the same name as that of a built-in primitive function; please select a different name"
             );
           }
           cl.methods = behav.methods;
@@ -584,7 +577,7 @@ export function addToPackage(hdr: Header, id: string, item: AstNode): void {
   if (primitiveSymbolOf(id)) {
     error(
       item,
-      "This item happens to have the same name as that of a built-in primitive function; please select a different name",
+      "This item happens to have the same name as that of a built-in primitive function; please select a different name"
     );
   }
 }
@@ -637,7 +630,7 @@ export function topoProcessOneInterface(inter: Interface): void {
   if (inter.mark === 1) {
     error(
       inter,
-      "Circularity in interface-extends hierarchy (this interface appears to extend itself, possibly indirectly)",
+      "Circularity in interface-extends hierarchy (this interface appears to extend itself, possibly indirectly)"
     );
     return;
   }
@@ -650,18 +643,18 @@ export function topoProcessOneInterface(inter: Interface): void {
     const namedType = typeArg.type as NamedType;
     if (namedType === NULL || namedType.op !== Op.NAMED_TYPE) {
       programLogicError(
-        "ParseInterface calls parseNamedType for extends clause",
+        "ParseInterface calls parseNamedType for extends clause"
       );
     }
     const superInter = inter.myHeader.packageMapping.find(
-      namedType.id,
+      namedType.id
     ) as Interface;
     if (superInter === NULL) {
       error(typeArg, "This interface could not be located");
     } else if (superInter.op !== Op.INTERFACE) {
       error(
         typeArg,
-        "Interfaces may only extend other interfaces; this is not an interface",
+        "Interfaces may only extend other interfaces; this is not an interface"
       );
     } else {
       namedType.myDef = superInter;
@@ -725,7 +718,7 @@ export function topoProcessOneClass(cl: ClassDef): void {
   if (cl.mark === 1) {
     error(
       cl,
-      "Circularity in superclass hierarchy (this class appears to be a subclass of itself, possibly indirectly)",
+      "Circularity in superclass hierarchy (this class appears to be a subclass of itself, possibly indirectly)"
     );
     return;
   }
@@ -736,14 +729,14 @@ export function topoProcessOneClass(cl: ClassDef): void {
   // Process the superclass first...
   if (cl.superclass !== NULL) {
     const superclass = cl.myHeader.packageMapping.find(
-      cl.superclass.id,
+      cl.superclass.id
     ) as ClassDef;
     if (superclass === NULL) {
       error(cl.superclass, "This superclass could not be located");
     } else if (superclass.op !== Op.CLASS_DEF) {
       error(
         cl.superclass,
-        "The thing listed in the superclass clause names something other than a class",
+        "The thing listed in the superclass clause names something other than a class"
       );
     } else {
       cl.superclass.myDef = superclass;
@@ -756,18 +749,18 @@ export function topoProcessOneClass(cl: ClassDef): void {
     const namedType = typeArg.type as NamedType;
     if (namedType === NULL || namedType.op !== Op.NAMED_TYPE) {
       programLogicError(
-        "ParseClass calls parseNamedType for implements clause",
+        "ParseClass calls parseNamedType for implements clause"
       );
     }
     const superInter = cl.myHeader.packageMapping.find(
-      namedType.id,
+      namedType.id
     ) as Interface;
     if (superInter === NULL) {
       error(typeArg, "This interface could not be located");
     } else if (superInter.op !== Op.INTERFACE) {
       error(
         typeArg,
-        "Classes may only implement interfaces; this is not an interface",
+        "Classes may only implement interfaces; this is not an interface"
       );
     } else {
       namedType.myDef = superInter;

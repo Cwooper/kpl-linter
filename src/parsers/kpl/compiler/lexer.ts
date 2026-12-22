@@ -141,7 +141,7 @@ const KEYWORDS = new Map<string, Op>([
 ]);
 
 export const keywords: readonly string[] = [...KEYWORDS.keys()].filter(
-  (word) => word !== "=",
+  (word) => word !== "="
 );
 
 const PUNCTUATION = new Map<number, Op>([
@@ -187,7 +187,7 @@ let currentTokenValue: string | number = 0;
 export function initScanner(
   name: string,
   text: string | undefined,
-  usedAt: Token = NULL,
+  usedAt: Token = NULL
 ): boolean {
   line = 1;
   charPos = 0;
@@ -422,7 +422,7 @@ function scanString(): Op {
 
 /** Operators that are in the string table before any file is read. */
 const BUILT_IN_OPERATORS = new Set(
-  "+ - * / % | ^ & || && == != < <= > >= << >> >>>".split(" "),
+  "+ - * / % | ^ & || && == != < <= > >= << >> >>>".split(" ")
 );
 
 /** Returns false at EOF. */
@@ -524,7 +524,7 @@ function scanNumber(ch: number): Op {
     unGetChar(ch);
     if (intOverflow) {
       lexError(
-        "Integer out of range (0..2147483647); use 0x80000000 for -2147483648",
+        "Integer out of range (0..2147483647); use 0x80000000 for -2147483648"
       );
       intVal = 0;
     }
@@ -630,7 +630,7 @@ function scanEscape(): number {
   }
   if (ch2 !== 120) {
     lexError(
-      "Illegal escape (only \\0, \\a, \\b, \\t, \\n, \\v, \\f, \\r, \\\", \\', \\\\, and \\xHH allowed)",
+      "Illegal escape (only \\0, \\a, \\b, \\t, \\n, \\v, \\f, \\r, \\\", \\', \\\\, and \\xHH allowed)"
     );
     return PROBLEM;
   }
@@ -744,7 +744,6 @@ function unGetChar(ch: number): void {
 }
 
 function toBytes(text: string): string {
-  // eslint-disable-next-line no-control-regex
   return /^[\x00-\x7f]*$/.test(text)
     ? text
     : Buffer.from(text, "utf8").toString("latin1");

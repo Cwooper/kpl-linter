@@ -67,7 +67,7 @@ export class Mapping<Key, Value> {
   getNext(): Value {
     if (this.position >= this.inserted.length) {
       programLogicError(
-        "Mapping getNext called after end of list already reached",
+        "Mapping getNext called after end of list already reached"
       );
     }
     this.position++;

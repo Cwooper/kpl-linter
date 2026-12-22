@@ -260,7 +260,7 @@ export function getFunctionType(type: Type): FunctionType {
 //
 export function isExactClass(type: Type): boolean {
   programLogicError(
-    "This routine tested, no longer used. Was used for isInstanceOf",
+    "This routine tested, no longer used. Was used for isInstanceOf"
   );
 
   type = resolveNamedType2(type);
@@ -413,7 +413,7 @@ export function resolveNamedType2(type: Type): Type {
 export function checkConcreteClass(
   type: Type,
   errorNode: AstNode,
-  errorMsg: string,
+  errorMsg: string
 ): void {
   if (type === NULL) return;
   if (type.op !== Op.NAMED_TYPE) {
@@ -482,7 +482,7 @@ export function checkConcreteClass(
 export function checkConcreteClassOrInterface(
   type: Type,
   errorNode: AstNode,
-  errorMsg: string,
+  errorMsg: string
 ): void {
   if (type === NULL) return;
   if (type.op !== Op.NAMED_TYPE) {
@@ -508,7 +508,7 @@ export function checkConcreteClassOrInterface(
         error(errorNode, errorMsg);
         errorWithType(
           "IMPLEMENTATION RESTRICTION: The type in IS-KIND-OF must not be parameterized",
-          type,
+          type
         );
       }
       return;
@@ -525,7 +525,7 @@ export function checkConcreteClassOrInterface(
         error(errorNode, errorMsg);
         errorWithType(
           "IMPLEMENTATION RESTRICTION: The type in IS-KIND-OF must not be parameterized",
-          type,
+          type
         );
       }
       return;
@@ -541,7 +541,7 @@ export function checkConcreteClassOrInterface(
 
     default:
       programLogicError(
-        "Unexpected myDef->op in checkConcreteClassOrInterface",
+        "Unexpected myDef->op in checkConcreteClassOrInterface"
       );
   }
 }
@@ -567,7 +567,7 @@ export function checkConcreteClassOrInterface(
 export function checkConcreteType(
   type: Type,
   errorNode: AstNode,
-  errorMsg: string,
+  errorMsg: string
 ): void {
   if (type === NULL) return;
   if (type.op !== Op.NAMED_TYPE) return;

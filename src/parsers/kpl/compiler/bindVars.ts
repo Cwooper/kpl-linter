@@ -23,7 +23,6 @@ import { NULL, Op } from "./symbols";
 import {
   AstNode,
   Header,
-  Code,
   Uses,
   Renaming,
   Interface,
@@ -70,7 +69,6 @@ import {
   FieldAccess,
   ArrayAccess,
   Constructor,
-  ClosureExpr,
   VariableExpr,
   AsPtrToExpr,
   AsIntegerExpr,
@@ -112,7 +110,7 @@ import {
 //
 export function bindVarNames(
   node: AstNode,
-  varMapping: Mapping<string, AstNode>,
+  varMapping: Mapping<string, AstNode>
 ): void {
   if (node === NULL) return;
 
@@ -134,7 +132,6 @@ export function bindVarNames(
     }
 
     case Op.CODE: {
-      const code = node as Code;
       // All this stuff has been moved into the main header, and we'll do it there.
       return;
     }
@@ -165,7 +162,7 @@ export function bindVarNames(
       const cl = node as ClassDef;
       // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        varMapping,
+        varMapping
       );
       for (
         let classField: ClassField = cl.fields;
@@ -176,7 +173,7 @@ export function bindVarNames(
         if (def) {
           error(
             classField,
-            "The name you have chosen for this field is already in use at this point; please choose a different name",
+            "The name you have chosen for this field is already in use at this point; please choose a different name"
           );
           error2(def, "Here is something else with the same name");
         } else {
@@ -216,7 +213,7 @@ export function bindVarNames(
       const errorDecl = node as ErrorDecl;
       // Make sure that each parm has a distinct name...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        varMapping,
+        varMapping
       );
       for (
         let parm: Parameter = errorDecl.parmList;
@@ -227,7 +224,7 @@ export function bindVarNames(
         if (def) {
           error(
             parm,
-            "The name you have chosen for this parameter is already in use at this point; please choose a different name",
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
           );
           error2(def, "Here is something else with the same name");
         } else {
@@ -245,7 +242,7 @@ export function bindVarNames(
 
       // Make sure that each parm has a distinct name...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        varMapping,
+        varMapping
       );
       for (
         let parm: Parameter = functionProto.parmList;
@@ -256,7 +253,7 @@ export function bindVarNames(
         if (def) {
           error(
             parm,
-            "The name you have chosen for this parameter is already in use at this point; please choose a different name",
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
           );
           error2(def, "Here is something else with the same name");
         } else {
@@ -264,7 +261,7 @@ export function bindVarNames(
           if (primitiveSymbolOf(parm.id)) {
             error(
               parm,
-              "This happens to be the name of a built-in primitive function; please select a different name",
+              "This happens to be the name of a built-in primitive function; please select a different name"
             );
           }
         }
@@ -281,7 +278,7 @@ export function bindVarNames(
 
       // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        varMapping,
+        varMapping
       );
       for (
         let parm: Parameter = fun.parmList;
@@ -292,7 +289,7 @@ export function bindVarNames(
         if (def) {
           error(
             parm,
-            "The name you have chosen for this parameter is already in use at this point; please choose a different name",
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
           );
           error2(def, "Here is something else with the same name");
         } else {
@@ -300,7 +297,7 @@ export function bindVarNames(
           if (primitiveSymbolOf(parm.id)) {
             error(
               parm,
-              "This happens to be the name of a built-in primitive function; please select a different name",
+              "This happens to be the name of a built-in primitive function; please select a different name"
             );
           }
         }
@@ -319,7 +316,7 @@ export function bindVarNames(
         if (!local.wasUsed) {
           error(
             local,
-            "This variable was never used in this function; please eliminate it or comment it out",
+            "This variable was never used in this function; please eliminate it or comment it out"
           );
         }
       }
@@ -332,7 +329,7 @@ export function bindVarNames(
 
       // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        varMapping,
+        varMapping
       );
       for (
         let parm: Parameter = methodProto.parmList;
@@ -343,7 +340,7 @@ export function bindVarNames(
         if (def) {
           error(
             parm,
-            "The name you have chosen for this parameter is already in use at this point; please choose a different name",
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
           );
           error2(def, "Here is something else with the same name");
         } else {
@@ -351,7 +348,7 @@ export function bindVarNames(
           if (primitiveSymbolOf(parm.id)) {
             error(
               parm,
-              "This happens to be the name of a built-in primitive function; please select a different name",
+              "This happens to be the name of a built-in primitive function; please select a different name"
             );
           }
         }
@@ -370,7 +367,7 @@ export function bindVarNames(
       const meth = node as Method;
       // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        varMapping,
+        varMapping
       );
       for (
         let parm: Parameter = meth.parmList;
@@ -381,7 +378,7 @@ export function bindVarNames(
         if (def) {
           error(
             parm,
-            "The name you have chosen for this parameter is already in use at this point; please choose a different name",
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
           );
           error2(def, "Here is something else with the same name");
         } else {
@@ -389,7 +386,7 @@ export function bindVarNames(
           if (primitiveSymbolOf(parm.id)) {
             error(
               parm,
-              "This happens to be the name of a built-in primitive function; please select a different name",
+              "This happens to be the name of a built-in primitive function; please select a different name"
             );
           }
         }
@@ -406,7 +403,7 @@ export function bindVarNames(
         if (!local.wasUsed) {
           error(
             local,
-            "This variable was never used in this method; please eliminate it or comment it out",
+            "This variable was never used in this method; please eliminate it or comment it out"
           );
         }
       }
@@ -611,7 +608,7 @@ export function bindVarNames(
       const cat = node as Catch;
       // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
-        varMapping,
+        varMapping
       );
       for (
         let parm: Parameter = cat.parmList;
@@ -622,7 +619,7 @@ export function bindVarNames(
         if (def) {
           error(
             parm,
-            "The name you have chosen for this parameter is already in use at this point; please choose a different name",
+            "The name you have chosen for this parameter is already in use at this point; please choose a different name"
           );
           error2(def, "Here is something else with the same name");
         } else {
@@ -630,7 +627,7 @@ export function bindVarNames(
           if (primitiveSymbolOf(parm.id)) {
             error(
               parm,
-              "This happens to be the name of a built-in primitive function; please select a different name",
+              "This happens to be the name of a built-in primitive function; please select a different name"
             );
           }
         }
@@ -665,7 +662,7 @@ export function bindVarNames(
       if (def) {
         error(
           local,
-          "The name you have chosen for this variable is already in use at this point; please choose a different name",
+          "The name you have chosen for this variable is already in use at this point; please choose a different name"
         );
         error2(def, "Here is something else with the same name");
       } else {
@@ -673,7 +670,7 @@ export function bindVarNames(
         if (primitiveSymbolOf(local.id)) {
           error(
             local,
-            "This happens to be the name of a built-in primitive function; please select a different name",
+            "This happens to be the name of a built-in primitive function; please select a different name"
           );
         }
       }
@@ -752,11 +749,11 @@ export function bindVarNames(
         } else {
           error(
             callExpr,
-            "You are attempting to invoke something that is not a function (or local, global, parameter, or class field)",
+            "You are attempting to invoke something that is not a function (or local, global, parameter, or class field)"
           );
           error2(
             def,
-            "Here is the definition of the item you are trying to invoke",
+            "Here is the definition of the item you are trying to invoke"
           );
         }
       }
@@ -798,7 +795,6 @@ export function bindVarNames(
     }
 
     case Op.CLOSURE_EXPR: {
-      const closureExpr = node as ClosureExpr;
       // Skip this, since we'll walk the function when we do header->closures...
       return;
     }
@@ -826,7 +822,7 @@ export function bindVarNames(
         } else {
           error(
             varExpr,
-            "This variable names something that is not a local, global, parameter, class field, function, or constant",
+            "This variable names something that is not a local, global, parameter, class field, function, or constant"
           );
           error2(def, "Here is the item being named");
         }
@@ -906,7 +902,7 @@ export function bindVarNames(
 // it will set the "fourByteRestricted" field in the type parameter.
 //
 export function setFourByteRestricted(t: Type): void {
-  let nType: NamedType = t as NamedType;
+  const nType: NamedType = t as NamedType;
 
   if (nType.op === Op.NAMED_TYPE) {
     const typeParm = nType.myDef as TypeParm;

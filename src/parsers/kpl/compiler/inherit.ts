@@ -81,7 +81,7 @@ export function inheritFields(hdr: Header): void {
             if (typeParm === NULL || typeArg === NULL) {
               error(
                 cl.superclass,
-                "The number of type arguments here does not match the number of type parameters in the superclass definition",
+                "The number of type arguments here does not match the number of type parameters in the superclass definition"
               );
               break;
             }
@@ -134,7 +134,7 @@ export function inheritFields(hdr: Header): void {
         if (primitiveSymbolOf(f.id)) {
           error(
             f,
-            "This field happens to have the same name as that of a built-in primitive function; please select a different name",
+            "This field happens to have the same name as that of a built-in primitive function; please select a different name"
           );
         }
       }
@@ -218,7 +218,7 @@ export function inheritMethodProtos(hdr: Header): void {
       if (def) {
         error(
           meth,
-          "Another method with the same selector already exists in this class",
+          "Another method with the same selector already exists in this class"
         );
         error2(def, "Here is the other method");
       } else {
@@ -239,7 +239,7 @@ export function inheritMethodProtos(hdr: Header): void {
       if (def) {
         error(
           proto,
-          "A method prototype with this selector already exists in this class",
+          "A method prototype with this selector already exists in this class"
         );
         error2(def, "Here is the other method prototype");
       } else {
@@ -290,11 +290,11 @@ export function inheritMethodProtos(hdr: Header): void {
         newProto.selector = newSelector;
         newProto.parmList = copyParmListWithSubst(
           proto.parmList,
-          cl.superclassMapping,
+          cl.superclassMapping
         );
         newProto.retType = copyTypeWithSubst(
           proto.retType,
-          cl.superclassMapping,
+          cl.superclassMapping
         );
         cl.selectorMapping.enter(newSelector, newProto);
         newProto.myMethod = proto.myMethod;
@@ -352,7 +352,7 @@ export function inheritMessages(hdr: Header): void {
       if (def) {
         error(
           proto,
-          "A message with this selector already exists in this interface",
+          "A message with this selector already exists in this interface"
         );
         error2(def, "Here is the other message");
       } else {
@@ -380,7 +380,7 @@ export function inheritMessages(hdr: Header): void {
             if (typeParm === NULL || typeArg === NULL) {
               error(
                 superTypeArg,
-                "The number of type arguments here does not match the number of type parameters in the interface definition",
+                "The number of type arguments here does not match the number of type parameters in the interface definition"
               );
               break;
             }

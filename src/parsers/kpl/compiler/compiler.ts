@@ -217,7 +217,7 @@ function evalExprsAgain(hdr: Header): void {
 function checkRecursionCounter(): void {
   if (g.recursionCounter !== 0) {
     programLogicError(
-      "recursionCounter not incremented and decremented equally",
+      "recursionCounter not incremented and decremented equally"
     );
   }
 }

@@ -12,8 +12,7 @@ export class BlitzFormatter implements vscode.DocumentFormattingEditProvider {
   }
 
   public provideDocumentFormattingEdits(
-    document: vscode.TextDocument,
-    options: vscode.FormattingOptions
+    document: vscode.TextDocument
   ): vscode.TextEdit[] {
     const edits: vscode.TextEdit[] = [];
     const text = document.getText();

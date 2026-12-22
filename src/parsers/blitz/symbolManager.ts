@@ -17,6 +17,7 @@ export interface Symbol {
 export class SymbolManager {
   private symbols = new Map<string, Symbol>();
   private pendingReferences = new Map<string, SymbolLocation[]>();
+  private duplicateLabels: BlitzDiagnostic[] = [];
 
   addSymbol(symbol: Symbol): void {
     if (this.symbols.has(symbol.name)) {
@@ -24,6 +25,13 @@ export class SymbolManager {
 
       // Handle duplicate definitions
       if (existing.definition && symbol.definition) {
+        if (symbol.type === "label") {
+          this.addDuplicateLabel(
+            symbol.name,
+            existing.definition,
+            symbol.definition
+          );
+        }
         return;
       }
 
@@ -45,6 +53,26 @@ export class SymbolManager {
 
       this.symbols.set(symbol.name, symbol);
     }
+  }
+
+  private addDuplicateLabel(
+    name: string,
+    first: SymbolLocation,
+    second: SymbolLocation
+  ): void {
+    // Hovering tokenizes a line again, which adds its label again.
+    if (first.line === second.line && first.column === second.column) {
+      return;
+    }
+    this.duplicateLabels.push({
+      severity: "error",
+      message: `Label '${name}' is already defined at line ${
+        first.line + 1
+      }, column ${first.column + 1}`,
+      line: second.line,
+      column: second.column,
+      length: name.length,
+    });
   }
 
   addReference(name: string, location: SymbolLocation): void {
@@ -70,8 +98,8 @@ export class SymbolManager {
     return Array.from(this.symbols.values());
   }
 
-  validateSymbols(): any[] {
-    const diagnostics: any[] = [];
+  validateSymbols(): BlitzDiagnostic[] {
+    const diagnostics: BlitzDiagnostic[] = [...this.duplicateLabels];
 
     for (const symbol of this.symbols.values()) {
       // Check for undefined symbols being used
@@ -87,34 +115,6 @@ export class SymbolManager {
           column: symbol.references[0].column,
           length: symbol.name.length,
         });
-      }
-
-      // Check for duplicate definitions
-      if (
-        symbol.type === "label" &&
-        this.symbols.get(symbol.name)?.definition
-      ) {
-        // Look through all symbols to find the other definition
-        const otherSymbols = Array.from(this.symbols.values()).filter(
-          (s) =>
-            s.name === symbol.name &&
-            s.definition &&
-            (s.definition.line !== symbol.definition!.line ||
-              s.definition.column !== symbol.definition!.column)
-        );
-
-        if (otherSymbols.length > 0) {
-          const firstDef = otherSymbols[0].definition!;
-          diagnostics.push({
-            severity: "error",
-            message: `Label '${symbol.name}' is already defined at line ${
-              firstDef.line + 1
-            }, column ${firstDef.column + 1}`,
-            line: symbol.definition!.line,
-            column: symbol.definition!.column,
-            length: symbol.name.length,
-          });
-        }
       }
 
       // Check for imported symbols also being defined
@@ -169,5 +169,6 @@ export class SymbolManager {
   reset(): void {
     this.symbols.clear();
     this.pendingReferences.clear();
+    this.duplicateLabels = [];
   }
 }

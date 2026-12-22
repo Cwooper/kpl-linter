@@ -66,6 +66,16 @@
         "path": "./syntaxes/blitz-asm.tmLanguage.json"
       }
     ],
+    "configuration": {
+      "title": "KPL",
+      "properties": {
+        "kpl-linter.unsafe": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow unsafe language constructs, as the compiler's -unsafe option does. Only used for packages that no makefile next to them compiles."
+        }
+      }
+    },
     "configurationDefaults": {
       "[blitz-asm]": {
         "editor.tabSize": 8
@@ -78,6 +88,7 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
+    "test": "node --test test/",
     "lint": "eslint src --ext ts",
     "package": "vsce package",
     "publish": "vsce publish"
