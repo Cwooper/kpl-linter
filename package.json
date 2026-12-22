@@ -98,21 +98,25 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "test": "node --test test/*.test.js test/compiler/*.test.js",
-    "lint": "eslint src --ext ts",
+    "lint": "oxlint --max-warnings 0 src test",
     "package": "vsce package",
     "publish": "vsce publish"
   },
   "devDependencies": {
-    "@types/node": "^16.x",
-    "@types/vscode": "^1.96.0",
-    "@typescript-eslint/eslint-plugin": "^6.x",
-    "@typescript-eslint/parser": "^6.x",
+    "@types/node": "^20.19.43",
+    "@types/vscode": "~1.96.0",
     "@vscode/vsce": "^4.1.1",
-    "eslint": "^8.x",
-    "typescript": "^5.x"
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^7.1.2"
   },
   "activationEvents": [
     "onLanguage:blitz-asm",
     "onLanguage:kpl"
-  ]
+  ],
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.21"
+    }
+  }
 }

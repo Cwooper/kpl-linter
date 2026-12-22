@@ -308,6 +308,7 @@ export function formatDouble(value: number): string {
  * up.
  */
 function toDigits(value: number): string {
+  // oxlint-disable-next-line oxc/number-arg-out-of-range -- 100 is allowed.
   const [digits, exponent] = value.toExponential(100).split("e");
   const kept = digits.slice(0, 17);
   const isTie = /^50*$/.test(digits.slice(17));

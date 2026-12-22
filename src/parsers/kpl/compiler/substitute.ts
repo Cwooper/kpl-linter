@@ -203,5 +203,4 @@ export function buildSubstitution(
     typeParm = typeParm.next;
     typeArg = typeArg.next;
   }
-  return mapping;
 }

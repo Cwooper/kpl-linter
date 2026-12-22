@@ -157,7 +157,7 @@ const PUNCTUATION = new Map<number, Op>([
   [code(";"), Op.SEMI_COLON],
 ]);
 
-const OP_CHARS = new Set([..."+-*/\\!@#$%^&~`|?<>="].map(code));
+const OP_CHARS = new Set("+-*/\\!@#$%^&~`|?<>=".split("").map(code));
 
 const ESCAPES = new Map<number, number>([
   [code("0"), 0],

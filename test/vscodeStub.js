@@ -114,7 +114,11 @@ function createStub() {
             const entries = Array.isArray(first) ? first : [[first, second]];
             for (const [{ fsPath }, list] of entries) {
               const name = path.basename(fsPath);
-              list ? collection.set(name, list) : collection.delete(name);
+              if (list) {
+                collection.set(name, list);
+              } else {
+                collection.delete(name);
+              }
             }
           },
           dispose() {},

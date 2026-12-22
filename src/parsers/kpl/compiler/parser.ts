@@ -1469,7 +1469,6 @@ export function parseCode(): Code {
           lastError.next = newErrors;
         }
         break;
-        break;
       }
       case Op.VAR: {
         const newGlobals: Global = parseGlobalVarDecls();
@@ -2116,7 +2115,6 @@ export function parseType(errorMsg: string): Type {
       return type;
     }
   }
-  return new VoidType();
 }
 
 /**

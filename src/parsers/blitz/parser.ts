@@ -1,5 +1,5 @@
 // src/parsers/blitz/parser.ts
-import { Token, TokenContext } from "./types/types";
+import { BlitzDiagnostic, Token, TokenContext } from "./types/types";
 import { SymbolManager } from "./symbolManager";
 import { Directives, Instructions } from "./types/definitions";
 
@@ -31,13 +31,13 @@ export class BlitzParser {
     this.symbolManager = new SymbolManager();
   }
 
-  parseText(text: string): { tokens: Token[]; diagnostics: any[] } {
+  parseText(text: string): { tokens: Token[]; diagnostics: BlitzDiagnostic[] } {
     // Reset the symbolManager
     this.symbolManager.reset();
 
     const lines = text.split("\n");
     const allTokens: Token[] = [];
-    const diagnostics: any[] = [];
+    const diagnostics: BlitzDiagnostic[] = [];
 
     // First pass: Tokenize and collect symbols
     lines.forEach((line, lineIndex) => {
@@ -426,8 +426,8 @@ export class BlitzParser {
     }
   }
 
-  private validateTokens(tokens: Token[]): any[] {
-    const diagnostics: any[] = [];
+  private validateTokens(tokens: Token[]): BlitzDiagnostic[] {
+    const diagnostics: BlitzDiagnostic[] = [];
 
     // Check each token
     tokens.forEach((token) => {

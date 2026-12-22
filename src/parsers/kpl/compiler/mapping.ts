@@ -37,7 +37,7 @@ export class Mapping<Key, Value> {
 
   /** Searches all scopes; NULL if not found. */
   find(key: Key): Value {
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    // oxlint-disable-next-line typescript/no-this-alias
     let map: Mapping<Key, Value> = this;
     while (map !== NULL) {
       if (map.entries.has(key)) {

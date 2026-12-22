@@ -4,7 +4,6 @@ import {
   Constructor,
   Expression,
   FieldAccess,
-  Header,
   Method,
   MethodProto,
   NamedType,
@@ -925,12 +924,16 @@ export function asSeenFrom(file: string, state: CompilerState): CompilerState {
     }
     return names;
   };
-  const mainHeader = {
-    ...header,
+  const mainHeader = copyWith(header, {
     packageMapping: visible(header.packageMapping),
     errorMapping: visible(header.errorMapping),
-  } as Header;
-  return { ...state, mainHeader };
+  });
+  return copyWith(state, { mainHeader });
+}
+
+function copyWith<T extends object>(original: T, changes: Partial<T>): T {
+  const copy = Object.create(Object.getPrototypeOf(original)) as T;
+  return Object.assign(copy, original, changes);
 }
 
 /** Help that the compiler does not give. */
