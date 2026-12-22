@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+    # Only a version tag publishes, so that main can hold unreleased work.
+    tags:
+      - "v*"
 
 jobs:
   build:
@@ -35,8 +38,13 @@ jobs:
       - name: Package extension
         run: npm run package
 
+      - name: Check that the tag is the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
       # Publish extension
       - name: Publish extension
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}  # VSCE Personal Access Token from Secrets
         run: |
