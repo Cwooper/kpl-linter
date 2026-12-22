@@ -14,17 +14,17 @@ if (!compiler) {
 }
 
 let compared = 0;
-let crashes = 0;
+const ends = { exit: 0, crash: 0, hang: 0 };
 let differences = 0;
 for (const testCase of allCases()) {
   for (let seed = +first; seed < +first + +count; seed++) {
     const mutant = mutateCase(testCase, seed);
-    const { text, crashed } = runCompiler(compiler, mutant);
+    const { text, end } = runCompiler(compiler, mutant);
     const ported = output(mutant);
     compared++;
-    crashes += crashed ? 1 : 0;
-    // After a crash, what it had written until then has to be the same.
-    if (crashed ? ported.startsWith(text) : ported === text) {
+    ends[end]++;
+    // Before a crash or a hang, what it had written has to be the same.
+    if (end === "exit" ? ported === text : ported.startsWith(text)) {
       continue;
     }
     differences++;
@@ -36,6 +36,6 @@ for (const testCase of allCases()) {
 }
 console.log(
   `${compared} programs, ${differences} differences, ` +
-    `${crashes} crashes of the compiler`
+    `${ends.crash} crashes and ${ends.hang} hangs of the compiler`
 );
 process.exitCode = differences ? 1 : 0;

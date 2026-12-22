@@ -18,10 +18,8 @@ for (const testCase of allCases()) {
     mutations[testCase.name].forEach((expected, seed) => {
       const text = output(mutateCase(testCase, seed));
       const hash = createHash("sha256").update(text).digest("hex");
-      if (expected !== null) {
-        // To see what is different, use compare.js.
-        assert.equal(hash.slice(0, 12), expected, `seed ${seed}`);
-      }
+      // To see what is different, use compare.js.
+      assert.equal(hash.slice(0, 12), expected, `seed ${seed}`);
     });
   });
 }

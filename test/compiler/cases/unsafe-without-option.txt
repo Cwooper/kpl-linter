@@ -1,0 +1,64 @@
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+  endClass
+  class Node
+    superclass Object
+    fields
+      next: ptr to Node
+      size: int
+    methods
+      add (n: int) returns int
+  endClass
+  type
+    ANY = ptr to void
+    PAIR = record
+             x: int
+             y: int
+           endRecord
+  var
+    count: int
+  functions
+    pointers (p: ptr to int, q: ptr to int, v: ptr to void) returns ptr to int
+    addresses (node: ptr to Node, pair: ptr to PAIR)
+endHeader
+--- T.k
+code T
+  function pointers (p: ptr to int, q: ptr to int, v: ptr to void) returns ptr to int
+    var
+      i: int = 0
+      b: bool
+      b = p < q
+      b = p <= q
+      b = p > q
+      b = p >= q
+      b = p == q
+      p = p + 4
+      p = p - 4
+      i = p - q
+      p = v
+      p = i asPtrTo int
+      p = q asPtrTo int
+      p = 'a' asPtrTo int
+      i = p asInteger
+      for p = q to q by 4
+      endFor
+      free (p)
+      return & i
+    endFunction
+  function addresses (node: ptr to Node, pair: ptr to PAIR)
+    var
+      table: array [3] of int = new array of int {3 of 0}
+      local: int = 0
+      p: ptr to int
+      p = & count
+      p = & local
+      p = & node.size
+      p = & pair.y
+      p = & table [1]
+      p = & (* p)
+      p = & addresses
+    endFunction
+endCode

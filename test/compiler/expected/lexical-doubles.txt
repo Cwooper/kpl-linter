@@ -1,0 +1,10 @@
+T.h:3: *****  SYNTAX ERROR at 1000000000000002: Expecting a global variable name ID
+T.h:4: *****  SYNTAX ERROR at 1000000000000002: Expecting a global variable name ID
+T.h:5: *****  SYNTAX ERROR at 100000000000000.2: Expecting a global variable name ID
+T.h:6: *****  SYNTAX ERROR at 100000000000000.8: Expecting a global variable name ID
+T.h:7: *****  SYNTAX ERROR at 2.5: Expecting a global variable name ID
+T.h:8: *****  SYNTAX ERROR at 0.0001220703125: Expecting a global variable name ID
+T.h:9: *****  SYNTAX ERROR at 1.220703125e-05: Expecting a global variable name ID
+T.h:10: *****  SYNTAX ERROR at 1.234567890123457e+19: Expecting a global variable name ID
+
+**********  8 errors detected!  **********

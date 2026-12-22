@@ -1,0 +1,63 @@
+--- T.h
+header T
+  uses Other
+  const
+    TEN = 10
+  class Object
+    methods
+      hash () returns int
+  endClass
+  type
+    TWICE = record
+              x: int
+              y: int
+              x: bool
+            endRecord
+    NOTHING = void
+  errors
+    FIRST (a: void, b: int)
+    SECOND (a: anyType)
+    THIRD (a: NoSuchType)
+  var
+    notAPointer: function (int) returns int
+  functions
+    returnsNothing () returns NOTHING
+endHeader
+--- Other.h
+header Other
+  functions
+    shared ()
+endHeader
+--- T.k
+code T
+  function main ()
+    endFunction
+  function shared ()
+    endFunction
+  function returnsNothing () returns NOTHING
+    var
+      t: TEN
+      i: int = 0
+      b: bool
+      p: ptr to array of int = null
+      a: array [3] of int
+      TEN (1)
+      Object ()
+      for i = 1 to 2.5
+      endFor
+      b = iNotZero (true)
+      b = iIsZero (1.5)
+      super.hash ()
+      a = new array of int {0 of 1}
+      a = new array of int {-1 of 1, 2}
+      a = new array [3] of int {i of 1}
+      a = new array of int {i of 1}
+      p = alloc array of int {i of 1}
+      return i
+    endFunction
+  behavior Object
+    method hash () returns int
+        return 1
+      endMethod
+  endBehavior
+endCode

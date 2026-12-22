@@ -1,0 +1,44 @@
+T.k:4: *****  ERROR at 'shared': This function has the same name as a function supplied in another package
+Other.h:3:              at 'shared': Here is a matching prototype from other package
+T.h:19: *****  ERROR at 'NoSuchType': This type name is undefined
+T.k:8: *****  ERROR at 'TEN': This type names something that is not a class, interface, typeDef, or type parameter
+T.h:4:              at 'TEN': Here is the item being named
+T.k:13: *****  ERROR at 'TEN': You are attempting to invoke something that is not a function (or local, global, parameter, or class field)
+T.h:4:              at 'TEN': Here is the definition of the item you are trying to invoke
+T.k:14: *****  ERROR at 'Object': You are attempting to invoke something that is not a function (or local, global, parameter, or class field)
+T.h:5:              at 'Object': Here is the definition of the item you are trying to invoke
+T.k:8: *****  ERROR at 't': This variable was never used in this function; please eliminate it or comment it out
+T.h:19: *****  ERROR at 'a': Unable to determine the size of this parameter
+T.h:18: *****  ERROR at 'a': You may not have a variable with type 'anyType' since it has no specific size (Perhaps you can use a 'ptr to anyType'...)
+T.h:18: *****  ERROR at 'a': Unable to determine the size of this parameter
+T.h:17: *****  ERROR at 'a': You may not have a variable with type 'void' since it has no specific size (Perhaps you can use a 'ptr to void'...)
+T.h:17: *****  ERROR at 'a': Unable to determine the size of this parameter
+T.h:21: *****  ERROR at 'notAPointer': You may not have a variable with type 'function' since it has no specific size (Perhaps you can use a 'ptr to function'...)
+T.h:13: *****  ERROR at 'x': Each field name must be different
+T.h:17: *****  ERROR at 'a': You may not have a variable with type 'void' since it has no specific size (Perhaps you can use a 'ptr to void'...)
+T.h:18: *****  ERROR at 'a': You may not have a variable with type 'anyType' since it has no specific size (Perhaps you can use a 'ptr to anyType'...)
+T.k:2: *****  ERROR at 'main': There is no prototype for the 'main' function in the header file
+T.k:13: *****  ERROR at 'TEN': There is no function with this name (nor is there a variable with this name known at this point)
+T.k:14: *****  ERROR at 'Object': There is no function with this name (nor is there a variable with this name known at this point)
+T.k:15: *****  ERROR at 2.5: The stopping value in this FOR statement does not have the correct type
+T.k:0:              The type of the expression is: double
+T.k:0:              The expected type is: int
+T.k:17: *****  ERROR at TRUE: Primitive I_NOT_ZERO expects its argument to be of type int
+T.k:0:              The type of the expression is: bool
+T.k:0:              The expected type is: int
+T.k:18: *****  ERROR at 1.5: Primitive I_IS_ZERO expects its argument to be of type int
+T.k:0:              The type of the expression is: double
+T.k:0:              The expected type is: int
+T.k:19: *****  ERROR at SUPER: Super may only be used within a method, not within a function
+T.k:20: *****  ERROR at '0': This count expression must be greater than zero
+T.k:21: *****  ERROR at "-": This count expression must be greater than zero
+T.k:21: *****  ERROR at 'a': In this array assignment statement, the sizes of the array are not the same
+T.k:12:              The type of the left-hand side is: array [3] of int
+T.k:21:              The type of the right-hand side is: array [1] of int
+T.k:22: *****  ERROR at 'i': This is an array constructor for an array with a known size but I cannot evaluate this count expression at compile-time
+T.k:22: *****  ERROR at NEW: This is an array constructor for an array with a known size but the number of initial values you have provided is incorrect
+T.k:22: *****  ERROR at NEW: A NEW ARRAY constructor requires that the number of array elements be computable at compile-time
+T.k:23: *****  ERROR at NEW: A NEW ARRAY constructor requires that the number of array elements be computable at compile-time
+T.k:25: *****  ERROR at 'i': This method/function does not return a value, yet one is provided in this RETURN statement
+
+**********  30 errors detected!  **********

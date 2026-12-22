@@ -1,0 +1,40 @@
+crashes: it looks for a field in a copy of the record, which has no table of them
+--- T.h
+header T
+  class Object
+    methods
+      hash () returns int
+  endClass
+  class Pair [T: anyType]
+    superclass Object
+    fields
+      both: record
+              first: ptr to T
+              second: int
+            endRecord
+    methods
+      set (n: int)
+  endClass
+  functions
+    run (pair: ptr to Pair [int])
+endHeader
+--- T.k
+code T
+  function run (pair: ptr to Pair [int])
+    var
+      i: int
+      p: ptr to bool
+      pair.both.second = 4
+      p = pair.both.first
+      i = pair.both.third
+      pair.both = new record first: ptr to int second: int endRecord
+                      {first = null, second = true}
+      i = true
+    endFunction
+  behavior Pair
+    method set (n: int)
+        self.both.second = n
+        self.both.first = n
+      endMethod
+  endBehavior
+endCode

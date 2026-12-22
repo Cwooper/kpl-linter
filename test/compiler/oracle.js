@@ -19,27 +19,44 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
+const CRASHES = ["SIGSEGV", "SIGFPE"];
+
+// It needs a few milliseconds.  On some syntax errors it loops forever, and can
+// take a gigabyte of memory each second.
+const TIMEOUT = 1000;
+
 let scratch;
 
-/** Returns { text, crashed }. */
+function makeScratch() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "kpl-oracle-"));
+  process.on("exit", () => fs.rmSync(directory, { recursive: true }));
+  return directory;
+}
+
+/** Returns { text, end }, where "end" is "exit", "crash", or "hang". */
 function runCompiler(compiler, { name, files, unsafe }) {
   // A directory per case is enough: its mutations have the same files.
-  scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "kpl-oracle-"));
+  scratch ??= makeScratch();
   const directory = path.join(scratch, name);
   fs.mkdirSync(directory, { recursive: true });
   for (const [file, text] of Object.entries(files)) {
     // This version of the compiler reads "T.c", not "T.k".
     fs.writeFileSync(path.join(directory, file.replace(/\.k$/, ".c")), text);
   }
-  const { stderr, signal } = spawnSync(
-    compiler,
+  const { stderr, signal, error } = spawnSync(
+    path.resolve(compiler),
     ["T", ...(unsafe ? ["-unsafe"] : [])],
-    { cwd: directory, encoding: "latin1", timeout: 5000 }
+    { cwd: directory, encoding: "latin1", timeout: TIMEOUT }
   );
-  return {
-    text: stderr.replace(/^(\w+)\.c:/gm, "$1.k:"),
-    crashed: signal !== null,
-  };
+  const text = stderr?.replace(/^(\w+)\.c:/gm, "$1.k:");
+  if (error?.code === "ETIMEDOUT" || signal === "SIGKILL") {
+    return { text, end: "hang" };
+  } else if (error) {
+    throw error;
+  } else if (signal && !CRASHES.includes(signal)) {
+    throw new Error(`${name}: the compiler ended with ${signal}`);
+  }
+  return { text, end: signal ? "crash" : "exit" };
 }
 
 module.exports = { runCompiler };
