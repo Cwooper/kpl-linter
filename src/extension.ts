@@ -1,6 +1,6 @@
 // src/extension.ts
 import * as vscode from "vscode";
-import { BlitzFormatter } from "./formatters/blitzFormatter";
+import { BlitzFormattingProvider } from "./formatters/blitzFormattingProvider";
 import { BlitzLanguageService } from "./providers/blitzLanguageService";
 import {
   BlitzCompletionProvider,
@@ -42,11 +42,10 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   // Blitz assembly
-  const blitzFormatter = new BlitzFormatter();
   context.subscriptions.push(
     vscode.languages.registerDocumentFormattingEditProvider(
       "blitz-asm",
-      blitzFormatter
+      new BlitzFormattingProvider()
     )
   );
 

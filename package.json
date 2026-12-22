@@ -79,7 +79,8 @@
     "configurationDefaults": {
       "[blitz-asm]": {
         "editor.tabSize": 8,
-        "files.insertFinalNewline": true
+        "files.insertFinalNewline": true,
+        "editor.insertSpaces": false
       },
       "[kpl]": {
         "editor.tabSize": 2,

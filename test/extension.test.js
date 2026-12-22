@@ -439,6 +439,31 @@ test("a document is formatted with the settings, not with a guess", () => {
   editor.close(code);
 });
 
+test("Blitz assembly is formatted with the settings as well", () => {
+  const source = editor.open(
+    path.join(os.tmpdir(), "layout.s"),
+    "\tnop\n  add  r1, r2,r3\n",
+    "blitz-asm"
+  );
+  const edits = () =>
+    editor.providers["blitz-asm format"]
+      .provideDocumentFormattingEdits(source, { tabSize: 6, insertSpaces: true })
+      .map(({ range: { start, end }, newText }) => [
+        ...[start.line, start.character, end.line, end.character, newText],
+      ]);
+  editor.configure("editor.indentSize", "tabSize");
+  editor.configure("editor.tabSize", 8);
+  editor.configure("editor.insertSpaces", false);
+  assert.deepEqual(edits(), [
+    [1, 0, 1, 2, "\t"],
+    [1, 5, 1, 7, "\t"],
+    [1, 10, 1, 11, ""],
+  ]);
+  editor.configure("editor.insertSpaces", true);
+  assert.deepEqual(edits()[0], [0, 0, 0, 1, " ".repeat(8)]);
+  editor.close(source);
+});
+
 const blitz = (file) =>
   (editor.collections["blitz-asm"].get(file) ?? []).map((d) => d.message);
 const openBlitz = (name, content, scheme) =>
