@@ -6,16 +6,25 @@ import {
   quoted,
 } from "../shared/wording";
 import type { Analysis } from "./analysis";
-import type { Expression, Segment } from "./assembler/expressions";
+import { assemble } from "./assembler/assembler";
+import {
+  AsmSymbol,
+  Base,
+  baseOf,
+  Expression,
+  partsOf,
+  Segment,
+} from "./assembler/expressions";
 import type { Token } from "./assembler/lexer";
 import { FORMS, Operation, OPERATIONS } from "./assembler/operations";
 import type { Statement } from "./assembler/parser";
 import type { Message, Report, Span } from "./assembler/reporting";
-import { Element, inExpression, nextElements } from "./operands";
+import { Element, inExpression, nextElements, NO_LABEL } from "./operands";
 import {
+  NOT_HERE,
   OTHER_DIRECTIVES,
   OTHER_INSTRUCTIONS,
-  registerHint,
+  registerMeant,
 } from "./otherAssemblers";
 
 export interface Wording {
@@ -122,6 +131,29 @@ function withHint(message: string, hint: string | undefined): Wording {
   return { message: hint ? `${message}\n${hint}` : message };
 }
 
+/**
+ * What the assembler makes of a line: whether it has all that it needs, and the
+ * first token that is wrong.
+ */
+function tryLine(line: string): { complete: boolean; wrong?: Token } {
+  // Registers in uppercase have an error of their own.
+  const written = line
+    .slice(0, 500)
+    .replace(/\b[RF]\d+\b/g, (register) => register.toLowerCase());
+  const { statements, reports } = assemble(`\t.text\n${written}\n`, {
+    keepGoing: true,
+  });
+  return {
+    complete: statements.every(({ complete }) => complete),
+    wrong: reports.find(({ found }) => found)?.found,
+  };
+}
+
+function isCorrect(line: string): boolean {
+  const { complete, wrong } = tryLine(line);
+  return complete && !wrong;
+}
+
 function listed(items: readonly string[], word: "and" | "or"): string {
   const last = items[items.length - 1];
   if (items.length < 3) {
@@ -134,6 +166,12 @@ function listed(items: readonly string[], word: "and" | "or"): string {
 
 function wrongCharacter(p: Place): Wording {
   const char = String.fromCodePoint(p.marked.codePointAt(0) ?? 0);
+  if (/[\u2013\u2014]/.test(char) && !canBeMinus(p)) {
+    return withHint(
+      `The character '${char}' is not allowed here`,
+      HOW_TO_COMMENT
+    );
+  }
   const message = illegalCharacter(char, p.report.inserted);
   return withHint(message, characterHint(char, p));
 }
@@ -142,12 +180,10 @@ function characterHint(char: string, p: Place): string | undefined {
   const rest = p.analysis.restOfLine(p.report.start).slice(1);
   switch (char) {
     case ";":
-      if (!rest.trim()) {
+      if (/^\s*(!|$)/.test(rest)) {
         return "Lines do not end with ';'";
       }
-      return OPERATIONS.has(/^\s*([\w.]*)/.exec(rest)![1])
-        ? ONE_PER_LINE
-        : HOW_TO_COMMENT;
+      return isCorrect(rest.split(";")[0]) ? ONE_PER_LINE : HOW_TO_COMMENT;
     case "#":
       if (/^\s*define\b/.test(rest)) {
         return HOW_TO_DEFINE;
@@ -179,6 +215,20 @@ function isAtOperand(p: Place): boolean {
   );
 }
 
+/** A dash is as often the start of a comment. */
+function canBeMinus(p: Place): boolean {
+  const { statement, analysis } = p;
+  if (!statement) {
+    return false;
+  }
+  const line = analysis.restOfLine(statement.start);
+  return (
+    isAtOperand(p) ||
+    (p.token(-1)?.kind === "register" && p.token(-2)?.kind === "[") ||
+    isCorrect(line.replace(/[\u2013\u2014]/g, "-"))
+  );
+}
+
 function wrongCharacterInString(p: Place): Wording {
   const { inserted } = p.report;
   if (inserted === "0x09") {
@@ -195,7 +245,12 @@ function notOneCharacter(p: Place): Wording {
     const char = String.fromCodePoint(marked.codePointAt(1)!);
     return { message: illegalCharacter(char, "") };
   }
-  return { message: LEXICAL["Expecting closing quote in character constant"] };
+  return {
+    message:
+      p.operation?.shape === "string"
+        ? LEXICAL["Expecting closing quote in character constant"]
+        : "Single quotes hold one character, as in 'a'",
+  };
 }
 
 /** What starts a comment in other languages, if that is what is here. */
@@ -204,12 +259,16 @@ function foreignComment(p: Place): Wording | undefined {
   // In "5 // Five" the first one can be a division.
   const isSecond = before?.kind === "/" && before.end === found.start;
   const { start } = isSecond ? before : found;
-  const comment = /^(\/\/+|\/\*+|--+(?=\s|$))/.exec(
-    p.analysis.restOfLine(start)
-  );
+  const rest = p.analysis.restOfLine(start);
+  const comment = /^(\/\/+|\/\*+|--+(?=\s|$))/.exec(rest);
   return comment
     ? {
-        message: `Expected '!' to start a comment, but found '${comment[1]}'`,
+        ...withHint(
+          `Expected '!' to start a comment, but found '${comment[1]}'`,
+          /^\/\*.*?\*\/\s*[^\s!]/.test(rest)
+            ? "A comment goes on to the end of the line"
+            : undefined
+        ),
         span: { start, end: Math.max(p.report.end, start + comment[1].length) },
       }
     : undefined;
@@ -224,7 +283,6 @@ function unknownWord(p: Place, token: Token): Wording {
   const i = analysis.indexAt(token.start);
   const isAfterLabel = analysis.tokens[i - 1]?.kind === ":";
   const next = analysis.tokens[i + 1];
-  const isAlone = next.kind === "endOfLine" || next.kind === "endOfFile";
   const isDirective = word.startsWith(".") && next.kind !== ":";
   const after = isAfterLabel
     ? ` after '${analysis.textOf(analysis.tokens[i - 2])}:'`
@@ -237,7 +295,7 @@ function unknownWord(p: Place, token: Token): Wording {
   const message = `Expected ${what}${after}, but found ${quoted(word)}`;
 
   if (isDirective) {
-    const names = namesOf(({ kind }) => kind === "directive");
+    const names = [...OPERATIONS.keys()].filter((name) => name.startsWith("."));
     return withHint(
       message,
       OTHER_DIRECTIVES.get(word.toLowerCase()) ??
@@ -248,27 +306,93 @@ function unknownWord(p: Place, token: Token): Wording {
   } else if (/^equ$/i.test(analysis.textOf(next))) {
     return withHint(message, HOW_TO_DEFINE);
   }
-  const needsColon = isAfterLabel
-    ? undefined
-    : `A label needs a ':' after it, as in '${word.slice(0, 40)}:'`;
-  if (next.kind === "operation") {
-    return withHint(message, needsColon);
+  const isAlone = next.kind === "endOfLine" || next.kind === "endOfFile";
+  const label = isAfterLabel ? undefined : missingColon(word, next, analysis);
+  const other = OTHER_DIRECTIVES.get(`.${word.toLowerCase()}`);
+  if (next.operation) {
+    return withHint(message, label ?? other);
   }
-  const names = namesOf(
-    ({ kind, shape }) => kind !== "directive" && isAlone === (shape === "none")
-  );
-  const other = isAlone
-    ? undefined
-    : OTHER_INSTRUCTIONS.get(word.toLowerCase());
-  const meant = other ?? misspelled(word, names);
   return withHint(
     message,
-    didYouMean(meant) ?? (isAlone ? needsColon : undefined)
+    operationMeant(word, analysis.restOfLine(token.end), isAlone) ??
+      (!isAlone ? other : NOT_HERE.has(word.toLowerCase()) ? undefined : label)
   );
 }
 
-function namesOf(isWanted: (operation: Operation) => boolean): string[] {
-  return [...OPERATIONS.values()].filter(isWanted).map(({ name }) => name);
+function missingColon(
+  word: string,
+  next: Token,
+  { assembly }: Analysis
+): string | undefined {
+  const isDefined = assembly.symbols.get(word)?.base !== undefined;
+  if (isDefined || (next.operation && NO_LABEL.has(next.operation.name))) {
+    return undefined;
+  }
+  const name = word.slice(0, 40);
+  return name.includes(".")
+    ? `A label needs a ':' after it and no '.' in it, as in '${name.replace(
+        /\./g,
+        "_"
+      )}:'`
+    : `A label needs a ':' after it, as in '${name}:'`;
+}
+
+/** What someone meant who wrote another word, given what is after it. */
+function operationMeant(
+  word: string,
+  rest: string,
+  isAlone: boolean
+): string | undefined {
+  const lowercase = word.toLowerCase();
+  const isPossible = ({ shape }: Operation) => isAlone === (shape === "none");
+  const operands = rest.split(";")[0];
+  /** Undefined if the operands are not those of the operation. */
+  const fit = ({ name }: Operation) => {
+    const { complete, wrong } = tryLine(`${name} ${operands}`);
+    return complete
+      ? wrong
+        ? "too much"
+        : "all"
+      : !wrong || wrong.kind === "endOfLine"
+      ? "so far"
+      : undefined;
+  };
+  const same = OPERATIONS.get(lowercase);
+  if (same && isPossible(same)) {
+    return didYouMean(same.name);
+  }
+  const directive = OPERATIONS.get(`.${lowercase}`);
+  if (directive && isPossible(directive) && fit(directive)) {
+    return didYouMean(directive.name);
+  }
+
+  const found = OPERATIONS.get(OTHER_INSTRUCTIONS.get(lowercase) ?? "");
+  const other = found && isPossible(found) ? found : undefined;
+  const otherFit = other && fit(other);
+  if (other && otherFit === "all") {
+    const hint = didYouMean(other.name)!;
+    return ["arithmetic", "move"].includes(other.shape)
+      ? `${hint} The result goes into the last operand`
+      : hint;
+  }
+  const close = [...OPERATIONS.values()].filter(
+    (operation) =>
+      operation.kind !== "directive" &&
+      isPossible(operation) &&
+      misspelled(word, [operation.name]) !== undefined &&
+      !NOT_HERE.has(lowercase)
+  );
+  const closest = (fits: (operation: Operation) => boolean) =>
+    misspelled(
+      word,
+      close.filter(fits).map(({ name }) => name)
+    );
+  const meant = closest((o) => fit(o) === "all") ?? closest((o) => !!fit(o));
+  if (other && (otherFit || !meant)) {
+    const how = other.shape === "jump" ? howToJump(other) : formsOf(other);
+    return `${didYouMean(other.name)} ${how}`;
+  }
+  return didYouMean(meant);
 }
 
 /** Stricter than for names: most short words are close to some op-code. */
@@ -300,7 +424,10 @@ function noOperation(p: Place): Wording {
     if (next === ":") {
       hint = `'${p.marked}' is a register, so it cannot be a label`;
     } else if (next === "=") {
-      hint = "'mov' and 'set' put a value into a register";
+      hint =
+        token.kind === "register"
+          ? "'mov' and 'set' put a value into a register"
+          : "'fload' puts a number from memory into this register";
     }
   } else if (token.kind === "=" && before) {
     hint = "The name of a constant has no ':' after it, as in 'SIZE = 100'";
@@ -313,14 +440,16 @@ function noOperation(p: Place): Wording {
 }
 
 function wrongPeriod(p: Place): Wording {
-  const { statement, report, analysis } = p;
-  return statement?.kind === "unknown" && statement.start === report.start
-    ? unknownWord(p, statement.token)
-    : {
-        message: `The name ${quoted(
-          analysis.textOf(report)
-        )} cannot have a '.' in it`,
-      };
+  const { statement, report } = p;
+  if (statement?.kind === "unknown" && statement.start === report.start) {
+    return unknownWord(p, statement.token);
+  } else if (/^\.\d+(e\d*)?$/i.test(p.marked) && p.token(-1)?.kind !== "real") {
+    return floatingPoint(
+      p,
+      "Missing a digit before the decimal point, as in '0.5'"
+    );
+  }
+  return { message: `The name ${quoted(p.marked)} cannot have a '.' in it` };
 }
 
 // -------------------------------------------------------------- Operands
@@ -331,7 +460,7 @@ const DESCRIPTIONS: Record<Element, string> = {
   value: "a value",
   label: "a label",
   string: 'a string in "..."',
-  constant: "a number with a decimal point, such as 1.5,",
+  constant: "a floating-point number, such as 1.5,",
   name: "a name",
   endOfLine: "the end of the line",
   ",": "','",
@@ -401,19 +530,21 @@ function operandHint(
     before?.kind === "integer" &&
     before.end === found.start
   ) {
-    return "A number is decimal, such as 26, or hex, such as 0x1a";
-  } else if (found.kind === "name" && next.includes("register")) {
-    const hint = registerHint(text);
-    if (hint) {
-      return hint;
-    }
+    return operation?.shape === "jump"
+      ? "A label cannot start with a digit"
+      : "A number is decimal, such as 26, or hex, such as 0x1a";
   }
-  if (found.operation && next.every((element) => element === "endOfLine")) {
-    return ONE_PER_LINE;
+  const register = found.kind === "name" ? registerMeant(text) : undefined;
+  if (register && next.includes(register.kind)) {
+    return register.hint;
+  } else if (found.operation && next.every((e) => e === "endOfLine")) {
+    return isCorrect(analysis.restOfLine(found.start))
+      ? ONE_PER_LINE
+      : undefined;
   } else if (!operation) {
     return undefined;
   } else if (operation.kind === "directive") {
-    return directiveHint(operation, found);
+    return directiveHint(p, operation, found);
   }
   const isInExpression =
     next.length === 1 &&
@@ -433,27 +564,47 @@ function isOperation({ name, kind }: Operation): string {
 }
 
 function directiveHint(
+  { analysis }: Place,
   { name, shape }: Operation,
-  { kind }: Token
+  { kind, end }: Token
 ): string | undefined {
   if (name === ".align") {
     return "'.align' always goes to a multiple of 4 bytes";
-  } else if (kind === "," && shape !== "none") {
+  } else if (kind !== "," || shape === "none") {
+    return undefined;
+  } else if (name === ".skip") {
+    return "'.skip' has only the number of bytes";
+  }
+  const canGoOn = (directive: string) => {
+    const { complete, wrong } = tryLine(
+      `${directive} ${analysis.restOfLine(end)}`
+    );
+    return complete && (!wrong || wrong.kind === ",");
+  };
+  if (canGoOn(name)) {
     const what = shape === "symbol" ? "name" : "value";
     return `Each '${name}' has one ${what}; the next one needs its own line`;
+  } else if (shape === "string" && canGoOn(".byte")) {
+    return "Use '.byte' on the next line for a number";
+  } else if (/^\.(byte|word)$/.test(name) && canGoOn(".ascii")) {
+    return "Use '.ascii' on the next line for a string";
   }
   return undefined;
 }
 
 function instructionHint(
   p: Place,
-  { name, shape }: Operation,
+  operation: Operation,
   found: Token
 ): string | undefined {
   const { analysis } = p;
+  const { shape } = operation;
   const before = p.token(-1);
   if (["load", "store", "loadFloat", "storeFloat"].includes(shape)) {
     const [after, second] = [p.token(1), p.token(2)];
+    const text = analysis.textOf(found);
+    const base = analysis.assembly.symbols.get(text)?.base;
+    const isAddress = base !== undefined && base !== "absolute";
     if (
       found.kind === "-" &&
       before?.kind === "register" &&
@@ -463,7 +614,7 @@ function instructionHint(
       const [base, offset] = [before, after].map((t) => analysis.textOf(t));
       return `A negative offset is written as in '[${base}+-${offset}]'`;
     } else if (
-      (found.kind === "integer" || found.kind === "name") &&
+      (found.kind === "integer" || (found.kind === "name" && !isAddress)) &&
       (after?.kind === "(" || after?.kind === "[") &&
       second?.kind === "register"
     ) {
@@ -471,18 +622,50 @@ function instructionHint(
       return `An address with an offset is written as in '[${base}+${offset}]'`;
     } else if (
       found.kind === "name" &&
+      !registerMeant(text) &&
       (before?.kind === "[" || p.expected.includes("["))
     ) {
-      return `The address has to be in a register; 'set ${analysis.textOf(
-        found
-      )},r1' puts it into r1`;
+      const register = unusedRegister(p);
+      return (
+        "The address has to be in a register; " +
+        `if ${register} is free, 'set ${text},${register}' puts it there`
+      );
     }
   } else if (shape === "move" && found.kind === "[") {
-    return "Use 'load' or 'store' to read or write memory";
-  } else if (shape === "jump" && name.startsWith("b") && found.kind === ",") {
-    return `'${name}' takes only a label; it uses the result of an earlier 'cmp'`;
+    return p.written.length === 0
+      ? "Use 'load' to read memory"
+      : "Use 'store' to write memory";
+  } else if (
+    shape === "set" &&
+    found.kind === "register" &&
+    p.token(2)?.kind === "register"
+  ) {
+    return COPY_REGISTER;
+  } else if (shape === "jump" && found.kind === ",") {
+    return howToJump(operation);
   }
   return undefined;
+}
+
+const COPY_REGISTER = "Use 'mov' to copy a register";
+
+const AFTER_COMPARE = new Set(["be", "bne", "bl", "ble", "bg", "bge"]);
+
+function howToJump({ name }: Operation): string {
+  const compares = AFTER_COMPARE.has(name)
+    ? ", and uses the result of an earlier 'cmp'"
+    : "";
+  return `'${name}' has one operand, where to jump${compares}`;
+}
+
+/** One that the line does not name. */
+function unusedRegister({ analysis, statement }: Place): string {
+  const { tokens } = analysis;
+  const { start, end } = statement!;
+  const used = tokens
+    .slice(analysis.indexAt(start), analysis.indexAt(end))
+    .map((token) => analysis.textOf(token));
+  return ["r1", "r2", "r3"].find((name) => !used.includes(name)) ?? "r4";
 }
 
 /** In the words of the messages, not in those of the instruction set. */
@@ -501,7 +684,7 @@ function formsOf({ name, shape }: Operation): string {
 function wrongLength(p: Place): Wording {
   const { length } = p.token(0)!.text;
   const hint =
-    p.operation?.kind === "directive" && p.written.length === 0
+    /^\.(byte|word)$/.test(p.operation?.name ?? "") && !p.written.length
       ? "Use '.ascii' for the characters of a string"
       : undefined;
   return withHint(
@@ -551,23 +734,94 @@ function undefinedName(p: Place): Wording {
   const { symbols } = p.analysis.assembly;
   const { base, imported } = symbols.get(name)!;
   if (base !== undefined || imported) {
-    return noValueYet(name);
+    return noValueYet(p, name);
   }
-  const known = [...symbols.values()].filter((s) => s.base || s.imported);
+  return withHint(`${quoted(name)} is not defined`, nameMeant(p, name));
+}
+
+function nameMeant(p: Place, name: string): string | undefined {
+  const { analysis, operation, statement, written } = p;
+  const register = registerMeant(name);
+  if (register) {
+    const { kind, hint } = register;
+    const after = operation
+      ? nextElements(operation.shape, [...written, { ...p.token(0)!, kind }])
+      : [];
+    const next = p.token(1)!.kind;
+    if (
+      after.includes(next === "endOfFile" ? "endOfLine" : (next as Element))
+    ) {
+      return hint;
+    } else if (operation?.shape === "set" && kind === "register") {
+      return COPY_REGISTER;
+    } else if (/\d/.test(name)) {
+      return "A register cannot be here";
+    }
+  }
+  const { symbols } = analysis.assembly;
+  // If it were imported, it would be relative to itself.
+  const itself = symbols.get(name)!;
+  const possible = possibleBases(p, itself);
+  const isKnown = ({ base, imported, definition }: AsmSymbol) =>
+    (base !== undefined || imported) &&
+    possible.has(base ?? itself) &&
+    // It needs the value at once.
+    (operation?.name !== ".skip" || definition!.start < statement!.start);
+  const known = [...symbols.values()].filter(isKnown);
   const meant = closestName(
     name,
     known.map((symbol) => symbol.name)
   );
-  return withHint(
-    `${quoted(name)} is not defined`,
-    registerHint(name) ??
-      didYouMean(meant) ??
-      `If it is in another file, add '.import ${name.slice(0, 40)}'`
+  return (
+    didYouMean(meant) ??
+    (possible.has(itself)
+      ? `If it is in another file, add '.import ${name.slice(0, 40)}'`
+      : undefined)
   );
 }
 
+/** What the name that a report is about can be relative to, where it is. */
+function possibleBases(
+  { statement, operation, report }: Place,
+  imported: AsmSymbol
+): ReadonlySet<Base> {
+  const { expression, limit } = statement!;
+  const isAround = ({ start, end }: Expression) =>
+    start <= report.start && report.end <= end;
+  const outwards = partsOf(expression).filter(isAround).reverse();
+  const isPossible = (own: Base) => {
+    let base: Base | undefined = own;
+    for (const part of outwards) {
+      if (base === undefined) {
+        return false;
+      } else if (part.kind === "unary") {
+        base = part.operator === "+" ? base : baseOf("*", base, "absolute");
+      } else if (part.kind === "binary") {
+        const { operator, left, right } = part;
+        base = isAround(left)
+          ? baseOf(operator, base, right.base ?? "absolute")
+          : baseOf(operator, left.base ?? "absolute", base);
+      }
+    }
+    return operation?.name === ".skip"
+      ? base === "absolute"
+      : base !== undefined && !(limit === 24 && base === "absolute");
+  };
+  const all: Base[] = ["absolute", ".text", ".data", ".bss", imported];
+  return new Set(all.filter(isPossible));
+}
+
 /** Only .skip needs its value while the lines are read. */
-function noValueYet(name: string): Wording {
+function noValueYet(p: Place, name: string): Wording {
+  const { expression } = p.statement!;
+  const { base = "", imported } = p.analysis.assembly.symbols.get(name) ?? {};
+  if (expression?.kind === "symbol" && (imported || base !== "absolute")) {
+    return {
+      message: `Expected a number of bytes after '.skip', but ${quoted(
+        name
+      )} is an address`,
+    };
+  }
   return {
     message: `'.skip' needs a value that is known on this line, but ${quoted(
       name
@@ -664,22 +918,22 @@ const hex = (value: number, digits: number) =>
 
 function halfIgnored(p: Place): Wording {
   const value = p.statement?.expression?.value ?? 0;
+  const both = "Use 'set' for all 32 bits";
   if (p.operation?.name === "setlo") {
-    return {
-      message: `'setlo' uses only the lower 16 bits of this value, ${hex(
+    return withHint(
+      `'setlo' uses only the lower 16 bits of this value, ${hex(
         value & 0xffff,
         4
       )}`,
-    };
+      both
+    );
   }
   return withHint(
     `'sethi' uses only the upper 16 bits of this value, ${hex(
       value >>> 16,
       4
     )}`,
-    value >>> 16 === 0
-      ? `Did you mean ${hex(value << 16, 8)}?`
-      : "Use 'setlo' for the lower 16 bits"
+    value >>> 16 === 0 ? `Did you mean ${hex(value << 16, 8)}?` : both
   );
 }
 
@@ -704,6 +958,25 @@ function notALabel(p: Place): Wording {
 
 // ------------------------------------------------------------------- All
 
+function tooLargeNumber(p: Place): Wording {
+  const [second, before] = [p.token(-2), p.token(-1)];
+  const isAfterValue =
+    second && ["integer", "name", "string", ")"].includes(second.kind);
+  return withHint(
+    "This number is too large; the largest is 2147483647",
+    p.marked === "2147483648" && before?.kind === "-" && !isAfterValue
+      ? "Write -2147483648 as 0x80000000"
+      : undefined
+  );
+}
+
+/** Only one directive takes these, so elsewhere no digit helps. */
+function floatingPoint(p: Place, message: string): Wording {
+  return p.operation?.shape === "floatConstant"
+    ? { message }
+    : { message: "Only '.double' can have a floating-point number" };
+}
+
 const UNCLOSED = "This string has no closing '\"'";
 const HEX_DIGITS = "Missing two hex digits after '\\x'";
 const ESCAPED = "Missing a character after '\\'";
@@ -722,10 +995,12 @@ const WORDINGS: Record<Message, string | ((place: Place) => Wording)> = {
   }),
   "Unexpected period within identifier": wrongPeriod,
   "Expecting closing quote in character constant": notOneCharacter,
-  "At least one digit is required after decimal":
-    "Missing a digit after the decimal point, as in '1.0'",
+  "At least one digit is required after decimal": (p) =>
+    floatingPoint(p, "Missing a digit after the decimal point, as in '1.0'"),
+  "Expecting exponent numerals": (p) =>
+    floatingPoint(p, LEXICAL["Expecting exponent numerals"]),
   "Integer out of range (0..2147483647); use 0x80000000 for -2147483648":
-    "This number is too large; the largest is 2147483647",
+    tooLargeNumber,
   "A lone %s is not a valid token": ({ report: { inserted } }) => ({
     message: `Expected ${
       inserted === "<" ? "'<<'" : "'>>' or '>>>'"
@@ -755,14 +1030,14 @@ const WORDINGS: Record<Message, string | ((place: Place) => Wording)> = {
   "A label is not allowed on %s": ({ report: { inserted } }) =>
     withHint(
       `A label cannot be on the same line as '${inserted}'`,
-      "Put it on a line of its own"
+      "Put it on a line of its own after this one"
     ),
   "%s takes no operands": wrongOperand,
   "Expecting string after .ascii": wrongOperand,
   "Expecting a floating point constant": wrongOperand,
   "Expecting symbol after %s": wrongOperand,
   ".skip expression may not use symbols defined after it": (p) =>
-    noValueYet(p.marked),
+    noValueYet(p, p.marked),
   "The .skip expression must evaluate to an absolute value": ({
     statement,
   }) => ({
@@ -827,7 +1102,7 @@ const WORDINGS: Record<Message, string | ((place: Place) => Wording)> = {
     withHint(
       "Expected this instruction at a multiple of 4 bytes, but it is " +
         `${count(statement!.address & 3, "byte")} past one`,
-      "'.align' on the line before it skips to the next multiple"
+      "Put '.align' after the data before it, above any label"
     ),
   "In SETLO, the data exceeds 16 bits in length": halfIgnored,
   "In SETHI, the data appears to be in the form 0x1234 instead of 0x12340000 as expected":

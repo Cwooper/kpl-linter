@@ -70,7 +70,7 @@ for (const [line, message, hint] of [
   ["mov r1,{'a'}", "Expected a register after ',', but found 'a'"],
   [
     ".double {5}",
-    "Expected a number with a decimal point, such as 1.5, after '.double', but found '5'",
+    "Expected a floating-point number, such as 1.5, after '.double', but found '5'",
   ],
   ["x = (1 + 2{}", "Expected ')' after '2', but found the end of the line"],
   ["x = 2 * ({}", "Expected a value after '(', but found the end of the line"],
@@ -139,7 +139,6 @@ for (const [line, message, hint] of [
     "Expected an instruction after 'x:', but found 'laod'",
     "'load'?",
   ],
-  ["{rte}", "Expected an instruction or a label, but found 'rte'", "'ret'?"],
   [
     "load [r2{-}4],r1",
     "Expected ']' or '+' after 'r2', but found '-'",
@@ -147,7 +146,6 @@ for (const [line, message, hint] of [
   ],
   ["load {4}[r2],r1", "Expected '[' after 'load', but found '4'", "'[r2+4]'"],
   ["store r1,{4}(r2)", "Expected '[' after ',', but found '4'", "'[r2+4]'"],
-  ["load {x},r1", "Expected '[' after 'load', but found 'x'", "'set x,r1'"],
   [
     "be r1{,}r2,x",
     "Expected '+' or the end of the line after 'r1', but found ','",
@@ -210,10 +208,9 @@ for (const [line, message, hint] of [
 
   // Characters and names.
   ["{.L1}: nop", "The name '.L1' cannot have a '.' in it"],
-  [
-    "mov {'a}b',r1",
-    "Single quotes hold one character, as in 'a'; use \"...\" for a string",
-  ],
+  [".double {.5}", "Missing a digit before the decimal point, as in '0.5'"],
+  ["mov {.5},r1", "Only '.double' can have a floating-point number"],
+  ["mov {'a}b',r1", "Single quotes hold one character, as in 'a'"],
   ["mov {'\u00e9}',r1", "The character '\u00e9' is not allowed here"],
   [".ascii {\u201c}a\u201d", "Use a plain '\"', not '\u201c'"],
   ["add{\u00a0}r1,r2,r3", "Use a plain space, not U+00A0"],
@@ -237,6 +234,10 @@ for (const [line, message, hint] of [
   ],
   ["jmp {0x10}", "Expected a label after 'jmp', but found the number 0x10"],
   [
+    ".skip {x}\nx:",
+    "Expected a number of bytes after '.skip', but 'x' is an address",
+  ],
+  [
     ".skip {SIZE}\nSIZE = 4",
     "'.skip' needs a value that is known on this line, but 'SIZE' only gets one later",
   ],
@@ -251,7 +252,6 @@ for (const [line, message, hint] of [
     "'fooo' is exported, but this file does not define it",
     "'foo1'?",
   ],
-  ["call {print}", "'print' is not defined", "'.import print'"],
   ["{x}: .data", "A label cannot be on the same line as '.data'"],
   [
     "nop\n{_entry}: nop",
@@ -274,6 +274,88 @@ for (const [line, message, hint] of [
     assert.ok(hint ? second?.includes(hint) : true, said);
   });
 }
+
+// Each has a mistake, a part of the hint, and what someone writes who follows it.
+const FOLLOWED = [
+  // Other words.
+  ["iret", "'reti'?", "reti"],
+  ["cli", "'cleari'?", "cleari"],
+  ["text", "'.text'?", ".text"],
+  ["word 5", "'.word'?", ".word 5"],
+  ["test [r1],r2", "'tset'?", "tset [r1],r2"],
+  ["bet 5,r1", "'set'?", "set 5,r1"],
+  ["addu r1,r2,r3", "result goes into the last", "add r1,r2,r3"],
+  ["lw r1,4(r2)", "'load [Ra+value],Rc'", "load [r2+4],r1"],
+  ["inc r1", "'add Ra,value,Rc'", "add r1,1,r1"],
+  ["beq r1,r2,x", "'be' has one operand", "cmp r1,r2\nbe x"],
+  ["bmi x", "'bns'?", "bns x"],
+  [".p2align 2", "Use only '.align'", ".align"],
+  ["global x", "'.export'", ".export x"],
+  ["loop.1 add r1,1,r1", "'loop_1:'", "loop_1: add r1,1,r1"],
+  ["y: .data", "after this one", ".data\ny:"],
+
+  // Comments.
+  ["nop ; add the numbers", "'!'", "nop ! add the numbers"],
+  ["nop ; x2: ret", "a line of its own", "nop\nx2: ret"],
+  ["nop; ! Nothing", "do not end with ';'", "nop ! Nothing"],
+  ["nop \u2014 nothing", "'!'", "nop ! nothing"],
+  ["mov 5,r1 \u2014 it is 5", "'!'", "mov 5,r1 ! it is 5"],
+  ["/* No */ nop", "to the end of the line", "! No\nnop"],
+
+  // Registers and memory.
+  ["store r1,x", "'set x,r2'", "set x,r2\nstore r1,[r2]"],
+  ["load [x+r1],r2", "'set x,r3'", "set x,r3\nload [r3+r1],r2"],
+  ["load x(r2),r1", "'set x,r3'", "set x,r3\nload [r3+r2],r1"],
+  ["load SIZE(r2),r1", "'[r2+SIZE]'", "load [r2+SIZE],r1"],
+  ["mov r1,[r2]", "'store'", "store r1,[r2]"],
+  ["set r1,r2", "'mov'", "mov r1,r2"],
+  ["set R1,r2", "'mov'", "mov r1,r2"],
+  ["fadd F1,f2,f3", "'f1'?", "fadd f1,f2,f3"],
+  ["be r1,r2,x", "an earlier 'cmp'", "cmp r1,r2\nbe x"],
+  ["bic r1,r2,x", "one operand, where to jump", "bic x"],
+
+  // Values.
+  ["set -2147483648,r1", "0x80000000", "set 0x80000000,r1"],
+  ["sethi 0x1234,r1", "0x12340000?", "sethi 0x12340000,r1"],
+  ["sethi 0x12345678,r1", "'set'", "set 0x12345678,r1"],
+  ["add r1,70000,r1", "'set'", "set 70000,r2\nadd r1,r2,r1"],
+  ['.byte 4,"hello"', "'.ascii' on the next line", '.byte 4\n.ascii "hello"'],
+  ['.ascii "abc",0', "'.byte' on the next line", '.ascii "abc"\n.byte 0'],
+  [".word 1,2", "its own line", ".word 1\n.word 2"],
+  [".skip 4,0", "only the number of bytes", ".skip 4"],
+  ["call print", "'.import print'", ".import print\ncall print"],
+  ["y = foo + 2", "'.import foo'", ".import foo\ny = foo + 2"],
+  ["y = SIZ * 2", "'SIZE'?", "y = SIZE * 2"],
+  ['.ascii "abc"\nf:\nret', "above any label", '.ascii "abc"\n.align\nf:\nret'],
+];
+
+test("following a hint gives a program without problems", () => {
+  const program = (line) => `\t.text\n${line}\n.align\nx: nop\nSIZE = 4\n`;
+  for (const [line, hint, followed] of FOLLOWED) {
+    const [{ message }] = diagnose(program(line));
+    assert.ok(message.split("\n")[1]?.includes(hint), `${line}: ${message}`);
+    assert.deepEqual(diagnose(program(followed)), [], followed);
+  }
+});
+
+test("there is no hint that would not help", () => {
+  for (const line of [
+    // They exist elsewhere, but do something else than what is close to them.
+    ...["slt r1,r2,r3", "nor r1,r2,r3", "bcc x", "fmov f1,f2", "main .text"],
+    // An address from another file cannot be there.
+    ...["y = foo * 2", ".skip foo", "y = 1 << (foo + 2)", "y = 1 - foo"],
+    // The only name that is close is a label.
+    "y = xy * 2",
+    "nop wait for it",
+    ".word 1,",
+    "x",
+  ]) {
+    const [{ message }] = diagnose(`\t.text\n${line}\nx: nop\nSIZE = 4\n`);
+    assert.ok(!message.includes("\n"), `${line}: ${message}`);
+  }
+  const [{ message }] = diagnose("\t.text\n\tjmp SIZ\nSIZE = 4\n");
+  assert.doesNotMatch(message, /SIZE/);
+});
 
 test("what is expected next is what the assembler takes", () => {
   /** Something to write, and the elements that it is one of. */

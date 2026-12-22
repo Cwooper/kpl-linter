@@ -35,6 +35,11 @@ const ELEMENTS = new Map(
   ])
 );
 
+/** These cannot be on a line with a label. */
+export const NO_LABEL: ReadonlySet<string> = new Set([
+  ...[".text", ".data", ".bss", ".align", ".export", ".import"],
+]);
+
 /** Whether a token is an operator that needs a value after it. */
 const OPERATORS = new Set<TokenKind>([
   ...(["+", "-", "~", "*", "/", "%"] as const),

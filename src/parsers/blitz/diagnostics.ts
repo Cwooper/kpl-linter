@@ -1,8 +1,9 @@
 import { byteOrderMark, quoted } from "../shared/wording";
 import type { Analysis } from "./analysis";
-import type {
+import {
   AsmSymbol,
   Expression,
+  partsOf,
   UnaryExpression,
 } from "./assembler/expressions";
 import type { Statement } from "./assembler/parser";
@@ -244,20 +245,6 @@ function whyZero(symbol: AsmSymbol | undefined): string {
 
 function isWritten({ references }: AsmSymbol): boolean {
   return references.some(({ role }) => role === "label" || role === "equate");
-}
-
-/** Not recursive, since "1+1+1+..." can be deeper than the stack. */
-function partsOf(expression: Expression | undefined): Expression[] {
-  const parts = expression ? [expression] : [];
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    if (part.kind === "unary") {
-      parts.push(part.operand);
-    } else if (part.kind === "binary") {
-      parts.push(part.left, part.right);
-    }
-  }
-  return parts;
 }
 
 function unaryIn(expression: Expression | undefined): UnaryExpression[] {

@@ -9,7 +9,8 @@ export const OTHER_INSTRUCTIONS: ReadonlyMap<string, string> = new Map(
     loadb: "lb lbu ldrb",
     store: "sw st str stw",
     storeb: "sb strb",
-    set: "li la lui lea",
+    set: "li la",
+    sethi: "lui",
     mov: "move movl movq mv cp",
     add: "addi addu addiu addl inc",
     sub: "subi subu subl dec",
@@ -22,23 +23,43 @@ export const OTHER_INSTRUCTIONS: ReadonlyMap<string, string> = new Map(
     sll: "shl lsl slli",
     srl: "shr lsr srli",
     sra: "sar asr srai",
-    cmp: "cmpl",
     btst: "test tst",
     jmp: "j b ba bra jump goto jr br",
-    call: "jal jalr bsr",
+    call: "jal jalr bsr bal",
+    ret: "return rts",
+    reti: "iret eret rte rti mret sret uret",
     be: "beq bz beqz je jz",
     bne: "bnz bnez jne jnz",
     bl: "blt jl",
     ble: "jle",
     bg: "bgt jg",
     bge: "jge",
+    bns: "bmi js",
+    bnc: "bpl jns",
     syscall: "int trap svc",
+    cleari: "cli",
+    seti: "sti",
+    wait: "hlt wfi",
+    debug: "halt break brk bkpt ebreak",
   }).flatMap(([name, others]) =>
     others.split(" ").map((other): [string, string] => [other, name])
   )
 );
 
+/** Not misspelled, but instructions of others that do something else. */
+export const NOT_HERE: ReadonlySet<string> = new Set(
+  (
+    "slt slti sltu seq sne nor nand ror rol bcs bcc bls bhs jbe " +
+    "ecall pusha popa"
+  ).split(" ")
+);
+
 const BYTES = "Use '.ascii'; it adds no '\\0', so write that at the end";
+
+const ALIGN = "Use only '.align'; it goes to a multiple of 4 bytes";
+const HALF = "There are only '.byte', for 8 bits, and '.word', for 32 bits";
+const CONSTANT = "A constant is defined as in 'SIZE = 100'";
+const READ_ONLY = "Data that never changes can go into '.text'";
 
 /** What to write instead, by the directive in lowercase. */
 export const OTHER_DIRECTIVES: ReadonlyMap<string, string> = new Map([
@@ -52,14 +73,23 @@ export const OTHER_DIRECTIVES: ReadonlyMap<string, string> = new Map([
   [".zero", "Use '.skip' to leave out a number of bytes"],
   [".long", "Use '.word' for a 32-bit value"],
   [".int", "Use '.word' for a 32-bit value"],
+  [".4byte", "Use '.word' for a 32-bit value"],
+  [".half", HALF],
+  [".hword", HALF],
+  [".short", HALF],
+  [".2byte", HALF],
+  [".dword", HALF],
+  [".quad", HALF],
   [".float", "Use '.double' for a floating-point number"],
   [".section", "The segments are '.text', '.data', and '.bss'"],
-  [".rodata", "Data that never changes can go into '.text'"],
+  [".rodata", READ_ONLY],
+  [".rdata", READ_ONLY],
   [".code", "Instructions go into the '.text' segment"],
-  [".equ", "A constant is defined as in 'SIZE = 100'"],
-  [".set", "A constant is defined as in 'SIZE = 100'"],
-  [".balign", "Use '.align'; it goes to a multiple of 4 bytes"],
-  [".p2align", "Use '.align'; it goes to a multiple of 4 bytes"],
+  [".equ", CONSTANT],
+  [".eqv", CONSTANT],
+  [".set", CONSTANT],
+  [".balign", ALIGN],
+  [".p2align", ALIGN],
 ]);
 
 const OTHER_REGISTERS = new Map([
@@ -69,12 +99,16 @@ const OTHER_REGISTERS = new Map([
 ]);
 
 /** For a name that looks like a register, but is none. */
-export function registerHint(name: string): string | undefined {
+export function registerMeant(
+  name: string
+): { kind: "register" | "floatRegister"; hint: string } | undefined {
   const lowercase = name.toLowerCase();
-  if ([...REGISTERS, ...FLOAT_REGISTERS].includes(lowercase)) {
-    return `Did you mean the register '${lowercase}'?`;
-  } else if (/^[rf]\d+$/.test(lowercase)) {
-    return "The registers are r0 to r15 and f0 to f15";
-  }
-  return OTHER_REGISTERS.get(lowercase);
+  const isKnown = [...REGISTERS, ...FLOAT_REGISTERS].includes(lowercase);
+  const hint = isKnown
+    ? `Did you mean the register '${lowercase}'?`
+    : /^[rf]\d+$/.test(lowercase)
+    ? "The registers are r0 to r15 and f0 to f15"
+    : OTHER_REGISTERS.get(lowercase);
+  const kind = /^f\d/.test(lowercase) ? "floatRegister" : "register";
+  return hint ? { kind, hint } : undefined;
 }

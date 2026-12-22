@@ -105,6 +105,23 @@ export type Expression =
   | BinaryExpression;
 
 /**
+ * An expression and all in it, each before its own parts.  Not recursive, since
+ * "1+1+1+..." can be deeper than the stack.
+ */
+export function partsOf(expression: Expression | undefined): Expression[] {
+  const parts = expression ? [expression] : [];
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (part.kind === "unary") {
+      parts.push(part.operand);
+    } else if (part.kind === "binary") {
+      parts.push(part.left, part.right);
+    }
+  }
+  return parts;
+}
+
+/**
  * Evaluates what has no value yet, and keeps the results in the expression.
  * Without a reporter, no errors are reported.
  */
@@ -237,13 +254,8 @@ function evaluateBinary(
   if (left.base === undefined || right.base === undefined) {
     return;
   }
-  if (right.base === "absolute") {
-    expression.base = left.base;
-  } else if (operator === "+" && left.base === "absolute") {
-    expression.base = right.base;
-  } else if (operator === "-" && left.base === right.base) {
-    expression.base = "absolute";
-  } else {
+  expression.base = baseOf(operator, left.base, right.base);
+  if (expression.base === undefined) {
     error(
       operator === "+"
         ? "Both operands to binary + may not be relative"
@@ -253,6 +265,20 @@ function evaluateBinary(
     return;
   }
   expression.value = calculate(operator, left.value, right.value);
+}
+
+/** What the result is relative to; undefined if the assembler has an error. */
+export function baseOf(
+  operator: BinaryOperator,
+  left: Base,
+  right: Base
+): Base | undefined {
+  if (right === "absolute" && (left === "absolute" || /[+-]/.test(operator))) {
+    return left;
+  } else if (operator === "+" && left === "absolute") {
+    return right;
+  }
+  return operator === "-" && left === right ? "absolute" : undefined;
 }
 
 /** In 32 bits. */

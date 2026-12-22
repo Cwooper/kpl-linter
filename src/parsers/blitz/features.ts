@@ -11,7 +11,7 @@ import {
 } from "./assembler/operations";
 import type { Statement } from "./assembler/parser";
 import type { Span } from "./assembler/reporting";
-import { inExpression, nextElements } from "./operands";
+import { inExpression, nextElements, NO_LABEL } from "./operands";
 
 // What the editor asks about a place in a file.  Nothing here depends on VS
 // Code, and all offsets are those of the editor.
@@ -361,10 +361,6 @@ function itemsAfter(
     }
   });
 }
-
-const NO_LABEL = new Set([
-  ...[".text", ".data", ".bss", ".align", ".export", ".import"],
-]);
 
 function operationItem(operation: Operation): Completion {
   const { name, kind, shape, description } = operation;
