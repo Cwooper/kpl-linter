@@ -217,15 +217,23 @@ function isAtOperand(p: Place): boolean {
 
 /** A dash is as often the start of a comment. */
 function canBeMinus(p: Place): boolean {
-  const { statement, analysis } = p;
-  if (!statement) {
+  const { statement, analysis, report } = p;
+  if (!statement || statement.kind === "unknown") {
     return false;
   }
+  const before = p.token(-1)?.kind ?? "";
+  const after = p.token(0)?.kind ?? "";
   const line = analysis.restOfLine(statement.start);
+  const isProse = /^.(\s[^!]*\b|\w+\s+)[a-z]{2}/i.test(
+    analysis.restOfLine(report.start)
+  );
   return (
     isAtOperand(p) ||
-    (p.token(-1)?.kind === "register" && p.token(-2)?.kind === "[") ||
-    isCorrect(line.replace(/[\u2013\u2014]/g, "-"))
+    (before === "register" && p.token(-2)?.kind === "[") ||
+    isCorrect(line.replace(/[\u2013\u2014]/g, "-")) ||
+    (["integer", "name", ")"].includes(before) &&
+      ["integer", "name", "("].includes(after) &&
+      !(isProse && p.expected.includes("endOfLine")))
   );
 }
 
@@ -344,55 +352,60 @@ function operationMeant(
   isAlone: boolean
 ): string | undefined {
   const lowercase = word.toLowerCase();
+  if (lowercase === "rte" && isAlone) {
+    return "Did you mean 'ret', to return from a call, or 'reti', from an interrupt?";
+  }
+  const [operands] = rest.split(";");
+  const swapped = operands.split("!")[0].split(",").reverse().join(",");
   const isPossible = ({ shape }: Operation) => isAlone === (shape === "none");
-  const operands = rest.split(";")[0];
-  /** Undefined if the operands are not those of the operation. */
-  const fit = ({ name }: Operation) => {
+  const isExact = ({ name }: Operation) => isCorrect(`${name} ${operands}`);
+  /** Whether the operands are right, but maybe too few or too many. */
+  const isClose = ({ name }: Operation) => {
     const { complete, wrong } = tryLine(`${name} ${operands}`);
-    return complete
-      ? wrong
-        ? "too much"
-        : "all"
-      : !wrong || wrong.kind === "endOfLine"
-      ? "so far"
-      : undefined;
+    return complete || !wrong || wrong.kind === "endOfLine";
   };
   const same = OPERATIONS.get(lowercase);
   if (same && isPossible(same)) {
     return didYouMean(same.name);
   }
   const directive = OPERATIONS.get(`.${lowercase}`);
-  if (directive && isPossible(directive) && fit(directive)) {
+  if (directive && isPossible(directive) && isClose(directive)) {
     return didYouMean(directive.name);
   }
 
   const found = OPERATIONS.get(OTHER_INSTRUCTIONS.get(lowercase) ?? "");
   const other = found && isPossible(found) ? found : undefined;
-  const otherFit = other && fit(other);
-  if (other && otherFit === "all") {
+  if (other && isExact(other)) {
     const hint = didYouMean(other.name)!;
     return ["arithmetic", "move"].includes(other.shape)
       ? `${hint} The result goes into the last operand`
       : hint;
   }
-  const close = [...OPERATIONS.values()].filter(
+  const candidates = [...OPERATIONS.values()].filter(
     (operation) =>
       operation.kind !== "directive" &&
       isPossible(operation) &&
       misspelled(word, [operation.name]) !== undefined &&
       !NOT_HERE.has(lowercase)
   );
-  const closest = (fits: (operation: Operation) => boolean) =>
-    misspelled(
-      word,
-      close.filter(fits).map(({ name }) => name)
-    );
-  const meant = closest((o) => fit(o) === "all") ?? closest((o) => !!fit(o));
-  if (other && (otherFit || !meant)) {
-    const how = other.shape === "jump" ? howToJump(other) : formsOf(other);
-    return `${didYouMean(other.name)} ${how}`;
+  const closest = (isWanted: (operation: Operation) => boolean) => {
+    const names = candidates.filter(isWanted).map(({ name }) => name);
+    return OPERATIONS.get(misspelled(word, names) ?? "");
+  };
+  const exact = closest(isExact);
+  if (exact && !(other && isClose(other))) {
+    return didYouMean(exact.name);
   }
-  return didYouMean(meant);
+  const meant = found
+    ? other
+    : closest(({ name }) => isCorrect(`${name} ${swapped}`)) ??
+      closest(isClose) ??
+      closest(() => !OTHER_DIRECTIVES.has(`.${lowercase}`));
+  if (!meant) {
+    return undefined;
+  }
+  const how = meant.shape === "jump" ? howToJump(meant) : formsOf(meant);
+  return `${didYouMean(meant.name)} ${how}`;
 }
 
 /** Stricter than for names: most short words are close to some op-code. */
@@ -744,17 +757,27 @@ function nameMeant(p: Place, name: string): string | undefined {
   const register = registerMeant(name);
   if (register) {
     const { kind, hint } = register;
+    const canBeHere =
+      operation && nextElements(operation.shape, written).includes(kind);
+    const hasNumber = /\d/.test(name);
     const after = operation
       ? nextElements(operation.shape, [...written, { ...p.token(0)!, kind }])
       : [];
     const next = p.token(1)!.kind;
     if (
+      (canBeHere || !hasNumber) &&
       after.includes(next === "endOfFile" ? "endOfLine" : (next as Element))
     ) {
       return hint;
-    } else if (operation?.shape === "set" && kind === "register") {
+    } else if (canBeHere && p.token(-1)?.kind === "+") {
+      return `${formsOf(operation)}. ${hint}`;
+    } else if (
+      operation?.shape === "set" &&
+      kind === "register" &&
+      !written.length
+    ) {
       return `${COPY_REGISTER}. ${hint}`;
-    } else if (/\d/.test(name)) {
+    } else if (hasNumber) {
       return "A register cannot be here";
     }
   }
@@ -814,8 +837,15 @@ function possibleBases(
 /** Only .skip needs its value while the lines are read. */
 function noValueYet(p: Place, name: string): Wording {
   const { expression } = p.statement!;
-  const { base = "", imported } = p.analysis.assembly.symbols.get(name) ?? {};
-  if (expression?.kind === "symbol" && (imported || base !== "absolute")) {
+  const { isCut, assembly } = p.analysis;
+  const { base, imported } = assembly.symbols.get(name) ?? {};
+  // It can be defined in the part that is not checked, or nowhere.
+  const isUnknown = isCut && !base && !imported;
+  if (
+    expression?.kind === "symbol" &&
+    !isUnknown &&
+    (imported || base !== "absolute")
+  ) {
     return {
       message: `Expected a number of bytes after '.skip', but ${quoted(
         name
@@ -825,7 +855,7 @@ function noValueYet(p: Place, name: string): Wording {
   return {
     message: `'.skip' needs a value that is known on this line, but ${quoted(
       name
-    )} only gets one later`,
+    )} ${isUnknown ? "has none here" : "only gets one later"}`,
   };
 }
 

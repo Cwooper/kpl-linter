@@ -115,6 +115,8 @@ function describeSymbol(symbol: AsmSymbol, analysis: Analysis) {
       ? `${isEquate ? "address" : "label"} in ${base}`
       : base || imported
       ? "from another file"
+      : analysis.isCut
+      ? "value not known"
       : statement
       ? "no value"
       : "not defined",

@@ -149,7 +149,12 @@ function firstMisaligned(
   if (misaligned.size === 0) {
     return first;
   }
-  const wrong = about(({ severity }) => severity === "error");
+  // A ".byte" is one byte whatever its value is, but may be meant as a list.
+  const wrong = about(
+    ({ severity, found, statement }) =>
+      severity === "error" &&
+      (found !== undefined || statement?.operation?.name !== ".byte")
+  );
   const isSizeKnown = (statement: Statement) => {
     const { kind, token, operation, complete } = statement;
     return operation?.kind === "directive"

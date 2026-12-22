@@ -27,7 +27,7 @@ export const OTHER_INSTRUCTIONS: ReadonlyMap<string, string> = new Map(
     jmp: "j b ba bra jump goto jr br",
     call: "jal jalr bsr bal",
     ret: "return rts",
-    reti: "iret eret rte rti mret sret uret",
+    reti: "iret eret rti mret sret uret",
     be: "beq bz beqz je jz",
     bne: "bnz bnez jne jnz",
     bl: "blt jl",
@@ -49,8 +49,9 @@ export const OTHER_INSTRUCTIONS: ReadonlyMap<string, string> = new Map(
 /** Not misspelled, but instructions of others that do something else. */
 export const NOT_HERE: ReadonlySet<string> = new Set(
   (
-    "slt slti sltu seq sne nor nand ror rol bcs bcc bls bhs jbe " +
-    "ecall pusha popa"
+    "slt slti sltu seq sne sge sgt nor nand ror rol bcs bcc bls bhs jbe " +
+    "bgeu bleu bfc bics bsf btc cset sbc seh sete setg setz sta swl " +
+    "fmov vmov ecall pusha popa"
   ).split(" ")
 );
 

@@ -99,6 +99,19 @@ for (const [line, message, hint] of [
   ["x = {#}5", "The character '#' is not allowed here", "without '#'"],
   ["{#}define X 5", "The character '#' is not allowed here", "'SIZE = 100'"],
   ["add r1,{$}5,r1", "The character '$' is not allowed here", "without '$'"],
+  ["set SIZE{\u2013}1 r1", "Use a plain '-', not '\u2013'"],
+  ["add r1,SIZE{\u2013}1", "Use a plain '-', not '\u2013'"],
+  ["y = SIZE{\u2013}1 2", "Use a plain '-', not '\u2013'"],
+  [
+    ".word 5 {\u2014} 2 of them",
+    "The character '\u2014' is not allowed here",
+    "starts with '!'",
+  ],
+  [
+    "jmp x{\u2014}go on",
+    "The character '\u2014' is not allowed here",
+    "starts with '!'",
+  ],
   ["{//} comment", "Expected '!' to start a comment, but found '//'"],
   [
     "nop {// it's a comment}",
@@ -118,6 +131,7 @@ for (const [line, message, hint] of [
     "'r1'?",
   ],
   ["mov {R1},r2", "'R1' is not defined", "the register 'r1'?"],
+  ["add r1,5+{R2},r3", "'R2' is not defined", "A register cannot be here"],
   [
     "add r1,r2,{r16}",
     "Expected a register after ',', but found 'r16'",
@@ -284,6 +298,12 @@ const FOLLOWED = [
   ["word 5", "'.word'?", ".word 5"],
   ["test [r1],r2", "'tset'?", "tset [r1],r2"],
   ["bet 5,r1", "'set'?", "set 5,r1"],
+  ["moev r1,5", "'mov value,Rc'", "mov 5,r1"],
+  ["moev %r1,%r2", "'mov'?", "mov r1,r2"],
+  ["laod x,r1", "'load [Ra],Rc'", "set x,r2\nload [r2],r1"],
+  ["laod [r2-4],r1", "'load [Ra+value],Rc'", "load [r2+-4],r1"],
+  ["sel r1,5", "'set value,Rc'", "set 5,r1"],
+  ["rte", "'ret', to return from a call, or 'reti'", "ret"],
   ["addu r1,r2,r3", "result goes into the last", "add r1,r2,r3"],
   ["lw r1,4(r2)", "'load [Ra+value],Rc'", "load [r2+4],r1"],
   ["inc r1", "'add Ra,value,Rc'", "add r1,1,r1"],
@@ -291,6 +311,7 @@ const FOLLOWED = [
   ["bmi x", "'bns'?", "bns x"],
   [".p2align 2", "Use only '.align'", ".align"],
   ["global x", "'.export'", ".export x"],
+  ["float 1.5", "'.double'", ".double 1.5"],
   ["loop.1 add r1,1,r1", "'loop_1:'", "loop_1: add r1,1,r1"],
   ["y: .data", "after this one", ".data\ny:"],
 
@@ -306,6 +327,7 @@ const FOLLOWED = [
   ["store r1,x", "'set x,r2'", "set x,r2\nstore r1,[r2]"],
   ["load [x+r1],r2", "'set x,r3'", "set x,r3\nload [r3+r1],r2"],
   ["load x(r2),r1", "'set x,r3'", "set x,r3\nload [r3+r2],r1"],
+  ["load [r1+R2+4],r3", "'load [Ra+Rb],Rc'", "load [r1+r2],r3"],
   ["load SIZE(r2),r1", "'[r2+SIZE]'", "load [r2+SIZE],r1"],
   ["mov r1,[r2]", "'store'", "store r1,[r2]"],
   ["set r1,r2", "'mov'", "mov r1,r2"],
@@ -346,6 +368,7 @@ test("there is no hint that would not help", () => {
   for (const line of [
     // They exist elsewhere, but do something else than what is close to them.
     ...["slt r1,r2,r3", "nor r1,r2,r3", "bcc x", "fmov f1,f2", "main .text"],
+    ...["slt r1", "nand r1,r2", "sgt r1,r2,r3", "bgeu r1,r2,x", "cli x"],
     // An address from another file cannot be there.
     ...["y = foo * 2", ".skip foo", "y = 1 << (foo + 2)", "y = 1 - foo"],
     // The only name that is close is a label.
@@ -532,8 +555,16 @@ test("an instruction that is not aligned is said once for its cause", () => {
     warnings(".byte 1", "nop", ".word 1", "nop", ".byte 1", "nop"),
     [`3: ${message}`, `7: ${message.replace("1 byte", "2 bytes")}`]
   );
+  // The value is wrong, but not the size.
+  assert.deepEqual(warnings(".byte foo", "nop"), [`3: ${message}`]);
   // How many bytes there are is not known.
-  for (const data of ['.ascii "a', ".byte", '.asciiz "a"', ".skip foo"]) {
+  for (const data of [
+    '.ascii "a',
+    ".byte",
+    ".byte 1,2",
+    '.asciiz "a"',
+    ".skip foo",
+  ]) {
     assert.deepEqual(warnings(data, ".byte 1", "nop"), [], data);
     assert.equal(warnings(data, ".align", ".byte 1", "nop").length, 1, data);
   }
@@ -662,6 +693,21 @@ test("of a file that is too large, the start is checked", () => {
   assert.ok(span.start > 3000000 && span.start < 5000000);
   const [{ severity }, ...others] = diagnose("\0".repeat(5000000));
   assert.deepEqual([severity, others], ["warning", []]);
+});
+
+test("nothing false is said of names that a cut file may define", () => {
+  const nops = "\tnop\n".repeat(1000000);
+  const text = `\t.text\n\t.skip SIZE\n\t.skip SIZE+4\n${nops}SIZE = 4\n`;
+  const analysis = new Analysis(text);
+  const said = (name) =>
+    `'.skip' needs a value that is known on this line, but '${name}' has none here`;
+  assert.deepEqual(
+    diagnosticsOf(analysis)
+      .filter(({ severity }) => severity === "error")
+      .map(({ message }) => message),
+    [said("SIZE"), said("SIZE+4")]
+  );
+  assert.equal(hoverAt(analysis, text.indexOf("SIZE")).kind, "value not known");
 });
 
 test("chains of equates of any length are no problem", () => {
