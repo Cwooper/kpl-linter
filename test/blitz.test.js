@@ -73,6 +73,12 @@ for (const [line, message, hint] of [
     "Expected a number with a decimal point, such as 1.5, after '.double', but found '5'",
   ],
   ["x = (1 + 2{}", "Expected ')' after '2', but found the end of the line"],
+  ["x = 2 * ({}", "Expected a value after '(', but found the end of the line"],
+  [
+    "mov 0 {b101},r1",
+    "Expected ',' after '0', but found 'b101'",
+    "'mov value,Rc'",
+  ],
   ["x = 1 {>} 2", "Expected '>>' or '>>>', but found '>'"],
 
   // Habits from other languages.
@@ -660,7 +666,7 @@ test("completion offers what fits at the cursor", () => {
   assert.deepEqual(names("\t.export |"), ["SIZE", "text", "again"]);
   assert.deepEqual(names("\tcall foo\n\t.import |"), ["foo"]);
   for (const nothing of [
-    ...["\tnop |", "\tadd r1 |", "\tadd 5|", "\tload |", "\tnop ! |"],
+    ...["\tnop |", "\tadd r1 |", "\tadd 5|", "\tload |", "\tadd ! |"],
     ...['\t.ascii "|"', "\tmov '|", "\t.double 1.|", "foo |"],
   ]) {
     assert.deepEqual(names(nothing), [], nothing);
