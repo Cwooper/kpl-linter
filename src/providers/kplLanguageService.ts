@@ -3,9 +3,13 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { Analysis, Span } from "../parsers/kpl/analysis";
 import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
-import { diagnosticsOf } from "../parsers/kpl/diagnostics";
+import { initScanner, tokenType } from "../parsers/kpl/compiler/lexer";
+import { resetState } from "../parsers/kpl/compiler/state";
+import { Op } from "../parsers/kpl/compiler/symbols";
+import { diagnosticsOf, KplDiagnostic } from "../parsers/kpl/diagnostics";
 
 const TYPING_PAUSE_MS = 250;
+const WATCHED = "{*.k,*.h,[mM]akefile}";
 
 /** One package of KPL files that is open in the editor. */
 interface OpenPackage {
@@ -14,6 +18,8 @@ interface OpenPackage {
   analysis: Analysis | undefined;
   /** Whether a file changed since the analysis. */
   stale: boolean;
+  /** Where the analysis looked for files. */
+  directories: readonly string[];
   diagnostics: Map<string, vscode.Diagnostic[]>;
 }
 
@@ -26,24 +32,28 @@ export class KplLanguageService implements vscode.Disposable {
   private readonly collection =
     vscode.languages.createDiagnosticCollection("kpl");
   private readonly disposables: vscode.Disposable[] = [this.collection];
+  /** By directory, for those outside of the workspace. */
+  private readonly watchers = new Map<string, vscode.Disposable>();
   private timer: NodeJS.Timeout | undefined;
 
   constructor() {
-    const watcher = vscode.workspace.createFileSystemWatcher(
-      "**/{*.k,*.h,[mM]akefile}"
-    );
-    const onDisk = (uri: vscode.Uri) => this.fileChanged(uri.fsPath);
     this.disposables.push(
-      watcher,
-      watcher.onDidChange(onDisk),
-      watcher.onDidCreate(onDisk),
-      watcher.onDidDelete(onDisk),
-      vscode.workspace.onDidOpenTextDocument((d) => this.opened(d)),
-      vscode.workspace.onDidCloseTextDocument(() => this.dropClosed()),
+      this.watch(`**/${WATCHED}`),
+      vscode.workspace.onDidOpenTextDocument((d) => {
+        this.opened(d);
+        // A document whose language changes is closed, still with the old
+        // language, and then opened.
+        this.dropClosed();
+      }),
+      vscode.workspace.onDidCloseTextDocument((d) => {
+        this.dropClosed();
+        // Packages that use it may have seen text that was never saved.
+        this.documentChanged(d);
+      }),
       vscode.workspace.onDidChangeTextDocument((e) => {
-        if (isKpl(e.document) && e.contentChanges.length > 0) {
+        if (e.contentChanges.length > 0) {
           this.opened(e.document);
-          this.fileChanged(e.document.uri.fsPath);
+          this.documentChanged(e.document);
         }
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
@@ -59,6 +69,7 @@ export class KplLanguageService implements vscode.Disposable {
   dispose(): void {
     clearTimeout(this.timer);
     this.disposables.forEach((d) => d.dispose());
+    this.watchers.forEach((d) => d.dispose());
   }
 
   /** The analysis of a document's package as it is now. */
@@ -93,18 +104,20 @@ export class KplLanguageService implements vscode.Disposable {
   }
 
   private opened(document: vscode.TextDocument): OpenPackage | undefined {
-    if (!isKpl(document)) {
+    if (!hasKplMode(document)) {
       return undefined;
     }
     const { dir: directory, name } = path.parse(document.uri.fsPath);
     const key = path.join(directory, name);
     let open = this.packages.get(key);
-    if (!open) {
+    // A header stays KPL while its first word is retyped.
+    if (!open && isKpl(document)) {
       open = {
         directory,
         name,
         analysis: undefined,
         stale: true,
+        directories: [],
         diagnostics: new Map(),
       };
       this.packages.set(key, open);
@@ -113,15 +126,56 @@ export class KplLanguageService implements vscode.Disposable {
     return open;
   }
 
+  private documentChanged({ uri }: vscode.TextDocument): void {
+    if (uri.scheme === "file") {
+      this.fileChanged(uri.fsPath);
+    }
+  }
+
   private fileChanged(file: string): void {
     const { dir, base } = path.parse(file);
+    let isUsed = false;
     for (const open of this.packages.values()) {
       const uses = !open.analysis || open.analysis.dependsOn(base);
       if (/^makefile$/i.test(base) ? dir === open.directory : uses) {
         open.stale = true;
+        isUsed = true;
       }
     }
-    this.schedule(TYPING_PAUSE_MS);
+    if (isUsed) {
+      this.schedule(TYPING_PAUSE_MS);
+    }
+  }
+
+  private watch(pattern: vscode.GlobPattern): vscode.Disposable {
+    const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+    const onDisk = (uri: vscode.Uri) => this.fileChanged(uri.fsPath);
+    watcher.onDidChange(onDisk);
+    watcher.onDidCreate(onDisk);
+    watcher.onDidDelete(onDisk);
+    return watcher;
+  }
+
+  /** The watcher for the workspace sees nothing outside of its folders. */
+  private watchDirectories(): void {
+    const wanted = new Set(
+      [...this.packages.values()]
+        .flatMap(({ directories }) => directories)
+        .filter((d) => !vscode.workspace.getWorkspaceFolder(vscode.Uri.file(d)))
+    );
+    for (const [directory, watcher] of this.watchers) {
+      if (!wanted.has(directory)) {
+        watcher.dispose();
+        this.watchers.delete(directory);
+      }
+    }
+    for (const directory of wanted) {
+      if (!this.watchers.has(directory)) {
+        const base = vscode.Uri.file(directory);
+        const pattern = new vscode.RelativePattern(base, WATCHED);
+        this.watchers.set(directory, this.watch(pattern));
+      }
+    }
   }
 
   private schedule(delay: number): void {
@@ -137,24 +191,28 @@ export class KplLanguageService implements vscode.Disposable {
   }
 
   private refresh(open: OpenPackage): void {
+    const { directory, name } = open;
+    const { unsafe, searchPrefix } = this.buildOptions(directory, name);
+    const fileOf = (file: string) => locate(directory, file, searchPrefix);
     open.stale = false;
+    open.directories = [directory];
+    if (searchPrefix !== undefined) {
+      const withPrefix = path.resolve(directory, `${searchPrefix}x.h`);
+      open.directories = [directory, path.dirname(withPrefix)];
+    }
+    this.watchDirectories();
     try {
-      open.analysis = this.analyze(open);
-      open.diagnostics = this.toDiagnostics(open, open.analysis);
+      open.analysis = new Analysis({
+        packageName: name,
+        unsafe,
+        readFile: (file) => readFile(fileOf(file)),
+      });
+      open.diagnostics = this.toDiagnostics(open.analysis, fileOf);
     } catch (error) {
       console.error(`kpl-linter: cannot check ${open.name}:`, error);
       open.diagnostics = new Map();
     }
     this.show();
-  }
-
-  private analyze({ directory, name }: OpenPackage): Analysis {
-    const { unsafe, searchPrefix } = this.buildOptions(directory, name);
-    return new Analysis({
-      packageName: name,
-      unsafe,
-      readFile: (file) => readFile(locate(directory, file, searchPrefix)),
-    });
   }
 
   private buildOptions(directory: string, name: string): BuildOptions {
@@ -173,15 +231,13 @@ export class KplLanguageService implements vscode.Disposable {
   }
 
   private toDiagnostics(
-    open: OpenPackage,
-    analysis: Analysis
+    analysis: Analysis,
+    fileOf: (name: string) => string
   ): Map<string, vscode.Diagnostic[]> {
-    const { directory, name } = open;
-    const { searchPrefix } = this.buildOptions(directory, name);
-    const uri = (file: string) =>
-      vscode.Uri.file(locate(directory, file, searchPrefix));
+    const uri = (file: string) => vscode.Uri.file(fileOf(file));
     const result = new Map<string, vscode.Diagnostic[]>();
-    for (const found of diagnosticsOf(analysis)) {
+    const all = [...diagnosticsOf(analysis), ...byteOrderMarks(analysis)];
+    for (const found of all) {
       const diagnostic = new vscode.Diagnostic(
         rangeOf(analysis, found.span),
         found.message,
@@ -227,18 +283,38 @@ export class KplLanguageService implements vscode.Disposable {
 
   private dropClosed(): void {
     const open = new Set(
-      vscode.workspace.textDocuments.filter(isKpl).map((d) => {
+      vscode.workspace.textDocuments.filter(hasKplMode).map((d) => {
         const { dir, name } = path.parse(d.uri.fsPath);
         return path.join(dir, name);
       })
     );
+    let isDropped = false;
     for (const key of this.packages.keys()) {
       if (!open.has(key)) {
         this.packages.delete(key);
+        isDropped = true;
       }
     }
-    this.show();
+    if (isDropped) {
+      this.watchDirectories();
+      this.show();
+    }
   }
+}
+
+function byteOrderMarks(analysis: Analysis): KplDiagnostic[] {
+  return analysis.fileNames
+    .filter((file) => analysis.source(file)?.hasByteOrderMark)
+    .map((file) => ({
+      span: { file, start: 0, end: 1 },
+      message:
+        "This file starts with a byte order mark.  The compiler reports " +
+        "'Illegal character 0xef ignored' for it; save the file with the " +
+        "encoding 'UTF-8', not 'UTF-8 with BOM'",
+      severity: "error",
+      unnecessary: false,
+      related: [],
+    }));
 }
 
 export function rangeOf(analysis: Analysis, span: Span): vscode.Range {
@@ -248,18 +324,25 @@ export function rangeOf(analysis: Analysis, span: Span): vscode.Range {
   return new vscode.Range(start.line, start.character, end.line, end.character);
 }
 
+function hasKplMode({ languageId, uri }: vscode.TextDocument): boolean {
+  return (
+    languageId === "kpl" && uri.scheme === "file" && /\.[kh]$/.test(uri.fsPath)
+  );
+}
+
 /** ".h" files are claimed for KPL, but a C header is none of our business. */
 function isKpl(document: vscode.TextDocument): boolean {
-  if (document.languageId !== "kpl" || document.uri.scheme !== "file") {
+  if (!hasKplMode(document)) {
     return false;
   }
   const { dir, name, ext } = path.parse(document.uri.fsPath);
-  return (
-    ext === ".k" ||
-    (ext === ".h" &&
-      (/^\s*header\b/m.test(document.getText()) ||
-        fs.existsSync(path.join(dir, `${name}.k`))))
-  );
+  if (ext === ".k" || fs.existsSync(path.join(dir, `${name}.k`))) {
+    return true;
+  }
+  // Scans no further than the first few tokens.
+  resetState();
+  initScanner(name, document.getText());
+  return tokenType() === Op.HEADER;
 }
 
 function locate(
@@ -268,22 +351,40 @@ function locate(
   searchPrefix: string | undefined
 ): string {
   const inDirectory = path.join(directory, file);
-  if (searchPrefix === undefined || fs.existsSync(inDirectory)) {
+  if (
+    searchPrefix === undefined ||
+    fs.existsSync(inDirectory) ||
+    // About to be saved there.
+    openDocument(inDirectory)?.isDirty
+  ) {
     return inDirectory;
   }
   return path.resolve(directory, searchPrefix + file);
 }
 
-/** The text in the editor if the file is open there, else the one on disk. */
-function readFile(file: string): string | undefined {
-  const document = vscode.workspace.textDocuments.find(
+function openDocument(file: string): vscode.TextDocument | undefined {
+  return vscode.workspace.textDocuments.find(
     (d) => d.uri.scheme === "file" && d.uri.fsPath === file
   );
-  if (document) {
-    return document.getText();
+}
+
+/** The text in the editor if the file is open there, else the one on disk. */
+function readFile(file: string): string | undefined {
+  const onDisk = readFromDisk(file);
+  const document = openDocument(file);
+  if (!document) {
+    return onDisk;
   }
+  // The editor hides a byte order mark, but the compiler sees it.
+  return (onDisk?.startsWith("\ufeff") ? "\ufeff" : "") + document.getText();
+}
+
+function readFromDisk(file: string): string | undefined {
   try {
-    return fs.readFileSync(file, "utf8");
+    // Reading a named pipe would block forever.
+    return fs.statSync(file).isFile()
+      ? fs.readFileSync(file, "utf8")
+      : undefined;
   } catch {
     return undefined;
   }

@@ -31,11 +31,18 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
 
   provideCompletionItems(
     document: vscode.TextDocument,
-    position: vscode.Position
+    position: vscode.Position,
+    _token: vscode.CancellationToken,
+    { triggerCharacter }: vscode.CompletionContext
   ): vscode.CompletionItem[] {
     const items: vscode.CompletionItem[] = [];
     const analysis = this.service.analysisOf(document);
+    // A period is also part of a number, and of the text of a C header.
+    const isAfterPeriod = triggerCharacter === ".";
     if (!analysis) {
+      if (isAfterPeriod) {
+        return items;
+      }
       this.addBlockCompletions(items);
       this.addTypeCompletions(items, false);
       this.addSpecialStatementCompletions(items);
@@ -48,7 +55,14 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       file,
       document.offsetAt(position)
     );
-    items.push(...names.map((named) => this.nameCompletion(named)));
+    if (isAfterPeriod && context !== "member") {
+      return items;
+    }
+    const rest = document.lineAt(position).text.slice(position.character);
+    const hasArguments = /^\w*\s*\(/.test(rest);
+    items.push(
+      ...names.map((named) => this.nameCompletion(named, hasArguments))
+    );
     if (context === "package") {
       for (const name of this.service.packagesNextTo(document)) {
         items.push(
@@ -65,7 +79,10 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     return items;
   }
 
-  private nameCompletion({ name, node }: Named): vscode.CompletionItem {
+  private nameCompletion(
+    { name, node }: Named,
+    hasArguments: boolean
+  ): vscode.CompletionItem {
     const item = new vscode.CompletionItem(
       name,
       COMPLETION_KINDS.get(node.op) ?? vscode.CompletionItemKind.Variable
@@ -74,7 +91,10 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     // Names from the program come before keywords and snippets.
     item.sortText = `0-${name}`;
     const { parmList } = node as FunctionProto;
-    if ([Op.FUNCTION_PROTO, Op.METHOD_PROTO, Op.ERROR_DECL].includes(node.op)) {
+    if (
+      !hasArguments &&
+      [Op.FUNCTION_PROTO, Op.METHOD_PROTO, Op.ERROR_DECL].includes(node.op)
+    ) {
       item.insertText = new vscode.SnippetString(
         parmList ? `${name} ($1)` : `${name} ()`
       );
