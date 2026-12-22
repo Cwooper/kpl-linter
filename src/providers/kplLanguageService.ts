@@ -6,7 +6,7 @@ import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
 import { initScanner, tokenType } from "../parsers/kpl/compiler/lexer";
 import { resetState } from "../parsers/kpl/compiler/state";
 import { Op } from "../parsers/kpl/compiler/symbols";
-import { diagnosticsOf, KplDiagnostic } from "../parsers/kpl/diagnostics";
+import { diagnosticsOf } from "../parsers/kpl/diagnostics";
 
 const TYPING_PAUSE_MS = 250;
 const WATCHED = "{*.k,*.h,[mM]akefile}";
@@ -264,8 +264,7 @@ export class KplLanguageService implements vscode.Disposable {
   ): Map<string, vscode.Diagnostic[]> {
     const uri = (file: string) => vscode.Uri.file(fileOf(file));
     const result = new Map<string, vscode.Diagnostic[]>();
-    const all = [...diagnosticsOf(analysis), ...byteOrderMarks(analysis)];
-    for (const found of all) {
+    for (const found of diagnosticsOf(analysis)) {
       const diagnostic = new vscode.Diagnostic(
         rangeOf(analysis, found.span),
         found.message,
@@ -328,21 +327,6 @@ export class KplLanguageService implements vscode.Disposable {
       this.show();
     }
   }
-}
-
-function byteOrderMarks(analysis: Analysis): KplDiagnostic[] {
-  return analysis.fileNames
-    .filter((file) => analysis.source(file)?.hasByteOrderMark)
-    .map((file) => ({
-      span: { file, start: 0, end: 1 },
-      message:
-        "This file starts with a byte order mark.  The compiler reports " +
-        "'Illegal character 0xef ignored' for it; save the file with the " +
-        "encoding 'UTF-8', not 'UTF-8 with BOM'",
-      severity: "error",
-      unnecessary: false,
-      related: [],
-    }));
 }
 
 export function rangeOf(analysis: Analysis, span: Span): vscode.Range {

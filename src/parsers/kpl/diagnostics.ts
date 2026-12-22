@@ -2,12 +2,22 @@ import { Analysis, Span } from "./analysis";
 import { MethOrFunction } from "./compiler/ast";
 import { Report } from "./compiler/reporting";
 import { Op } from "./compiler/symbols";
-import { Problem, withoutFollowOns } from "./followOn";
+import {
+  NO_FUNCTION_BODY,
+  NO_METHOD,
+  Problem,
+  withoutFollowOns,
+} from "./followOn";
 import { lexicalWording } from "./lexicalWording";
 import { functionNames, typeNames } from "./program";
 import { sourceTokens } from "./sourceTokens";
 import { syntaxWording } from "./syntaxWording";
-import { relatedWording, typeWording } from "./typeWording";
+import {
+  asSeenFrom,
+  operatorNames,
+  relatedWording,
+  typeWording,
+} from "./typeWording";
 
 export interface KplDiagnostic {
   readonly span: Span;
@@ -26,17 +36,27 @@ interface Draft extends KplDiagnostic {
 const UNUSED = /^This variable was never used/;
 const REPEATED =
   /^(Illegal character 0x[89a-f][0-9a-f] (in string )?ignored|Expecting closing quote in character constant)$/;
+const ILLEGAL_IN_STRING = /^Illegal character \S+ in string ignored$/;
+
+/**
+ * Errors about a statement.  Any other error at the first token of a body is
+ * about the parameters or the result type before it.
+ */
+const IN_A_STATEMENT =
+  /^(Expecting a statement|Expecting 'end(Function|Method)'|Unexpected (expression|SEMI_COLON)|This (BREAK|CONTINUE) is not)/;
 
 /**
  * The errors the compiler reports, at the tokens it names but in our words,
- * with links to the places that it prints below them.  Those that are only the
- * result of an earlier error are left out.
+ * with links to the places that it prints below them.  An error about the
+ * value of a constant is shown where the constant is used instead.  Those that
+ * are only the result of an earlier error are left out.
  */
 export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   const { state } = analysis;
   const root = analysis.options.packageName;
   const printed = state.stoppedAt ?? state.reports.length;
   const problems: Problem[] = [];
+  const badStrings = new Set<string>();
   let problem: Problem | undefined;
 
   state.reports.slice(0, state.incompleteAt).forEach((report, i) => {
@@ -45,7 +65,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       return;
     }
     problem = undefined;
-    if (i >= printed && !isHeldBack(report, analysis)) {
+    if (i >= printed && !isHeldBack(i, analysis)) {
       return;
     }
     const span = spanOfReport(report, analysis);
@@ -55,6 +75,13 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
     const previous = problems[problems.length - 1];
     if (previous && isSameConstant(previous, span, report)) {
       return;
+    }
+    if (ILLEGAL_IN_STRING.test(report.message)) {
+      const place = `${span.file}:${span.start}`;
+      if (badStrings.has(place)) {
+        return;
+      }
+      badStrings.add(place);
     }
     problem = { report, details: [], span, repeats: [] };
     problems.push(problem);
@@ -84,7 +111,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       current.related.push({ span: constant, message });
     }
     for (const detail of details) {
-      addDetail(current, detail, analysis);
+      addDetail(current, detail, details, analysis);
     }
     for (const repeat of repeats) {
       const message = `'${report.token.value}' is also used here`;
@@ -96,6 +123,9 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   for (const file of analysis.fileNames) {
     if (analysis.source(file)?.hasCarriageReturns) {
       drafts.push(carriageReturns(file, analysis));
+    }
+    if (analysis.source(file)?.hasByteOrderMark) {
+      drafts.push(byteOrderMark(file));
     }
   }
   if (state.incompleteAt !== undefined && !drafts.length) {
@@ -110,7 +140,12 @@ function isFollowUp(report: Report): boolean {
 }
 
 /** Links to what the compiler prints below an error. */
-function addDetail(to: Draft, detail: Report, analysis: Analysis): void {
+function addDetail(
+  to: Draft,
+  detail: Report,
+  details: readonly Report[],
+  analysis: Analysis
+): void {
   const span = analysis.spanOf(detail.token);
   // A function without a result has the type "void" at whatever follows it.
   const isWritten = detail.type?.op !== Op.VOID_TYPE;
@@ -120,7 +155,7 @@ function addDetail(to: Draft, detail: Report, analysis: Analysis): void {
     span &&
     !sameSpan(span, to.span)
   ) {
-    to.related.push({ span, message: relatedWording(detail) });
+    to.related.push({ span, message: relatedWording(detail, details) });
   }
 }
 
@@ -139,10 +174,12 @@ function sameSpan(a: Span, b: Span): boolean {
  * With a syntax error anywhere, the compiler stops before it checks types.
  * While a statement is being typed that would hide every other error in the
  * file and bring it back a moment later.  So as long as the syntax errors are
- * in the bodies of routines that the parser got to the end of, the errors in
- * the other routines are still shown.
+ * in the bodies of routines with an end of their own, the errors in the other
+ * routines are still shown.
  */
-function isHeldBack(report: Report, analysis: Analysis): boolean {
+function isHeldBack(i: number, analysis: Analysis): boolean {
+  const { reports } = analysis.state;
+  const report = reports[i];
   if (report.kind !== "error") {
     return false;
   }
@@ -150,42 +187,64 @@ function isHeldBack(report: Report, analysis: Analysis): boolean {
   const span = damaged && spanOfReport(report, analysis);
   if (!damaged || !span) {
     return false;
+  } else if (
+    hasNoCodeFile(analysis) &&
+    [NO_METHOD, NO_FUNCTION_BODY].some((body) => body.test(report.message))
+  ) {
+    return false;
   }
-  return !damaged.some((routine) => contains(routine, span));
+  // What it follows from can be in the broken body.
+  for (let n = i + 1; n < reports.length && isFollowUp(reports[n]); n++) {
+    const cause = analysis.spanOf(reports[n].token);
+    if (cause && damaged.some(({ body }) => contains(body, cause))) {
+      return false;
+    }
+  }
+  return !damaged.some(({ whole }) => contains(whole, span));
 }
 
-const damagedCache = new WeakMap<Analysis, Span[] | undefined>();
+/** A header without a code file is a package that is still being written. */
+function hasNoCodeFile(analysis: Analysis): boolean {
+  return !analysis.source(`${analysis.options.packageName}.k`);
+}
+
+interface Routine {
+  /** From its name to its end. */
+  readonly whole: Span;
+  readonly body: Span;
+}
+
+const damagedCache = new WeakMap<Analysis, Routine[] | undefined>();
 
 /**
  * The routines with syntax errors in their bodies, or undefined if there are
  * any elsewhere.  Those can take away a declaration that the rest needs.
  */
-function damagedRoutines(analysis: Analysis): Span[] | undefined {
+function damagedRoutines(analysis: Analysis): Routine[] | undefined {
   if (!damagedCache.has(analysis)) {
     damagedCache.set(analysis, findDamagedRoutines(analysis));
   }
   return damagedCache.get(analysis);
 }
 
-function findDamagedRoutines(analysis: Analysis): Span[] | undefined {
+function findDamagedRoutines(analysis: Analysis): Routine[] | undefined {
   const { state } = analysis;
-  const routines: { whole: Span; body: Span }[] = [];
+  const routines: Routine[] = [];
   for (const node of state.parsedNodes) {
     if (node.op !== Op.FUNCTION && node.op !== Op.METHOD) {
       continue;
     }
     const name = analysis.spanOf(node.tokn);
     const body = analysis.spanOf((node as MethOrFunction).localsTokn);
-    const end = analysis.spanOf(node.endTokn)?.end;
+    const end = endOf(node as MethOrFunction, analysis);
     if (name && body && end !== undefined) {
-      // An error at the first token may be about the parameters before it.
-      const inside = { file: body.file, start: body.end, end };
-      routines.push({ whole: { ...name, end }, body: inside });
+      routines.push({ whole: { ...name, end }, body: { ...body, end } });
     }
   }
-  const damaged: Span[] = [];
+  const damaged: Routine[] = [];
   for (const report of state.reports.slice(0, state.stoppedAt)) {
-    if (isFollowUp(report)) {
+    const isNoCodeFile = !report.token && hasNoCodeFile(analysis);
+    if (isFollowUp(report) || isNoCodeFile) {
       continue;
     }
     const span = analysis.spanOf(report.token);
@@ -193,12 +252,71 @@ function findDamagedRoutines(analysis: Analysis): Span[] | undefined {
       ["syntax", "lexical"].includes(report.kind) &&
       span &&
       routines.find(({ body }) => contains(body, span));
-    if (!routine || swallowsAnother(routine.body, analysis)) {
+    if (
+      !routine ||
+      (span.start === routine.body.start &&
+        !isInStatement(report, span, analysis)) ||
+      swallowsAnother(routine.body, analysis)
+    ) {
       return undefined;
     }
-    damaged.push(routine.whole);
+    damaged.push(routine);
   }
   return damaged;
+}
+
+/** Where the parser goes on after an error between the functions of a file. */
+const DECLARATIONS = new Set([
+  ...[Op.CONST, Op.ERRORS, Op.VAR, Op.ENUM, Op.TYPE, Op.FUNCTION],
+  ...[Op.INTERFACE, Op.CLASS, Op.BEHAVIOR, Op.END_CODE],
+]);
+
+/**
+ * Where a routine ends.  At a token that no statement starts with, the parser
+ * leaves it early and skips the rest.  That is undefined if the parser takes a
+ * part of the rest, such as "var", for something outside of the routine.
+ */
+function endOf(
+  { op, localsTokn, endTokn }: MethOrFunction,
+  analysis: Analysis
+): number | undefined {
+  const end = op === Op.METHOD ? Op.END_METHOD : Op.END_FUNCTION;
+  if (endTokn?.type === end) {
+    return analysis.spanOf(endTokn)?.end;
+  }
+  const file = analysis.spanOf(localsTokn)?.file;
+  const source = file && analysis.source(file);
+  if (!source) {
+    return undefined;
+  }
+  const inFile = sourceTokens(analysis, file);
+  for (let i = inFile.indexOf(localsTokn); inFile.tokens[i]; i++) {
+    const { type, start, end: endOffset } = inFile.tokens[i];
+    if (type === end) {
+      return source.offsetOf(endOffset);
+    } else if (start > localsTokn.start) {
+      const isOutside =
+        op === Op.METHOD ? type === Op.METHOD : DECLARATIONS.has(type);
+      if (isOutside) {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether an error at the first token of a body is about the body.  On the
+ * line of the name, a word can be a result type without its "returns".
+ */
+function isInStatement(report: Report, span: Span, analysis: Analysis) {
+  const text = analysis.source(span.file)?.text ?? "";
+  const lineStart = text.lastIndexOf("\n", span.start - 1) + 1;
+  return (
+    IN_A_STATEMENT.test(report.message) &&
+    (/^\s*$/.test(text.slice(lineStart, span.start)) ||
+      /^[;{]/.test(text.slice(span.start)))
+  );
 }
 
 /** Whether the parser missed the end of a routine and took a later one. */
@@ -267,7 +385,7 @@ function wordingOf(
   } else if (report.kind === "error") {
     return { message: typeWording(problem, analysis) };
   }
-  const { state } = analysis;
+  const state = asSeenFrom(span.file, analysis.state);
   const wording = syntaxWording(report, {
     source: sourceTokens(analysis, span.file),
     isFirst: !problems.some(
@@ -278,6 +396,7 @@ function wordingOf(
     ),
     types: new Set(typeNames(state)),
     functions: new Set(functionNames(state)),
+    operators: operatorNames(state),
   });
   const { open } = wording;
   return {
@@ -304,6 +423,19 @@ function carriageReturns(file: string, analysis: Analysis): Draft {
   };
 }
 
+function byteOrderMark(file: string): Draft {
+  return {
+    span: { file, start: 0, end: 1 },
+    message:
+      "This file starts with a byte order mark.  The compiler reports " +
+      "'Illegal character 0xef ignored' for it; save the file with the " +
+      "encoding 'UTF-8', not 'UTF-8 with BOM'",
+    severity: "error",
+    unnecessary: false,
+    related: [],
+  };
+}
+
 /** So that the package does not look correct. */
 function notFullyChecked(file: string): Draft {
   return {
@@ -317,22 +449,44 @@ function notFullyChecked(file: string): Draft {
   };
 }
 
-/** Points from "uses X" to the errors in X.h, which stop the compiler. */
+/**
+ * Points from "uses X" to the errors in X.h, or in a header that it uses in
+ * turn, which stop the compiler.
+ */
 function packagesWithErrors(
   drafts: Draft[],
   root: string,
   analysis: Analysis
 ): Draft[] {
   const { state } = analysis;
-  const broken = new Set(drafts.map((d) => d.span.file.replace(/\.[kh]$/, "")));
+  const firstErrorFrom = (
+    name: string,
+    seen: Set<string>
+  ): Draft | undefined => {
+    if (seen.has(name)) {
+      return undefined;
+    }
+    seen.add(name);
+    let first = drafts.find(({ span }) => span.file === `${name}.h`);
+    let uses = state.headerMapping?.find(name)?.uses;
+    for (; uses && !first; uses = uses.next) {
+      first = firstErrorFrom(uses.id, seen);
+    }
+    return first;
+  };
   const result: Draft[] = [];
   for (let uses = state.mainHeader?.uses; uses; uses = uses.next) {
     const span = analysis.spanOf(uses.tokn);
-    const first = drafts.find((d) => d.span.file === `${uses?.id}.h`);
-    if (span && uses.id !== root && broken.has(uses.id) && first) {
+    const first = firstErrorFrom(uses.id, new Set([root]));
+    if (span && first) {
+      const { file } = first.span;
+      const hasErrors =
+        file === `${uses.id}.h`
+          ? `${file} has errors, which the compiler reports`
+          : `'${uses.id}' needs ${file}, which has errors; the compiler reports them`;
       result.push({
         span,
-        message: `${uses.id}.h has errors, which the compiler reports when compiling this package`,
+        message: `${hasErrors} when compiling this package`,
         severity: "warning",
         unnecessary: false,
         related: [{ span: first.span, message: first.message }],

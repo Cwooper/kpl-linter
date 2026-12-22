@@ -132,6 +132,7 @@ const MEANT = new Map([
 const INSERT_BEFORE = [
   ...[":", ")", "]", ",", "=", "of", "to", "(", "()", ".", "}", ";"],
   ...["x", "int", ": int", "x:", "x: int", "= 1", "+", "endRecord"],
+  ...["returns", "case 1:"],
 ];
 
 /** The same, at the start of a line. */
@@ -158,6 +159,9 @@ function* changes(source: SourceTokens, error: Token): Iterable<Change> {
   const meant = MEANT.get(source.textAt(at));
   if (meant !== undefined) {
     yield { ...replace(at, at, meant), likely: true };
+  }
+  if (source.textAt(at - 1) === "++") {
+    yield { ...replace(at - 1, at - 1, "= 1"), likely: true };
   }
   for (let i = at + 1; i > at - 8; i--) {
     for (const { keyword, last } of closeKeywords(source, i)) {

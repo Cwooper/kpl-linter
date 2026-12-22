@@ -17,6 +17,8 @@ export interface SyntaxContext {
   readonly isFirst: boolean;
   readonly types: ReadonlySet<string>;
   readonly functions: ReadonlySet<string>;
+  /** Those that a class of the program defines. */
+  readonly operators: ReadonlySet<string>;
 }
 
 /** Declarations and ends that cannot be inside of a function or method. */
@@ -27,6 +29,8 @@ const OUTSIDE_ROUTINES = new Set([
 ]);
 
 const ROUTINES = new Set([Op.FUNCTION, Op.METHOD]);
+
+const LOOPS = [Op.WHILE, Op.DO, Op.FOR];
 
 const CONDITIONS = new Set([Op.IF, Op.ELSE_IF, Op.WHILE, Op.UNTIL]);
 
@@ -105,6 +109,14 @@ class Place {
     );
   }
 
+  /** Whether a method such as "at: (i: int)" or "size ()" starts here. */
+  get isPrototype(): boolean {
+    return (
+      this.after === "(" ||
+      (this.after === ":" && this.source.textAt(this.i + 2) === "(")
+    );
+  }
+
   /** A keyword used as a name, as in "type: int". */
   get isKeywordAsName(): boolean {
     return (
@@ -144,6 +156,8 @@ const expectedValue =
   (p: Place): string => {
     if (p.text === "=" && p.isInCondition) {
       return COMPARE;
+    } else if (p.before === "++" && !p.context.operators.has("++")) {
+      return NO_INCREMENT;
     }
     const isOperator = /^\W+$/.test(p.before) && !/^[()[\]{},]$/.test(p.before);
     return expectedAfter(p, isOperator ? "a value" : what);
@@ -182,6 +196,7 @@ const COMPARE = "Use '==' to compare; '=' assigns a value";
 const AFTER_VAR =
   "A variable must be declared after 'var', before the first statement";
 const NO_SEMICOLONS = "Lines do not end with ';' in KPL";
+const NO_INCREMENT = "KPL has no '++'; write 'x = x + 1'";
 
 /** At what follows a name in a declaration, where there should be a ":". */
 const expectedColon =
@@ -200,8 +215,11 @@ function colonBetween(name: string, p: Place, type: number): string {
   return `Missing ':' between the name and its type, as in '${name}: ${word}${rest}'`;
 }
 
-function expectedEnd(p: Place, { token, closer }: Block): Wording {
+function expectedEnd(p: Place, { token, closer }: Block): string | Wording {
   const { source } = p;
+  if (p.text === closer) {
+    return notExpected(p); // Of a block that an earlier error took away.
+  }
   // "else if" starts a second "if", which needs an "endIf" of its own.
   const from = source.indexOf(token);
   const isElseIf =
@@ -267,11 +285,14 @@ function inBody(p: Place): string | Wording {
   }
   const partOf = PART_OF.get(p.type);
   if (partOf) {
-    const { block, opener, late } = partOf;
+    const { block, opener, last, late } = partOf;
     if (!isOpen(block)) {
       return unmatched(p, opener);
+    } else if (innermost.token.type !== block) {
+      return expectedEnd(p, innermost);
     }
-    return innermost.token.type === block ? late : expectedEnd(p, innermost);
+    // After an earlier error it can be in the right place.
+    return p.source.hasPart(innermost, last, p.i) ? late : notExpected(p);
   }
   switch (p.text) {
     case "=":
@@ -300,17 +321,23 @@ function inBody(p: Place): string | Wording {
 const isHeading = (p: Place) =>
   [Op.FUNCTION, Op.METHOD, Op.INFIX, Op.PREFIX].includes(p.line);
 
-/** Parts of a block, and what is wrong if they are directly inside of it. */
+/** Parts of a block, and what is wrong with one that is after the last. */
 const PART_OF = new Map([
   [
     Op.ELSE,
-    { block: Op.IF, opener: "if", late: "This 'if' already has an 'else'" },
+    {
+      block: Op.IF,
+      opener: "if",
+      last: Op.ELSE,
+      late: "This 'if' already has an 'else'",
+    },
   ],
   [
     Op.ELSE_IF,
     {
       block: Op.IF,
       opener: "if",
+      last: Op.ELSE,
       late: "'elseIf' must come before the 'else'",
     },
   ],
@@ -319,6 +346,7 @@ const PART_OF = new Map([
     {
       block: Op.SWITCH,
       opener: "switch",
+      last: Op.DEFAULT,
       late: "'case' must come before the 'default'",
     },
   ],
@@ -327,30 +355,55 @@ const PART_OF = new Map([
     {
       block: Op.SWITCH,
       opener: "switch",
+      last: Op.DEFAULT,
       late: "This 'switch' already has a 'default'",
     },
   ],
   [
     Op.CATCH,
-    { block: Op.TRY, opener: "try", late: "'catch' is not expected here" },
+    {
+      block: Op.TRY,
+      opener: "try",
+      last: Op.CATCH,
+      late: "'catch' is not expected here",
+    },
   ],
 ]);
 
+/** "break" or "continue", which the parser can lose the loop of. */
+const onlyInside =
+  (blocks: readonly Op[], message: string) =>
+  (p: Place): string => {
+    for (const { token } of p.source.openBlocks(p.i).reverse()) {
+      if (blocks.includes(token.type)) {
+        return notExpected(p);
+      } else if (ROUTINES.has(token.type)) {
+        break;
+      }
+    }
+    return message;
+  };
+
 /** What other languages have, and what to write instead. */
-export const NOT_KPL = new Map([
-  ["==", "Use '=' to assign a value; '==' compares"],
+const NOT_KPL = new Map([
   ["and", "Use '&&', not 'and'"],
   ["or", "Use '||', not 'or'"],
   ["then", "KPL has no 'then'; leave it out"],
   ["elif", "Use 'elseIf', not 'elif'"],
   ["//", "A comment starts with '--', not '//'"],
-  ...["++", "--"].map(
-    (op) => [op, `KPL has no '${op}'; write 'x = x ${op[0]} 1'`] as const
-  ),
+  ["++", NO_INCREMENT],
   ...["+=", "-=", "*=", "/="].map(
     (op) => [op, `KPL has no '${op}'; write 'x = x ${op[0]} ...'`] as const
   ),
 ]);
+
+/** Unless the program itself defines an operator such as "++". */
+export function notKpl(
+  text: string,
+  operators: ReadonlySet<string>
+): string | undefined {
+  return operators.has(text) ? undefined : NOT_KPL.get(text);
+}
 
 /** At an expression that is not part of a statement. */
 function notAStatement(p: Place): string {
@@ -372,7 +425,10 @@ function notAStatement(p: Place): string {
       return AFTER_VAR;
     }
   }
-  const other = NOT_KPL.get(p.text);
+  const other =
+    p.text === "=="
+      ? "Use '=' to assign a value; '==' compares"
+      : notKpl(p.text, context.operators);
   if (other) {
     return other;
   } else if (p.type === Op.ID && context.functions.has(p.text)) {
@@ -476,20 +532,27 @@ function inBehavior(p: Place): string | Wording {
     : notExpected(p);
 }
 
+/** At a "superclass" or "fields" that is in the wrong place in a class. */
+function outOfOrder(p: Place): string | undefined {
+  const cl = p.source.openBlocks(p.i).pop();
+  const has = (part: Op) => !!cl && p.source.hasPart(cl, part, p.i);
+  if (cl?.token.type !== Op.CLASS || has(p.type)) {
+    return undefined;
+  }
+  const hasMethods = has(Op.METHODS) || has(Op.MESSAGES);
+  if (p.type === Op.SUPER_CLASS && (hasMethods || has(Op.FIELDS))) {
+    return "'superclass' must come before 'fields' and 'methods'";
+  }
+  return p.type === Op.FIELDS && hasMethods
+    ? "'fields' must come before 'methods'"
+    : undefined;
+}
+
 /** At a token between the parts of a class. */
 const inClass =
   (what: string) =>
-  (p: Place): string => {
-    if (p.type === Op.SUPER_CLASS) {
-      return "'superclass' must come before 'fields' and 'methods'";
-    } else if (p.type === Op.FIELDS) {
-      return "'fields' must come before 'methods'";
-    }
-    if (p.text === ";") {
-      return NO_SEMICOLONS;
-    }
-    return expected(what)(p);
-  };
+  (p: Place): string =>
+    p.text === ";" ? NO_SEMICOLONS : outOfOrder(p) ?? expected(what)(p);
 
 /** At the token that is not a prototype, in "methods" or "messages". */
 const inMethodList =
@@ -498,10 +561,17 @@ const inMethodList =
     const [open] = p.source.openBlocks(p.i).slice(-1);
     if (p.text === ";") {
       return NO_SEMICOLONS;
-    } else if (p.type === Op.ID) {
-      return p.isSameLine(p.i) ? notExpected(p) : expectedParentheses(p, p.i);
-    } else if (p.type === Op.FIELDS || p.type === Op.SUPER_CLASS) {
-      return `'${p.text}' must come before 'methods'`;
+    } else if (p.type === Op.ID && p.isSameLine(p.i)) {
+      return notExpected(p);
+    } else if (p.type === Op.ID && !["(", ":"].includes(p.after)) {
+      return expectedParentheses(p, p.i);
+    } else if (p.type === Op.ID && p.isPrototype) {
+      // The parser takes these anywhere but before "messages".
+      return "Methods must be listed after 'messages'";
+    }
+    const late = outOfOrder(p);
+    if (late) {
+      return late;
     }
     const isLater = p.type === Op.EOF || /^[a-z]+$/i.test(p.text);
     return {
@@ -547,7 +617,9 @@ const inList =
 
 const expectedBody = (p: Place): string | Wording => {
   const [method] = p.source.openBlocks(p.i).slice(-1);
-  return method ? expectedEnd(p, method) : "Missing the body of this method";
+  return method?.token.type === Op.METHOD
+    ? expectedEnd(p, method)
+    : "Missing the body of this method";
 };
 const oneParameter =
   "An infix method has exactly one parameter, as in 'infix + (x: int)'";
@@ -590,10 +662,14 @@ const SYNTAX: Record<
   [NOT_A_STATEMENT]: notAStatement,
   "Unexpected SEMI_COLON; statements are not terminated with ';' in this language":
     NO_SEMICOLONS,
-  "This BREAK is not within a WHILE, DO, FOR, or SWITCH statement":
-    "'break' must be inside a loop or a 'switch'",
-  "This CONTINUE is not within a WHILE, DO, or FOR statement":
-    "'continue' must be inside a loop",
+  "This BREAK is not within a WHILE, DO, FOR, or SWITCH statement": onlyInside(
+    [...LOOPS, Op.SWITCH],
+    "'break' must be inside a loop or a 'switch'"
+  ),
+  "This CONTINUE is not within a WHILE, DO, or FOR statement": onlyInside(
+    LOOPS,
+    "'continue' must be inside a loop"
+  ),
   "Expecting a boolean expression after 'if'": expectedValue("a condition"),
   "Expecting a boolean expression after 'elseIf'": expectedValue("a condition"),
   "Expecting a boolean expression after 'while'": expectedValue("a condition"),
@@ -885,8 +961,9 @@ export function syntaxWording(report: Report, context: SyntaxContext): Wording {
   }
   const place = new Place(context.source.indexOf(report.token), context);
   const result =
-    (place.isAfterSlashes ? NOT_KPL.get("//") : misspelled(place)) ??
-    wording(place);
+    (place.isAfterSlashes
+      ? notKpl("//", context.operators)
+      : misspelled(place)) ?? wording(place);
   return typeof result === "string" ? { message: result } : result;
 }
 

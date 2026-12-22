@@ -4,6 +4,7 @@ import {
   Constructor,
   Expression,
   FieldAccess,
+  Header,
   Method,
   MethodProto,
   NamedType,
@@ -11,11 +12,12 @@ import {
   SendExpr,
   Type,
 } from "./compiler/ast";
-import type { Token } from "./compiler/lexer";
+import { extractFileIndex, Token } from "./compiler/lexer";
+import { Mapping } from "./compiler/mapping";
 import type { Report } from "./compiler/reporting";
 import type { CompilerState } from "./compiler/state";
-import { Op } from "./compiler/symbols";
-import { Problem, protoNamedLike } from "./followOn";
+import { NULL, Op } from "./compiler/symbols";
+import { isInItself, Problem, protoNamedLike } from "./followOn";
 import {
   classOf,
   errorNames,
@@ -30,12 +32,9 @@ import {
   variableNames,
 } from "./program";
 import { closestName } from "./spelling";
-import { NOT_KPL } from "./syntaxWording";
+import { notKpl } from "./syntaxWording";
 
-/**
- * What the compiler calls the two types that do not match.  Where it copies
- * an array it has them the wrong way around, see "typesOf".
- */
+/** What the compiler calls the two types that do not match. */
 const EXPECTED =
   /^(The expected (type|class) is|The type of the left-hand side is|The parameter type in the function prototype is|The return type in the function prototype is|The type of this parameter in the error declaration is|The interface requires |It should be equal to )/;
 const ACTUAL =
@@ -117,10 +116,16 @@ function typesOf(details: readonly Report[]): {
       ({ kind, message }) => kind === "type" && pattern.test(message)
     )?.type;
   const types = { expected: find(EXPECTED), actual: find(ACTUAL) };
-  const isSwapped = details.some(({ message }) =>
+  return areSwapped(details)
+    ? { expected: types.actual, actual: types.expected }
+    : types;
+}
+
+/** Where the compiler copies an array, it has the types the wrong way around. */
+function areSwapped(details: readonly Report[]): boolean {
+  return details.some(({ message }) =>
     /^When copying an array, the types of the array elements/.test(message)
   );
-  return isSwapped ? { expected: types.actual, actual: types.expected } : types;
 }
 
 /** "X must be 'bool', but this is 'int'", for the types that do not match. */
@@ -148,8 +153,18 @@ const onlyUnsafe = (what: string) =>
 
 const oneArgument = (name: string) => `'${name}' takes one argument`;
 
-const alreadyDefined = (m: Mistake) =>
-  `'${m.name}' is already defined in this package`;
+/** The other definition can be in a package that this one uses. */
+const alreadyDefined = (m: Mistake) => {
+  const other = m.detail(/^Here is the other/);
+  const owner = other && packageOf(other, m.state);
+  if (!other || owner === packageOf(m.token, m.state)) {
+    return `'${m.name}' is already defined in this package`;
+  }
+  // "uses X renaming a to b" can make the names the same.
+  return other.value === m.token.value
+    ? `'${m.name}' is already defined in the package '${owner}'`
+    : `'${m.name}' gets the same name as '${other.value}' in the package '${owner}'`;
+};
 const nameTaken = (m: Mistake) =>
   `The name '${m.name}' is already used here; choose another name`;
 const isBuiltIn = (m: Mistake) =>
@@ -173,7 +188,7 @@ function noMember(m: Mistake): string {
 function notUnderstood(m: Mistake): string {
   const isOperator = m.token.type === Op.OPERATOR;
   const what = isOperator ? "operator" : "method";
-  const other = isOperator && NOT_KPL.get(m.name);
+  const other = isOperator && notKpl(m.name, operatorNames(m.state));
   if (other) {
     return other;
   } else if (m.actual === "null") {
@@ -245,10 +260,13 @@ const wrongOverride = "in the class it overrides";
 const inInterface = "in the interface";
 const conflict =
   "This gets the same method from two unrelated classes or interfaces of another package, which put it in different places";
-const constantOutOfRange = "This is too large for an 'int'";
+const constantOutOfRange = "The result does not fit in an 'int'";
 const notANumber = "The result of this is not a number";
 const shiftAmount = "A shift must be by 0 to 31 bits";
-const sizeUnknown = "The size of this is not known, because of another error";
+const sizeUnknown = (m: Mistake) =>
+  isInItself(m.token, m.state)
+    ? recursiveType
+    : "The compiler cannot tell the size of this";
 
 /** By the exact words of the compiler. */
 const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
@@ -612,9 +630,9 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "This interface extends two other interfaces and both contain the same message; since there is no corresponding message in this interface, the return types of must match exactly, but they do not (You might consider adding a message in this interface with a more specific return type)":
     "Two interfaces that this one extends have the same method, but with different results",
   "Circularity in superclass hierarchy (this class appears to be a subclass of itself, possibly indirectly)":
-    "This class is its own superclass",
+    "This class is its own superclass, maybe through another class",
   "Circularity in interface-extends hierarchy (this interface appears to extend itself, possibly indirectly)":
-    "This interface extends itself",
+    "This interface extends itself, maybe through another interface",
   "Circularity in package-use hierarchy (this package appears to use itself, possibly indirectly)":
     "This package uses itself, maybe through another package",
   "This .h file uses the same package name as another .h file": (m) =>
@@ -787,15 +805,25 @@ export function typeWording(problem: Problem, analysis: Analysis): string {
   return [text, ...hints(problem, analysis.state)].join("\n");
 }
 
-/** What the related place of a detail is, in our words. */
-export function relatedWording({ kind, message }: Report): string {
+/** What the related place of one of the details of an error is, in our words. */
+export function relatedWording(
+  { kind, message }: Report,
+  details: readonly Report[]
+): string {
   if (kind !== "type") {
     return RELATED[message] ?? message;
-  } else if (EXPECTED.test(message)) {
-    return "The expected type comes from here";
   }
-  return "The type comes from here";
+  const isExpected = (areSwapped(details) ? ACTUAL : EXPECTED).test(message);
+  return isExpected
+    ? "The expected type comes from here"
+    : "The type comes from here";
 }
+
+const inOneInterface = "One interface lists the method here";
+const inOtherInterface = "The other interface lists the method here";
+const inExtendedInterface =
+  "The interface that it extends lists the method here";
+const overridden = "The method that it overrides is here";
 
 const RELATED: Record<string, string | undefined> = {
   "Here is something else with the same name": "The name is used here already",
@@ -823,11 +851,91 @@ const RELATED: Record<string, string | undefined> = {
     "This type parameter has no type",
   "Here is the argument that is incorrect": "This is the type",
   "Here is the argument that is causing the problem": "This is the type",
+  "Here is another CASE clause with the same value": "Here is the other 'case'",
+  "Here is another CATCH clause for the same error":
+    "Here is the other 'catch'",
+  "Here is another item with the same name which is not a class":
+    "The name is defined here",
+  "Here is one of the classes or interfaces in other packages that are contributing to the problem":
+    "This is one of the classes or interfaces",
+  "Here is the message that is causing the problem": "This is the method",
+  "Here is the message from one super interface": inOneInterface,
+  "Here is the message in one super-interface": inOneInterface,
+  "Here is the message from the other super interface": inOtherInterface,
+  "Here is the message in the other super-interface": inOtherInterface,
+  "Here is the parameter from one super-interface":
+    "One interface lists the parameter here",
+  "Here is the parameter from the other super-interface":
+    "The other interface lists the parameter here",
+  "Here is the message from the super-interface": inExtendedInterface,
+  "Here is the prototype from the super-interface": inExtendedInterface,
+  "Here is the method from the super class": overridden,
+  "Here is the prototype from the super class": overridden,
+  "Here is the other message": "Here is the other method",
+  "Here is the other method prototype": "Here is the other method",
+  "Here is the other .h file": "Here is the other header file",
+  "Here is the place where the problem was noticed": "It is needed here",
+  "This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller":
+    "The class has a variable of this type, so it can have at most 4 bytes",
+  "This type appears to be recursively defined": recursiveType,
 };
 
+/** The operators that the classes and interfaces of a program define. */
+export function operatorNames(state: CompilerState): Set<string> {
+  const names = new Set<string>();
+  for (const node of state.parsedNodes) {
+    if (node.op === Op.METHOD_PROTO) {
+      const { kind } = node as MethodProto;
+      if (kind === Op.INFIX || kind === Op.PREFIX) {
+        names.add(nameOf(node));
+      }
+    }
+  }
+  return names;
+}
+
+function fileOf(token: Token, state: CompilerState): string {
+  return state.files[extractFileIndex(token)]?.name ?? "";
+}
+
+function packageOf(token: Token, state: CompilerState): string {
+  return fileOf(token, state).replace(/\.\w+$/, "");
+}
+
+/**
+ * The program as a header sees it.  It knows neither the names of a package
+ * that uses it, nor those of its own code file, which other packages cannot
+ * see.  For a code file, that is everything.
+ */
+export function asSeenFrom(file: string, state: CompilerState): CompilerState {
+  const name = file.replace(/\.\w+$/, "");
+  const header = state.headerMapping?.find(name);
+  if (!file.endsWith(".h") || !header) {
+    return state;
+  }
+  const isVisible = ({ tokn }: AstNode) =>
+    tokn.tokenPos === 0 || fileOf(tokn, state).endsWith(".h");
+  const visible = <T extends AstNode>(all: Mapping<string, T> | null) => {
+    const names = new Mapping<string, T>(NULL);
+    for (const node of all?.values() ?? []) {
+      if (isVisible(node)) {
+        names.enter(nameOf(node), node);
+      }
+    }
+    return names;
+  };
+  const mainHeader = {
+    ...header,
+    packageMapping: visible(header.packageMapping),
+    errorMapping: visible(header.errorMapping),
+  } as Header;
+  return { ...state, mainHeader };
+}
+
 /** Help that the compiler does not give. */
-function hints({ report }: Problem, state: CompilerState): string[] {
+function hints({ report }: Problem, whole: CompilerState): string[] {
   const { message, token } = report;
+  const state = asSeenFrom(fileOf(token, whole), whole);
   const suggest = (names: Iterable<string>) => {
     const closest = closestName(String(token.value), names);
     return closest === undefined ? [] : [`Did you mean '${closest}'?`];

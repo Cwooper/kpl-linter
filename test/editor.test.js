@@ -9,6 +9,8 @@ const { completionsAt } = require(`${KPL}/completion`);
 const { diagnosticsOf } = require(`${KPL}/diagnostics`);
 const { definitionAt, hoverAt, outlineOf } = require(`${KPL}/features`);
 const { SourceText } = require(`${KPL}/sourceText`);
+const { SourceTokens } = require(`${KPL}/sourceTokens`);
+const { syntaxWording } = require(`${KPL}/syntaxWording`);
 const { closestName } = require(`${KPL}/spelling`);
 const { allCases } = require("./compiler/cases");
 const { mutateCase } = require("./compiler/mutate");
@@ -25,17 +27,17 @@ function edited(file, from, to) {
   return { ...ZOO, [file]: ZOO[file].replace(from, () => to) };
 }
 
-function analyze(files) {
+function analyze(files, unsafe = false) {
   return new Analysis({
     packageName: "Zoo",
-    unsafe: false,
+    unsafe,
     readFile: (name) => files[name],
   });
 }
 
 /** Each error as [text under it, ...lines of the message]. */
-function errors(files) {
-  return diagnosticsOf(analyze(files)).map(({ span, message }) => [
+function errors(files, unsafe) {
+  return diagnosticsOf(analyze(files, unsafe)).map(({ span, message }) => [
     files[span.file].slice(span.start, span.end),
     ...message.split("\n"),
   ]);
@@ -76,6 +78,26 @@ test("a type error shows both types and where they come from", () => {
   assert.deepEqual(
     related.map(({ span }) => span.file),
     ["Zoo.k", "Zoo.h"]
+  );
+});
+
+test("the links of an array that does not fit are the right way around", () => {
+  const files = edited("Zoo.h", "feed ()", "feed (food: array [3] of int)");
+  files["Zoo.k"] = files["Zoo.k"]
+    .replace("feed ()", "feed (food: array [3] of int)")
+    .replace("total: int", "total: int\n x: array [3] of char")
+    .replace("a = a.init (4)", "a.feed (x)");
+  const [{ message, related }] = diagnosticsOf(analyze(files));
+  assert.equal(
+    message,
+    "This argument must be 'array [3] of int', but this is 'array [3] of char'"
+  );
+  assert.deepEqual(
+    related.map((r) => `${r.span.file}: ${r.message}`),
+    [
+      "Zoo.h: The expected type comes from here",
+      "Zoo.k: The type comes from here",
+    ]
   );
 });
 
@@ -242,6 +264,11 @@ test("the words depend on what is around an error", () => {
       "legs = 1 + (n == 1)",
       "The right side of '+' must be 'char', 'int', or 'double', but it is 'bool'",
     ],
+    ["total > MAX_ANIMALS", "cages == cages", "'array [10] of Cage' has no"],
+    ["total > MAX_ANIMALS", "a.feed () == 3", "'==' cannot be used on"],
+    ["a = a.init (4)", "a = a ++ a", "KPL has no '++'"],
+    ["a = a.init (4)", "for (total = 0; true; total++) endFor", "KPL has no"],
+    ["legs = n", "legs = -2000000000 - 2000000000", "The result does not fit"],
     ["return sum\n", "", "'countLegs' can end without returning a value"],
   ];
   for (const [from, to, expected] of cases) {
@@ -250,9 +277,129 @@ test("the words depend on what is around an error", () => {
   }
 });
 
+/** What was found cannot also be what was expected. */
+function assertNoContradiction(message) {
+  const [, expected, found] =
+    /^Expected (.*), but found (.*)$/.exec(message) ?? [];
+  const wanted = expected?.replace(/( after |, as in ).*$/, "") ?? "";
+  assert.ok(!(wanted.match(/'[^']+'/g) ?? []).includes(found), message);
+}
+
+test("the words about a header are true for where they are", () => {
+  const cases = [
+    [
+      "class Animal",
+      "interface Pet\n legs () returns int\n endInterface\n class Animal",
+      "Methods must be listed after 'messages'",
+    ],
+    [
+      "class Animal",
+      "interface Pet\n legs: int\n endInterface\n class Animal",
+      "Expected 'messages' or 'endInterface', but found 'legs'",
+    ],
+    [
+      "class Animal",
+      "interface Pet\n fields\n legs: int\n endInterface\n class Animal",
+      "Expected 'messages' or 'endInterface', but found 'fields'",
+    ],
+    [
+      "    methods\n",
+      "    fields\n",
+      "Expected 'methods' or 'endClass', but found 'fields'",
+    ],
+    [
+      "    fields\n",
+      "    superclass Object\n    fields\n",
+      "Expected 'fields', 'methods', or 'endClass', but found 'superclass'",
+    ],
+    [
+      "    fields\n",
+      "    methods\n      age ()\n    fields\n",
+      "'fields' must come before 'methods'",
+    ],
+    [
+      "  endClass",
+      "    fields\n      age: int\n  endClass",
+      "Expected a method or 'endClass', but found 'fields'",
+    ],
+    [
+      "class Animal",
+      "interface Pet\n messages\n go ()\n fields\n endInterface\n class Animal",
+      "Expected a method or 'endInterface', but found 'fields'",
+    ],
+  ];
+  for (const [from, to, expected] of cases) {
+    assert.equal(firstError("Zoo.h", from, to), expected, to);
+  }
+});
+
+test("a word in its place is not blamed when the parser has lost its block", () => {
+  const text =
+    "switch i\n i = 1\n break\n case 1: i = 2\n default: case 2:\n endSwitch";
+  const source = new SourceTokens("T.k", text);
+  const none = new Set();
+  const context = {
+    source,
+    isFirst: false,
+    types: none,
+    functions: none,
+    operators: none,
+  };
+  const wordingAt = (word, message) => {
+    const token = { ...source.tokens[0], start: text.indexOf(word) };
+    return syntaxWording({ message, token }, context).message;
+  };
+  const noBreak =
+    "This BREAK is not within a WHILE, DO, FOR, or SWITCH statement";
+  assert.equal(wordingAt("break", noBreak), "'break' is not expected here");
+  const end = "Expecting 'endFunction'";
+  assert.equal(wordingAt("endSwitch", end), "'endSwitch' is not expected here");
+  assert.equal(wordingAt("case 1", end), "'case' is not expected here");
+  assert.equal(
+    wordingAt("case 2", end),
+    "'case' must come before the 'default'"
+  );
+});
+
+test("an operator that a class defines is not called unknown to KPL", () => {
+  const files = edited(
+    "Zoo.h",
+    "      feed ()",
+    "      infix ++ (n: int) returns int\n      feed ()"
+  );
+  files["Zoo.k"] = files["Zoo.k"]
+    .replace("total = countLegs (a)", "total = (a ++ )")
+    .replace(
+      "    method feed",
+      "    method infix ++ (n: int) returns int\n return n\n endMethod\n    method feed"
+    );
+  assert.deepEqual(errors(files), [
+    [")", "Expected a value after '++', but found ')'"],
+  ]);
+});
+
+test("a name from a used package is not said to be in this one", () => {
+  const files = edited(
+    "Zoo.h",
+    "MAX_ANIMALS = 10",
+    "MAX_ANIMALS = 10\n    A = 1"
+  );
+  files["Base.h"] = files["Base.h"].replace("class", "const A = 2\n  class");
+  assert.deepEqual(errors(files), [
+    ["A", "'A' is already defined in the package 'Base'"],
+  ]);
+  files["Zoo.h"] = files["Zoo.h"]
+    .replace("uses Base", "uses Base renaming A to B")
+    .replace("    A = 1", "    B = 1\n    B = 2");
+  assert.deepEqual(errors(files), [
+    ["B", "'B' gets the same name as 'A' in the package 'Base'"],
+    ["B", "'B' gets the same name as 'A' in the package 'Base'"],
+  ]);
+});
+
 test("no error has the compiler's names for tokens and grammar", () => {
   const jargon =
-    /\b(?!CRLF|KPL|LF)[A-Z]{2,}\b|\b(ID|\w+List|Expr\d?|[Ll]-[Vv]alue|receiver|prototype)\b/;
+    /\b(?!CRLF|KPL|LF)[A-Z]{2,}\b|\b(ID|\w+List|Expr\d?|[Ll]-[Vv]alue|receiver|prototype|message|super[- ]\w+)\b/;
   for (const testCase of allCases()) {
     for (let seed = 0; seed < 8; seed++) {
       const { files, unsafe } = mutateCase(testCase, seed);
@@ -261,9 +408,15 @@ test("no error has the compiler's names for tokens and grammar", () => {
         unsafe,
         readFile: (name) => files[name],
       });
-      for (const { message } of diagnosticsOf(analysis)) {
-        const words = message.replace(/'[^']*'/g, "").replace(/: .*$/m, "");
-        assert.doesNotMatch(words, jargon, message);
+      const raw = new Set(analysis.state.reports.map((r) => r.message));
+      for (const { message, related } of diagnosticsOf(analysis)) {
+        const [first] = message.split("\n");
+        assert.ok(!raw.has(first), message);
+        assertNoContradiction(first);
+        for (const text of [message, ...related.map((r) => r.message)]) {
+          const words = text.replace(/'[^']*'/g, "").replace(/: .*$/m, "");
+          assert.doesNotMatch(words, jargon, text);
+        }
       }
     }
   }
@@ -292,12 +445,93 @@ test("one mistake is one error, at the place the compiler names first", () => {
     ["Zoo.k", "method feed", "method fede", "fede"],
     ["Zoo.k", "init (n: int)", "init (n: bool)", "n"],
     ["Zoo.h", "      feed ()\n", "", "feed"],
+    // Without a repair for these, the parser trips over what follows.
+    ["Zoo.k", ") returns int", ") int", "int"],
+    [
+      "Zoo.k",
+      "legs = n\n",
+      "for (legs = n; legs < 3; legs++)\n legs = n\n endFor\n",
+      ")",
+    ],
+    [
+      "Zoo.k",
+      "total = countLegs (a)",
+      "switch total\n total = 1\n break\n case 2: break\n default: break\n endSwitch\n total = 1",
+      "total",
+    ],
+    // A type that contains itself, in any way.
+    ["Zoo.h", "legs: int", "legs: int\n cub: Animal", "cub"],
+    ["Zoo.h", "legs: int", "legs: int\n cubs: array [3] of Animal", "cubs"],
+    [
+      "Zoo.h",
+      "legs: int",
+      "legs: int\n cub: record a: Animal endRecord",
+      "cub",
+    ],
+    ["Zoo.h", "number: int", "number: int\n inner: Cage", "inner"],
+    // A value or a type that is not known is not compared to others.
+    [
+      "Zoo.k",
+      "total = countLegs (a)",
+      "switch total\n case 0: break\n case zork: break\n endSwitch\n total = 1",
+      "zork",
+    ],
+    // The compiler reads a character that is not ASCII as more than one.
+    ["Zoo.k", "'x'", "'\u00e9'", "\u00e9"],
+    ["Zoo.k", "'x'", "'\u{1f600}'", "\u{1f600}"],
+    ["Zoo.k", "'x'", "'xy'", "'x"],
+    ["Zoo.k", "'x'", '"x\n\t\t\t', '"x'],
   ];
   for (const [file, from, to, at] of cases) {
     const files = edited(file, from, to);
     const found = errors(files).map(([text]) => text);
     assert.deepEqual(found, [at], `${from} -> ${to}`);
   }
+});
+
+test("types that contain each other are one error", () => {
+  const files = edited("Zoo.h", "legs: int", "legs: int\n      cage: Cage");
+  files["Zoo.h"] = files["Zoo.h"].replace(
+    "animal: ptr to Animal",
+    "animal: Animal"
+  );
+  const found = errors(files).filter(([, message]) => /itself/.test(message));
+  assert.deepEqual(found, [["animal", "This type contains itself"]]);
+});
+
+test("a cast to an unknown type is not called unnecessary", () => {
+  for (const type of ["zork", "ptr to zork"]) {
+    const files = edited("Zoo.k", "a = a.init (4)", `a = a asPtrTo ${type}`);
+    const found = errors(files, true).map(([, message]) => message);
+    assert.equal(found[0], "There is no type 'zork'");
+    assert.ok(!found.some((message) => /not needed/.test(message)), type);
+  }
+});
+
+test("a string of more than one line has its error once", () => {
+  const files = edited(
+    "Zoo.k",
+    "total: int",
+    'total: ptr to array of char = "a\n\tb\n\tc"'
+  );
+  const found = errors(files).filter(([text]) => text === '"a');
+  assert.deepEqual(found, [['"a', "A string cannot have the character 0x09"]]);
+});
+
+test("a file full of errors does not hold up the editor", () => {
+  const timed = (body) => {
+    const analysis = analyze(edited("Zoo.k", "total = countLegs (a)", body));
+    const start = performance.now();
+    diagnosticsOf(analysis);
+    return performance.now() - start;
+  };
+  assert.ok(timed("\0\n".repeat(5000)) < 1000);
+  assert.ok(timed(`a = "\n${"\t\ta\n".repeat(5000)}`) < 1000);
+
+  const nested = new SourceTokens("T.k", "if a + b > c\n".repeat(20000));
+  const start = performance.now();
+  assert.equal(nested.openBlocks(nested.tokens.length).length, 20000);
+  assert.ok(performance.now() - start < 500);
 });
 
 test("a method where it belongs is no error after a broken one", () => {
@@ -367,6 +601,61 @@ test("separate mistakes are all shown", () => {
   }
 });
 
+// Each of these alone, as [file, from, to].  They are in different places and
+// not about the same names, so none is the result of another.  The names that
+// they add are not close to each other.
+const UNRELATED = [
+  ["Zoo.k", "method feed", "method fede"],
+  ["Zoo.k", "a = a.init (4)", "a.zork ()"],
+  ["Zoo.k", "total: int", "total: int\n      extra: int"],
+  ["Zoo.k", "a at: 1 put: 'x'", "a at: 1 put: 'x'\n      quux = 1"],
+  ["Zoo.k", "endCode", "  behavior Plant\n  endBehavior\nendCode"],
+  [
+    "Zoo.h",
+    "endHeader",
+    "  class Rock\n superclass Object\n methods\n roll ()\n endClass\nendHeader",
+  ],
+  ["Zoo.h", "countLegs (first", "count (n: int)\n    countLegs (first"],
+  ["Zoo.k", "init (n: int)", "init (n: bool)"],
+  ["Zoo.k", "place: int", "spot: int"],
+  ["Zoo.h", "number: int", "number: int\n inner: Cage"],
+  ["Zoo.k", "sum: int = 0", "sum: int = true"],
+  ["Zoo.k", "throw ZooFull (total)", "throw ZooFull ()"],
+  ["Zoo.k", "total = countLegs (a)", "total = countLegs (total)"],
+  [
+    "Zoo.k",
+    "      endWhile",
+    "      switch sum\n case 7: break\n case 7: break\n endSwitch\n      endWhile",
+  ],
+  ["Zoo.k", "var\n    cages", "var\n    big: array [first] of int\n    cages"],
+];
+
+test("two mistakes that have nothing to do with each other both show", () => {
+  const edit = (files, [file, from, to]) => {
+    assert.ok(files[file].includes(from), from);
+    return { ...files, [file]: files[file].replace(from, () => to) };
+  };
+  const shown = (files) =>
+    errors(files).map(([text, line]) => `${text}: ${line}`);
+  UNRELATED.forEach((one, i) => {
+    const alone = shown(edit(ZOO, one));
+    assert.ok(alone.length > 0, one[2]);
+    for (const other of UNRELATED.slice(i + 1)) {
+      const both = shown(edit(edit(ZOO, one), other));
+      for (const error of [...alone, ...shown(edit(ZOO, other))]) {
+        assert.ok(both.includes(error), `${one[2]} + ${other[2]}: ${error}`);
+      }
+    }
+  });
+});
+
+test("a header without a code file is checked too", () => {
+  const { "Zoo.k": _, ...files } = ZOO;
+  assert.deepEqual(errors(files), []);
+  files["Zoo.h"] = files["Zoo.h"].replace("legs: int", "legs: Zork");
+  assert.deepEqual(errors(files), [["Zork", "There is no type 'Zork'"]]);
+});
+
 test("a program with errors never looks correct", () => {
   for (const testCase of allCases().filter(({ files }) => files["T.k"])) {
     for (let seed = 0; seed < 8; seed++) {
@@ -395,11 +684,62 @@ test("a syntax error does not hide errors in other functions", () => {
   assert.equal(found.length, 2);
 });
 
+test("a syntax error in a first statement does not either", () => {
+  for (const first of [";", "1", "endWhile", "continue"]) {
+    const files = edited("Zoo.k", "method feed ()", `method feed ()\n${first}`);
+    files["Zoo.k"] = files["Zoo.k"].replace("legs = n", "legs = true");
+    const found = errors(files).map(([text]) => text);
+    assert.deepEqual(found, [first, "true"]);
+  }
+  // The parser takes the variables after this one for global variables.
+  const early = edited("Zoo.k", "function main ()", "function main ()\n;");
+  early["Zoo.k"] = early["Zoo.k"].replace("legs = n", "legs = true");
+  assert.deepEqual(
+    errors(early).map(([text]) => text),
+    [";"]
+  );
+  // Here it takes the result type away, which others need.
+  const files = edited("Zoo.k", ") returns int", ") int");
+  files["Zoo.k"] = files["Zoo.k"].replace("legs = n", "legs = true");
+  assert.deepEqual(
+    errors(files).map(([text]) => text),
+    ["int"]
+  );
+});
+
+test("an error that comes from a broken function is not shown elsewhere", () => {
+  const files = {
+    "Base.h": ZOO["Base.h"],
+    "Zoo.h":
+      "header Zoo\n  uses Base\n  class Box [T: Object]\n    superclass Object\n" +
+      "    methods\n      open ()\n  endClass\nendHeader\n",
+    "Zoo.k":
+      "code Zoo\n  behavior Box\n    method open ()\n      var q: ptr to function T\n" +
+      "      endMethod\n  endBehavior\nendCode\n",
+  };
+  const found = diagnosticsOf(analyze(files)).map(({ span }) => span.file);
+  assert.deepEqual(found, ["Zoo.k"]);
+});
+
 test("a syntax error outside of a function hides what may follow from it", () => {
   const files = edited("Zoo.h", "legs: int", "legs int");
   const found = errors(files);
   assert.equal(found.length, 1);
   assert.match(found[0][1], /as in 'legs: int'$/);
+});
+
+test("a byte order mark in a header stops the packages that use it", () => {
+  const files = { ...ZOO, "Base.h": "\ufeff" + ZOO["Base.h"] };
+  assert.deepEqual(
+    diagnosticsOf(analyze(files)).map(({ span, severity }) => [
+      span.file,
+      severity,
+    ]),
+    [
+      ["Base.h", "error"],
+      ["Zoo.h", "warning"],
+    ]
+  );
 });
 
 test("errors in a header are referred to from the package that uses it", () => {
@@ -409,6 +749,38 @@ test("errors in a header are referred to from the package that uses it", () => {
   const { span, severity } = found[found.length - 1];
   assert.equal(files["Zoo.h"].slice(span.start, span.end), "Base");
   assert.equal(severity, "warning");
+});
+
+test("errors in a header that is used indirectly are referred to", () => {
+  const files = edited("Base.h", "header Base", "header Base\n  uses Deep");
+  files["Deep.h"] = "header Deep\n  uses Base\n  const A int\nendHeader\n";
+  const [, warning] = diagnosticsOf(analyze(files)).filter(
+    ({ span, severity }) => span.file === "Deep.h" || severity === "warning"
+  );
+  const { file, start, end } = warning.span;
+  assert.equal(files[file].slice(start, end), "Base");
+  assert.match(warning.message, /^'Base' needs Deep\.h, which has errors/);
+  assert.equal(warning.related[0].span.file, "Deep.h");
+});
+
+test("a hint for a header has only names that the header can use", () => {
+  const files = edited(
+    "Base.h",
+    "endClass",
+    "endClass\n  type T = ptr to Cagge"
+  );
+  files["Zoo.h"] = files["Zoo.h"]
+    .replace("ptr to Animal ", "ptr to Anmal ")
+    .replace("legs: int", "legs: Zork");
+  files["Zoo.k"] = files["Zoo.k"].replace("  var", "  type Zorks = int\n  var");
+  assert.deepEqual(
+    errors(files).filter(([, message]) => /^There is no type/.test(message)),
+    [
+      ["Cagge", "There is no type 'Cagge'"],
+      ["Zork", "There is no type 'Zork'"],
+      ["Anmal", "There is no type 'Anmal'", "Did you mean 'Animal'?"],
+    ]
+  );
 });
 
 test("a missing package is reported where it is used", () => {
@@ -712,6 +1084,12 @@ test("only a close name is suggested", () => {
   assert.equal(closestName("cuont", ["amount", "count"]), "count");
   assert.equal(closestName("thread", ["Thread", "threads"]), "Thread");
   assert.equal(closestName("x", ["foo", "bar"]), undefined);
+  // Names that differ on purpose.
+  assert.equal(closestName("j", ["i", "k", "ij"]), undefined);
+  assert.equal(closestName("x2", ["x1", "y2", "x"]), undefined);
+  assert.equal(closestName("buffer12", ["buffer3"]), undefined);
+  assert.equal(closestName("N", ["n"]), "n");
+  assert.equal(closestName("bufer2", ["buffer2"]), "buffer2");
 });
 
 test("a file that ends anywhere can be asked anything", () => {
