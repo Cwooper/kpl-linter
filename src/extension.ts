@@ -1,6 +1,7 @@
 // src/extension.ts
 import * as vscode from "vscode";
-import { BlitzFormattingProvider } from "./formatters/blitzFormattingProvider";
+import { formatBlitz } from "./formatters/blitzFormatter";
+import { formatKpl } from "./formatters/kplFormatter";
 import { BlitzLanguageService } from "./providers/blitzLanguageService";
 import {
   BlitzCompletionProvider,
@@ -8,11 +9,11 @@ import {
   BlitzHoverProvider,
   BlitzOutlineProvider,
 } from "./providers/blitzProviders";
+import { FormattingProvider } from "./providers/formattingProvider";
 import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
 import { KplLanguageService } from "./providers/kplLanguageService";
 import {
   KplDefinitionProvider,
-  KplFormattingProvider,
   KplHoverProvider,
   KplOutlineProvider,
 } from "./providers/kplProviders";
@@ -37,18 +38,11 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     vscode.languages.registerDocumentFormattingEditProvider(
       "kpl",
-      new KplFormattingProvider()
+      new FormattingProvider(formatKpl, { tabSize: 2, insertSpaces: true })
     )
   );
 
   // Blitz assembly
-  context.subscriptions.push(
-    vscode.languages.registerDocumentFormattingEditProvider(
-      "blitz-asm",
-      new BlitzFormattingProvider()
-    )
-  );
-
   const blitz = new BlitzLanguageService();
   context.subscriptions.push(
     blitz,
@@ -68,6 +62,10 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerDocumentSymbolProvider(
       "blitz-asm",
       new BlitzOutlineProvider(blitz)
+    ),
+    vscode.languages.registerDocumentFormattingEditProvider(
+      "blitz-asm",
+      new FormattingProvider(formatBlitz, { tabSize: 8, insertSpaces: false })
     )
   );
 }
