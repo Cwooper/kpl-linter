@@ -17,9 +17,9 @@ const CAN_GROW = new Set(["+", "-", "<", ">"]);
 
 /**
  * The spaces in front of each of the operands' tokens but the first: 0 or 1.
- * There are none after a comma, in brackets, or inside of parentheses.  Around
- * an operator there is one on both sides or on none, as the author had it, since
- * that can show what belongs together, as in "(x*23) << (y+1)".
+ * There are none after a comma, in brackets, right behind a "(", or in front of
+ * a ")".  Around an operator there is one on both sides or on none, as the author
+ * had it, since that can show what belongs together, as in "(x*23) << (y+1)".
  */
 export function spacesInOperands(operands: readonly Token[]): (0 | 1)[] {
   const spaces: (0 | 1)[] = [];

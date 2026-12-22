@@ -50,6 +50,8 @@ this file.
 - Names in one Blitz assembly file no longer count as defined in another
 - The highlighting of Blitz assembly has all op-codes and directives, and only
   those; `fp` and `sp` are not registers
+- The formatter for Blitz assembly no longer puts tabs into a string that has a
+  `!` after an escaped quote
 
 ## [1.0.0] 2025-02-01
 

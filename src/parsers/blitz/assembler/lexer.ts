@@ -23,7 +23,7 @@ import {
   OPERATIONS,
   REGISTERS,
 } from "./operations";
-import { Message, Reporter, Span } from "./reporting";
+import { ErrorReporter, Message, Reporter, Span } from "./reporting";
 
 const PUNCTUATION = [
   ...["=", ",", "[", "]", ":", "(", ")", "+", "++", "-", "--", "*", "/", "%"],
@@ -118,7 +118,7 @@ export class Lexer {
    */
   constructor(
     text: string,
-    private readonly reporter: Reporter,
+    private readonly reporter: ErrorReporter,
     private readonly keepLines: boolean
   ) {
     this.bytes = toBytes(text);

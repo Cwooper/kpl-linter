@@ -2,9 +2,11 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { applyEdits } = require("../out/formatters/edits");
 const { formatBlitz } = require("../out/formatters/blitzFormatter");
+const { BlitzLayout } = require("../out/formatters/blitzLayout");
 const { allCases, output } = require("./assembler/cases");
 const { mutateCase } = require("./assembler/mutate");
 const { SNIPPETS } = require("./assembler/tables");
+const { randomNumbers } = require("./original");
 
 const TABS = { tabSize: 8, insertSpaces: false };
 const SPACES = { tabSize: 4, insertSpaces: true };
@@ -19,6 +21,18 @@ function dedent([text]) {
     ...lines.filter((l) => l.trim()).map((l) => l.search(/\S/))
   );
   return lines.map((l) => l.slice(margin) + "\n").join("");
+}
+
+/** With comments on their own lines in some places, at any depth. */
+function withOwnComments(text, random) {
+  const lines = text.split("\n");
+  for (let n = 0; n < 5; n++) {
+    const blanks = random() < 0.5 ? "\t".repeat(8) : " ".repeat(60);
+    const depth = Math.floor(random() * blanks.length);
+    const at = Math.floor(random() * lines.length);
+    lines.splice(at, 0, `${blanks.slice(0, depth)}! .`);
+  }
+  return lines.join("\n");
 }
 
 /** With spaces for the tabs. */
@@ -100,7 +114,7 @@ test("comments make room for long operands, but not for any length", () => {
   assert.deepEqual(columns(code(1, 40)), [48, 57]);
   assert.deepEqual(columns(code(1, 40, 39)), [64, 64, 64]);
 
-  // Two lines without code end what is aligned; one does not.
+  // Two blank lines or comments in the first column end what is aligned.
   const long = code(24);
   for (const [between, column] of [
     ["\n", 48],
@@ -109,6 +123,8 @@ test("comments make room for long operands, but not for any length", () => {
     ["\n! -\n", 40],
     ["! -\n! -\n", 40],
     ["\t! -\n\t! -\n", 48],
+    ["\n\t! -\n\n", 48],
+    ["\n\n\t! -\n\n", 40],
   ]) {
     const result = columns(`${long}${between}${code(1)}`);
     assert.equal(result[result.length - 1], column, JSON.stringify(between));
@@ -180,15 +196,19 @@ test("the spaces between operands are even", () => {
   }
 });
 
-test("a comment on its own goes with the code or with other comments", () => {
+test("comments on their own lines move as one and keep their shape", () => {
   checkColumns(
     dedent`
       ! Stays
           ! With the code
           !   +--+
             ! +--+
+                    !  |
+                                            ! However deep
           mov  r1,r2     ! Copies
-                         ! .  a register
+                           ! .  a register
+                         ! .
+                                                    ! .  to another one
       !   mov  r3,r4     ! Off
               ret
     `,
@@ -197,11 +217,180 @@ test("a comment on its own goes with the code or with other comments", () => {
               ! With the code
               !   +--+
                 ! +--+
+                        !  |
+                                                ! However deep
               mov     r1,r2                   ! Copies
-                                              ! .  a register
+                                                ! .  a register
+                                              ! .
+                                                                         ! .  to another one
       !   mov  r3,r4     ! Off
               ret
     `
+  );
+});
+
+test("only the first comments on their own lines continue the one above", () => {
+  checkColumns(
+    dedent`
+      ! -
+        add  r1,r2,r1   ! Sum of
+                          !   the
+                        ! two
+        ! In front
+                        ! Drawn
+        ret       ! Done
+                ! .
+                    ! .
+        nop       ! .
+                 ! .
+                 ! .
+            add r1,r2,r3
+    `,
+    dedent`
+      ! -
+              add     r1,r2,r1                ! Sum of
+                                                !   the
+                                              ! two
+              ! In front
+                              ! Drawn
+              ret                             ! Done
+                                              ! .
+                                                  ! .
+              nop                             ! .
+                                              ! .
+                                              ! .
+              add     r1,r2,r3
+    `
+  );
+  // With the table below, though it is as far in as the comment above.
+  checkColumns(
+    "  nop ! .\n          ! .\n            ! .\nbuffer:   .word 1\n",
+    dedent`
+      ! -
+              nop                             ! .
+              ! .
+                ! .
+      buffer: .word   1
+    `.replace("! -\n", "")
+  );
+  const at = (column) => `${" ".repeat(column)}! .\n`;
+  const label = `${"x".repeat(44)}:`;
+  checkColumns(
+    `\tnop${" ".repeat(49)}! .\n${at(62)}${at(48)}${label} .word 1\n`,
+    `\tnop${" ".repeat(29)}! .\n${at(62)}${at(48)}${label}   .word   1\n`
+      .replace("\t", " ".repeat(8))
+  );
+});
+
+test("comments on their own lines go to the nearest code or comment", () => {
+  // Where the op-codes were does not matter, only what is level with them.
+  checkColumns(
+    dedent`
+      .text
+        be   a      ! If not
+          ! Nested
+          add  r1,r2,r3
+          ! End
+        ret
+              ! .
+      ! -
+      ! -
+                      be   a          ! If not
+                      ! Not nested
+                      ret
+    `,
+    dedent`
+              .text
+              be      a                       ! If not
+              ! Nested
+              add     r1,r2,r3
+              ! End
+              ret
+              ! .
+      ! -
+      ! -
+              be      a                       ! If not
+              ! Not nested
+              ret
+    `
+  );
+  checkColumns(
+    dedent`
+              .data
+              ! .
+      count:  .word 0
+              ! In a table
+      inBuffer: .word 1 ! .
+                        ! Behind the code
+                .word 2
+                ! Still in it
+              ret
+              ! Below it
+      ThreadHang: debug
+                  ! Not a table
+              jmp ThreadHang
+    `,
+    dedent`
+              .data
+                      ! .
+      count:          .word   0
+                      ! In a table
+      inBuffer:       .word   1               ! .
+                                              ! Behind the code
+                      .word   2
+                      ! Still in it
+              ret
+              ! Below it
+      ThreadHang:     debug
+              ! Not a table
+              jmp     ThreadHang
+    `
+  );
+  // A line with a mistake keeps its comment, and so the one below it.
+  check("loop    ! LOOP\n        ! .\n", "loop    ! LOOP\n\t! .\n");
+  // To the assembler this comment is behind ".byte", but not to the reader.
+  check("\t.byte\t'\\x\n! .\n\t\t! .\n", "\t.byte\t'\\x\n! .\n\t! .\n");
+});
+
+test("comments on their own lines go with code that is not far away", () => {
+  const long = `\tset\t${"x".repeat(24)},r1 ! .\n`;
+  checkColumns(
+    `${long}\n\n\t\t\t\t\t! Next\nwait_forever: jmp x ! .\n\t.word\t1\n`,
+    expand(`${long.replace(" !", "\t!")}\n\n`) +
+      `${" ".repeat(16)}! Next\nwait_forever:   jmp     x               ! .\n` +
+      `${" ".repeat(16)}.word   1\n`
+  );
+  check("inBuffer: .word 1\n    ! .\n", "inBuffer:\t.word\t1\n\t\t! .\n");
+  // No op-code, and a comment that was where one would be.
+  check("A = 1   ! one\n\t! two\n", "A\t=\t1\t\t\t! one\n\t\t\t\t\t! two\n");
+  check("a:\n  ! .\nb:\n\n\n\t\tnop\n", "a:\n\t! .\nb:\n\n\n\tnop\n");
+});
+
+test("a very long line does not move what is around it", () => {
+  const long = (length) => `\t.word\t${"x".repeat(length)} ! .\n`;
+  const stops = (n) => "\t".repeat(n);
+  check(
+    `${long(200)}${long(300)}${stops(30)}! .\n\tnop\t! .\n${stops(5)}! .\n`,
+    `${long(200)}${long(300)}${stops(15)}! .\n\tnop${stops(5)}! .\n${stops(6)}! .\n`
+  );
+  const label = `${"x".repeat(200)}:\t`;
+  check(
+    `${label}.word\t1\n\t.word\t2\n${stops(26)}! .\n`,
+    `${label}.word\t1\n\t.word\t2\n\t! .\n`
+  );
+});
+
+test("the width of tabs is the old one if there will be spaces", () => {
+  check(
+    "\tnop\t! .\n        ! With the code\n\t  ! .\n\tnop\t! .\n\t\t! .\n",
+    [
+      `    nop${" ".repeat(29)}! .\n`,
+      "    ! With the code\n",
+      "      ! .\n",
+      `    nop${" ".repeat(29)}! .\n`,
+      `${" ".repeat(36)}! .\n`,
+    ].join(""),
+    SPACES
   );
 });
 
@@ -217,6 +406,12 @@ test("a line that cannot be read stays as it is, unlike those around it", () => 
     "  5 , 6",
     "  a : b = 5",
     "  a : b : nop",
+    "  foo bar :",
+    "  add  r1 , r2 , r3  // Sum of  a, b",
+    "  add  r1 , r2 , r3  /* Sum of  a, b */",
+    "  push  r1  -- Save  r1, r2",
+    "  nop  -- Nothing,  really",
+    "  A = 5  // Five,  not 6",
     // To the assembler these are one line, so that the blanks in the second
     // one are in a string.
     '  .ascii  "a\\x\n  nop  ! see "b"',
@@ -238,6 +433,10 @@ test("line breaks stay, and offsets are right behind other characters", () => {
     " nop ! \u00e9\ud83d\ude00 \r\n \r\n\r\n\r\n nop ! last ",
     "\tnop\t\t\t\t! \u00e9\ud83d\ude00\r\n\r\n\r\n\r\n\tnop\t\t\t\t! last"
   );
+});
+
+test("a byte order mark in the text of the editor stays", () => {
+  check("\ufeff nop\n", "\ufeff\tnop\n");
 });
 
 test("with narrow tab stops an op-code still fits before the operands", () => {
@@ -265,6 +464,39 @@ test("only what is different is replaced", () => {
   ]);
 });
 
+test("a mistake in the layout does not change the program", (t) => {
+  const complaints = t.mock.method(console, "error", () => {});
+  const text = '\t.ascii\t"a\\"!b"\n';
+  const operation = { start: 1, end: 7, blanks: "\t" };
+  const placed = t.mock.method(BlitzLayout.prototype, "placed");
+  const formatAs = (...pieces) => {
+    placed.mock.mockImplementation(() => [pieces, []]);
+    return format(text);
+  };
+  assert.equal(
+    formatAs(operation, { start: 8, end: 15, blanks: "  " }),
+    text.replace("i\t", "i  ")
+  );
+  for (const pieces of [
+    [{ start: 8, end: 15, blanks: "\n" }],
+    [{ start: 8, end: 15, blanks: " ! " }],
+    [],
+    [
+      { start: 8, end: 15, blanks: "\t" },
+      { start: 15, end: 15, blanks: " ." },
+    ],
+    // What the first formatter did, for which this was a comment.
+    [
+      { start: 8, end: 12, blanks: "\t" },
+      { start: 12, end: 15, blanks: "\t" },
+    ],
+  ]) {
+    const callsBefore = complaints.mock.callCount();
+    assert.equal(formatAs(operation, ...pieces), text);
+    assert.equal(complaints.mock.callCount(), callsBefore + 1);
+  }
+});
+
 test("the assembler says the same about formatted programs", (t) => {
   // The formatter gives up, and says so, if it finds a difference itself.
   const complaints = t.mock.method(console, "error", () => {});
@@ -274,7 +506,8 @@ test("the assembler says the same about formatted programs", (t) => {
     ...Array.from({ length: 100 }, (_, seed) => mutateCase(testCase, seed)),
   ]);
   programs.push(...SNIPPETS.map((text) => ({ name: "snippet", text })));
-  for (const [i, { name, text }] of programs.entries()) {
+  for (const [i, { name, text: withoutComments }] of programs.entries()) {
+    const text = withOwnComments(withoutComments, randomNumbers(i));
     const options = i % 2 ? SPACES : TABS;
     const formatted = format(text, options);
     const label = `${name}: ${JSON.stringify(text.slice(0, 200))}`;

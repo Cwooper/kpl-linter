@@ -131,17 +131,21 @@ stays the same, byte for byte.
   next tab stop.
 - Comments behind code line up at column 40 (counting from 0), or at 48 if one of
   the lines around them needs it. A line that is even longer has its comment right
-  behind it, unless most of the lines are that long. Two lines in a row without
-  code end what is lined up.
+  behind it, unless most of the lines are that long. Two lines in a row that are
+  blank or have a comment in the first column end what is lined up.
 - In a table of data with labels, such as `count: .word 0`, the op-codes line up
   behind the longest label. The names and values of equates line up as well.
 - There are no spaces after commas or in brackets, as in `load [r1+4],r2`. Around
   the operators of other expressions there is one on both sides or on none, as
   you had it.
-- A comment on a line of its own stays if it is in the first column. Otherwise it
-  goes with the op-codes, or with the comments behind the code if it was there.
+- A comment on a line of its own stays if it is in the first column. Others go to
+  the column of what they were nearest to: the op-code below, the one above, or
+  the comment behind the code on the line right above. Such comments on lines
+  right below each other move together and keep their shape, but for lines at the
+  start that continue the comment behind the code, which move with that.
 - The text of a comment never changes, and neither does a line that the assembler
-  cannot read, such as one with an open string.
+  cannot read, such as one with an open string or a comment that starts with `//`
+  or `--`.
 
 Tabs are 8 wide and are used for all of this, unless `editor.tabSize` or
 `editor.insertSpaces` under `[blitz-asm]` in your settings say otherwise. If the

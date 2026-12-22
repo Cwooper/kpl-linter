@@ -6,7 +6,7 @@ import type { FormatOptions } from "./kplLayout";
 /** The BLITZ sources were written with tabs of this width. */
 const OLD_TAB_WIDTH = 8;
 
-/** So many lines without code in a row separate what is above and below. */
+/** So many blank lines, or comments in the first column, in a row end a run. */
 const SEPARATOR = 2;
 
 /** What can belong to the label of a line above. */
@@ -22,7 +22,7 @@ const DATA = new Set([
 /** A line as it was, without the line break.  Offsets are in bytes. */
 export interface SourceLine extends Span {
   readonly tokens: readonly Token[];
-  /** Without the blanks at its end. */
+  /** Without the blanks at its end.  None if a line break is in front of it. */
   readonly comment: Span | undefined;
   /** Whether the lexer could make sense of all of it. */
   readonly isReadable: boolean;
@@ -31,6 +31,13 @@ export interface SourceLine extends Span {
 /** A part of a line, and the blanks that go in front of it. */
 export interface Piece extends Span {
   readonly blanks: string;
+  readonly column: number;
+}
+
+/** The column of something in the text as it was, and the one that it gets. */
+interface Place {
+  readonly before: number;
+  readonly now: number;
 }
 
 type Code =
@@ -57,8 +64,6 @@ interface Line {
   readonly pieces: Piece[];
   /** The column after the last piece. */
   end: number;
-  /** Where the comments behind the code near it are. */
-  commentColumn: number;
 }
 
 type Of<K extends Code["kind"]> = Line & { code: Extract<Code, { kind: K }> };
@@ -75,6 +80,17 @@ export class BlitzLayout {
   private readonly operationColumn: number;
   private readonly operandColumn: number;
   private readonly commentColumn: number;
+  private readonly firstStop: Place;
+  /**
+   * No line makes others start further to the right, or else a single long one
+   * could make a file many times as large.
+   */
+  private readonly limit: number;
+  /**
+   * For the text as it was and as it will be, or else a tab that stays, in a
+   * character constant, would move things the next time.
+   */
+  private readonly tabWidth: number;
 
   /** The text has one character for each byte. */
   constructor(
@@ -85,15 +101,19 @@ export class BlitzLayout {
     this.operationColumn = options.tabSize;
     this.operandColumn = this.operationColumn + this.stopsFor(8);
     this.commentColumn = this.operandColumn + this.stopsFor(24);
+    this.firstStop = { before: options.tabSize, now: options.tabSize };
+    this.limit = this.commentColumn + this.stopsFor(80);
+    this.tabWidth = options.insertSpaces ? OLD_TAB_WIDTH : options.tabSize;
     this.lines = lines.map((source) => ({
       source,
       code: codeOf(source),
       pieces: [],
       end: 0,
-      commentColumn: 0,
     }));
-    this.runs().forEach((run) => this.placeRun(run));
-    this.placeOwnComments();
+    for (const run of this.runs()) {
+      this.placeCode(run);
+      this.placeOwnComments(run);
+    }
   }
 
   /** The pieces of each line; undefined for one that has to stay as it is. */
@@ -106,16 +126,15 @@ export class BlitzLayout {
   /** Lines that are aligned with each other, such as those of a routine. */
   private runs(): Line[][] {
     const runs: Line[][] = [[]];
-    let withoutCode = 0;
+    let between = 0;
     for (const line of this.lines) {
-      const { comment, start } = line.source;
-      if (line.code) {
-        if (withoutCode >= SEPARATOR) {
+      if (!line.code && !isIndentedComment(line)) {
+        between++;
+      } else {
+        if (between >= SEPARATOR) {
           runs.push([]);
         }
-        withoutCode = 0;
-      } else if (!comment || comment.start === start) {
-        withoutCode++;
+        between = 0;
       }
       runs[runs.length - 1].push(line);
     }
@@ -123,7 +142,7 @@ export class BlitzLayout {
   }
 
   /** Places everything but the comments on their own. */
-  private placeRun(run: readonly Line[]): void {
+  private placeCode(run: readonly Line[]): void {
     run
       .filter(isKind("label"))
       .forEach((line) => this.addLabel(line, line.code.label));
@@ -140,9 +159,6 @@ export class BlitzLayout {
       isLong ? further : this.commentColumn,
       further
     );
-    for (const line of run) {
-      line.commentColumn = column;
-    }
     for (const line of commented) {
       this.addAtOrBehind(line, line.source.comment as Span, column);
     }
@@ -179,69 +195,80 @@ export class BlitzLayout {
   }
 
   /**
-   * Places the comments that have a line of their own.  One in the first column
-   * stays there.  The others go with the op-codes, or with the comments behind
-   * the code if they were that far to the right.
+   * Places the comments on lines of their own.  Those in the first column stay
+   * there.  Others that are right below each other move as one, so that a
+   * drawing stays one, to what was nearest: the comment behind the code on the
+   * line above, the next op-code, or the last one.  That is then still the
+   * nearest, so that they stay there the next time.
+   *
+   * If they go to an op-code, the first ones can still continue that comment, if
+   * they are not to the left of it.
    */
-  private placeOwnComments(): void {
-    const operations = this.nearbyOperations();
-    const columns = this.lines.map(({ source, code }) =>
-      !code && source.comment ? this.columnOf(source, source.comment.start) : -1
+  private placeOwnComments(run: readonly Line[]): void {
+    const operations = run.map((line) =>
+      isKind("operation")(line) && setsColumn(line.code)
+        ? this.placeOf(line, line.code.operation)
+        : undefined
     );
-    const isBehind = (i: number) =>
-      columns[i] >= operations[i] + this.stopsFor(8);
-
-    for (let i = 0, end = 0; i < columns.length; i = end) {
+    const below = [...operations];
+    for (let i = run.length - 2; i >= 0; i--) {
+      below[i] ??= below[i + 1];
+    }
+    let above: Place | undefined;
+    for (let i = 0, end = 0; i < run.length; i = end) {
+      above = operations[i] ?? above;
       end = i + 1;
-      if (columns[i] < 0) {
+      if (!isIndentedComment(run[i])) {
+        const { code, source } = run[i];
+        if (!code && source.comment) {
+          this.add(run[i], source.comment, 0);
+        }
         continue;
       }
-      // Together with those right below, so that a drawing stays one.
-      while (
-        columns[i] > 0 &&
-        columns[end] > 0 &&
-        isBehind(end) === isBehind(i)
-      ) {
+      while (end < run.length && isIndentedComment(run[end])) {
         end++;
       }
-      const old = columns.slice(i, end);
-      const least = old.reduce((a, b) => Math.min(a, b));
-      this.lines.slice(i, end).forEach((line, j) => {
-        let column = 0;
-        if (isBehind(i)) {
-          column = line.commentColumn + old[j] - least;
-        } else if (least > 0) {
-          // Any further, and the next time it would be behind the code.
-          const shift = Math.min(old[j] - least, this.stopsFor(8) - 1);
-          column = this.operationColumn + shift;
-        }
-        this.add(line, line.source.comment as Span, column);
+      const block = run.slice(i, end).filter(isIndentedComment);
+      const columns = block.map(({ source }) =>
+        this.columnOf(source, source.comment.start)
+      );
+      const least = columns.reduce((a, b) => Math.min(a, b));
+      const { code, source } = run[i - 1] ?? {};
+      const behind =
+        code && source.comment && this.placeOf(run[i - 1], source.comment);
+      const nearest = [behind, below[i] ?? above ?? this.firstStop, above]
+        .filter((place) => place !== undefined)
+        .reduce((a, b) =>
+          Math.abs(b.before - least) < Math.abs(a.before - least) ? b : a
+        );
+      // None if all are that far in, such as in a table.
+      const first =
+        behind && nearest.now < behind.now
+          ? columns.findIndex((column) => column < behind.before)
+          : 0;
+      block.forEach((line, j) => {
+        const [from, to] =
+          behind && j < first
+            ? [behind.before, behind.now]
+            : [least, nearest.now];
+        this.add(line, line.source.comment, columns[j] - from + to);
       });
     }
   }
 
-  /** By line, the column that the op-code below it had, or else one above. */
-  private nearbyOperations(): number[] {
-    const columns = this.lines.map(({ source, code }) =>
-      code?.kind === "operation" && !code.label.length
-        ? this.columnOf(source, code.operation.start)
-        : undefined
-    );
-    let last: number | undefined;
-    const fill = (i: number) => {
-      columns[i] ??= last;
-      last = columns[i];
+  private placeOf(line: Line, { start }: Span): Place {
+    const before = this.columnOf(line.source, start);
+    const now = line.pieces.find((piece) => piece.start === start)?.column;
+    return {
+      before: Math.min(before, this.limit),
+      now: Math.min(now ?? before, this.limit),
     };
-    for (let i = columns.length - 1; i >= 0; i--) {
-      fill(i);
-    }
-    columns.forEach((_, i) => fill(i));
-    return columns.map((column) => column ?? this.operationColumn);
   }
 
   /**
    * The first tab stop behind all of the lines, and not before "least".  Lines
-   * that need one after "most" only count if they are more than the others.
+   * that need one after "most" only count if they are more than the others, and
+   * not if it is after the limit.
    */
   private sharedColumn(
     lines: readonly Line[],
@@ -250,10 +277,9 @@ export class BlitzLayout {
   ): number {
     const stops = lines.map(({ end }) => this.nextStop(end));
     const usual = stops.filter((stop) => stop <= most);
-    return (usual.length * 2 >= stops.length ? usual : stops).reduce(
-      (a, b) => Math.max(a, b),
-      least
-    );
+    return (usual.length * 2 >= stops.length ? usual : stops)
+      .filter((stop) => stop <= this.limit)
+      .reduce((a, b) => Math.max(a, b), least);
   }
 
   private addLabel(line: Line, tokens: readonly Token[]): void {
@@ -297,21 +323,19 @@ export class BlitzLayout {
   }
 
   private push(line: Line, { start, end }: Span, blanks: string): void {
-    const { tabSize } = this.options;
-    line.pieces.push({ start, end, blanks });
-    line.end = this.advance(line.end, blanks, tabSize);
-    line.end = this.advance(line.end, this.text.slice(start, end), tabSize);
+    const column = this.advance(line.end, blanks);
+    line.pieces.push({ start, end, blanks, column });
+    line.end = this.advance(column, this.text.slice(start, end));
   }
 
   /** The column of an offset in the text as it was. */
   private columnOf({ start }: SourceLine, offset: number): number {
-    const { insertSpaces, tabSize } = this.options;
-    const tabWidth = insertSpaces ? OLD_TAB_WIDTH : tabSize;
-    return this.advance(0, this.text.slice(start, offset), tabWidth);
+    return this.advance(0, this.text.slice(start, offset));
   }
 
   /** The column after a text that starts at another column. */
-  private advance(column: number, text: string, tabWidth: number): number {
+  private advance(column: number, text: string): number {
+    const { tabWidth } = this;
     for (const char of text) {
       column += char === "\t" ? tabWidth - (column % tabWidth) : 1;
     }
@@ -334,6 +358,22 @@ function isKind<K extends Code["kind"]>(kind: K) {
   return (line: Line): line is Of<K> => line.code?.kind === kind;
 }
 
+type OwnComment = Line & { source: { comment: Span } };
+
+/** Whether there is only a comment, and not in the first column. */
+function isIndentedComment(line: Line): line is OwnComment {
+  const { comment, start } = line.source;
+  return !line.code && comment !== undefined && comment.start > start;
+}
+
+/**
+ * Whether a comment can go with an op-code.  Behind a label it can be further in
+ * than the others, which is only of interest in a table.
+ */
+function setsColumn({ label, operation }: Of<"operation">["code"]): boolean {
+  return !label.length || DATA.has(operation.text);
+}
+
 /** What a line is, if it looks like one of the statements. */
 function codeOf({ tokens, isReadable }: SourceLine): Code | undefined {
   if (!isReadable) {
@@ -343,7 +383,10 @@ function codeOf({ tokens, isReadable }: SourceLine): Code | undefined {
   }
   const [name, second] = tokens;
   if (name.kind === "name" && second?.kind === "=") {
-    return { kind: "equate", name, equals: second, value: tokens.slice(2) };
+    const value = tokens.slice(2);
+    return hasOtherText(value)
+      ? { kind: "unknown" }
+      : { kind: "equate", name, equals: second, value };
   }
   const isWord = ({ kind }: Token) => kind === "name" || kind === "operation";
   const labelLength = isWord(name) && second?.kind === ":" ? 2 : 0;
@@ -356,10 +399,25 @@ function codeOf({ tokens, isReadable }: SourceLine): Code | undefined {
   const isMisspelled =
     operation.kind === "name" && next !== undefined && next !== "operation";
   return (operation.kind === "operation" || isMisspelled) &&
-    next !== ":" &&
-    next !== "="
+    !hasOtherText(operands)
     ? { kind: "operation", label, operation, operands }
     : { kind: "unknown" };
+}
+
+/**
+ * Whether there is something in the operands that never is: a second statement,
+ * or a comment as in C or KPL, whose text must not change.
+ */
+function hasOtherText(operands: readonly Token[]): boolean {
+  return operands.some(({ kind }, i) => {
+    const next = operands[i + 1]?.kind;
+    return (
+      kind === ":" ||
+      kind === "=" ||
+      (kind === "/" && (next === "/" || next === "*")) ||
+      (kind === "--" && operands[i - 1]?.kind !== "[")
+    );
+  });
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Lexer, Token } from "../parsers/blitz/assembler/lexer";
-import { Message, Reporter, Span } from "../parsers/blitz/assembler/reporting";
-import { SourceText } from "../parsers/kpl/sourceText";
+import { Message, Span } from "../parsers/blitz/assembler/reporting";
+import { SourceText } from "../parsers/shared/sourceText";
 import { BlitzLayout, SourceLine } from "./blitzLayout";
 import { applyEdits, Edit, EditList } from "./edits";
 import type { FormatOptions } from "./kplLayout";
@@ -37,12 +37,20 @@ export function formatBlitz(text: string, options: FormatOptions): Edit[] {
   });
 
   const { edits } = list;
+  if (!edits.length) {
+    return edits;
+  }
   const result = new SourceText(applyEdits(source.text, edits));
   if (!isSameProgram({ bytes, lines }, readLines(result.forCompiler))) {
     console.error("kpl-linter: formatting would have changed the program");
     return [];
   }
-  return edits;
+  // Offsets in the text of the source are without the mark.
+  return source.hasByteOrderMark
+    ? edits.map(({ start, end, text }) => ({
+        ...{ start: start + 1, end: end + 1, text },
+      }))
+    : edits;
 }
 
 interface Lines {
@@ -57,15 +65,17 @@ interface Lines {
  * does not tell where the errors are.
  */
 function readLines(text: string): Lines {
-  const reporter = new Reporter();
-  const lexer = new Lexer(text, reporter, false);
+  let isReadable = true;
+  // Reports are not kept: a binary file has one for almost every byte.
+  const error = (message: Message) => {
+    isReadable &&= HARMLESS.has(message);
+  };
+  const lexer = new Lexer(text, { reports: [], error }, false);
   const { bytes, comments } = lexer;
-  const { reports } = reporter;
   const lines: SourceLine[] = [];
   let tokens: Token[] = [];
   let start = 0;
   let commentsBefore = 0;
-  let reportsBefore = 0;
   for (;;) {
     const token = lexer.next();
     if (token.kind !== "endOfLine" && token.kind !== "endOfFile") {
@@ -73,17 +83,14 @@ function readLines(text: string): Lines {
       continue;
     }
     const end = token.start;
+    const hasBreak = /[\r\n]/.test(bytes.slice(start, end));
     lines.push({
       ...{ start, end, tokens },
       comment:
-        comments.length > commentsBefore
+        comments.length > commentsBefore && !hasBreak
           ? withoutBlanks(bytes, comments[commentsBefore])
           : undefined,
-      isReadable:
-        reports
-          .slice(reportsBefore)
-          .every(({ message }) => HARMLESS.has(message)) &&
-        !/[\r\n]/.test(bytes.slice(start, end)),
+      isReadable: isReadable && !hasBreak,
     });
     if (token.kind === "endOfFile") {
       return { bytes, lines };
@@ -91,7 +98,7 @@ function readLines(text: string): Lines {
     tokens = [];
     start = token.end;
     commentsBefore = comments.length;
-    reportsBefore = reports.length;
+    isReadable = true;
   }
 }
 
