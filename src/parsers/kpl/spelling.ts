@@ -1,8 +1,11 @@
-/** The name a misspelled one was probably meant to be. */
+/**
+ * The name a misspelled one was probably meant to be.  Names such as "i" and
+ * "j", or "x1" and "x2", are different on purpose.
+ */
 export function closestName(
   name: string,
   candidates: Iterable<string>,
-  allowed = Math.max(1, Math.floor(name.length / 3))
+  allowed = lettersOf(name) < 2 ? 0 : Math.max(1, Math.floor(name.length / 3))
 ): string | undefined {
   let best: string | undefined;
   let bestDistance = allowed + 1;
@@ -13,7 +16,10 @@ export function closestName(
     if (candidate.toLowerCase() === name.toLowerCase()) {
       return candidate;
     }
-    if (Math.abs(candidate.length - name.length) >= bestDistance) {
+    if (
+      Math.abs(candidate.length - name.length) >= bestDistance ||
+      areNumbered(name, candidate)
+    ) {
       continue;
     }
     const distance = editDistance(name, candidate);
@@ -23,6 +29,20 @@ export function closestName(
     }
   }
   return best;
+}
+
+function lettersOf(name: string): number {
+  return name.replace(/\d/g, "").length;
+}
+
+/** Whether two names are the same but for their numbers, as in "x1" and "x2". */
+function areNumbered(a: string, b: string): boolean {
+  const number = /\d+/g;
+  return (
+    /\d/.test(a) &&
+    /\d/.test(b) &&
+    a.replace(number, "0") === b.replace(number, "0")
+  );
 }
 
 /** Insertions, deletions, substitutions, and swaps of adjacent letters. */
