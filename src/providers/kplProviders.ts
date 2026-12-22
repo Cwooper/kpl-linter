@@ -1,5 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { formatKpl } from "../formatters/kplFormatter";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import {
   definitionAt,
@@ -100,5 +101,25 @@ export class KplOutlineProvider implements vscode.DocumentSymbolProvider {
     };
     const file = path.basename(document.uri.fsPath);
     return outlineOf(analysis, file).map(toSymbol);
+  }
+}
+
+export class KplFormattingProvider
+  implements vscode.DocumentFormattingEditProvider
+{
+  provideDocumentFormattingEdits(
+    document: vscode.TextDocument,
+    { tabSize, insertSpaces }: vscode.FormattingOptions
+  ): vscode.TextEdit[] {
+    return formatKpl(document.getText(), { tabSize, insertSpaces }).map(
+      ({ start, end, text }) =>
+        vscode.TextEdit.replace(
+          new vscode.Range(
+            document.positionAt(start),
+            document.positionAt(end)
+          ),
+          text
+        )
+    );
   }
 }

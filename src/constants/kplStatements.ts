@@ -69,7 +69,7 @@ export const BLOCK_STATEMENTS: BlockStatement[] = [
     {
         start: 'try',
         end: 'endTry',
-        snippet: 'try\n\t$0\n\tcatch ${1:error}\nendTry'
+        snippet: 'try\n\t$1\ncatch ${2:error} ($3):\n\t$0\nendTry'
     },
     {
         start: 'do',
@@ -113,7 +113,7 @@ export const SPECIAL_STATEMENTS: SpecialStatement[] = [
     },
     {
         keyword: 'catch',
-        snippet: 'catch ${1:error}\n\t$0'
+        snippet: 'catch ${1:error} ($2):\n\t$0'
     },
     {
         keyword: 'case',

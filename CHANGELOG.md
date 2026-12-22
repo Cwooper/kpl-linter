@@ -12,6 +12,7 @@ this file.
   with links to the declarations involved and the name that was probably meant
 - Errors about the value of a constant are shown where the constant is used
 - Of several errors that come from one mistake, only the first is shown
+- A formatter for KPL files, for "Format Document" and format on save
 - Completion of the names in the program and of the members after a `.`, and of
   all keywords
 - Hover, go to definition, and an outline for KPL files
@@ -19,10 +20,15 @@ this file.
 
 ### Changed
 
+- A level of indentation in KPL files is 2 spaces, unless the settings for
+  `[kpl]` say otherwise
+- `else`, `elseIf`, and `catch` line up with the start of their block while
+  typing, and the snippet for `try` puts `catch` there
 - Only packages with an open file are checked, not the whole workspace
 
 ### Fixed
 
+- Records and blocks on one line no longer upset the folding of KPL files
 - Labels that are defined twice in a Blitz assembly file are reported
 
 ## [1.0.0] 2025-02-01

@@ -24,13 +24,18 @@
   ],
   "wordPattern": "(-?\\d*\\.\\d+)|([a-zA-Z_][a-zA-Z_0-9]*)|(\\d+)",
   "indentationRules": {
-    "increaseIndentPattern": "^\\s*(code|header|interface|class|behavior|function|method|if|else|elseIf|while|for|switch|case|default|try|catch|do|record|enum|fields|messages|methods)\\b(?!.*(end(Code|Header|Interface|Class|Behavior|Function|Method|If|While|For|Switch|Try|Record))\\b)",
-    "decreaseIndentPattern": "^\\s*(end(Code|Header|Interface|Class|Behavior|Function|Method|If|While|For|Switch|Try|Record)|until)\\b",
-    "indentNextLinePattern": "^\\s*(else|elseIf|catch|case|default)\\b"
+    "increaseIndentPattern": "^\\s*((code|header|interface|class|behavior|function|method|if|while|for|switch|try|do|else|elseIf|case|default|catch)\\b(?!.*\\b(end(Code|Header|Interface|Class|Behavior|Function|Method|If|While|For|Switch|Try|Record)|until)\\b)|(uses|const|var|type|enum|errors|functions|fields|methods|messages)\\s*(--.*)?$|[^-]*\\brecord\\s*(--.*)?$)",
+    "decreaseIndentPattern": "^\\s*(end(Code|Header|Interface|Class|Behavior|Function|Method|If|While|For|Switch|Try|Record)|until|else|elseIf|catch)\\b"
   },
+  "onEnterRules": [
+    {
+      "beforeText": "^\\s*break\\s*$",
+      "action": { "indent": "outdent" }
+    }
+  ],
   "folding": {
     "markers": {
-      "start": "^\\s*(code|header|interface|class|behavior|function|method|if|while|for|switch|try|do|record)\\b",
+      "start": "^\\s*((code|header|interface|class|behavior|function|method|if|while|for|switch|try|do)\\b(?!.*\\b(end(Code|Header|Interface|Class|Behavior|Function|Method|If|While|For|Switch|Try|Record)|until)\\b)|[^-]*\\brecord\\s*(--.*)?$)",
       "end": "^\\s*(end(Code|Header|Interface|Class|Behavior|Function|Method|If|While|For|Switch|Try|Record)|until)\\b"
     }
   }

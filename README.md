@@ -26,7 +26,7 @@ Links:
   - Error handling
   - Parameterized classes
   - Function types and pointers
-- A formatter for the `blitz-asm` language files
+- Formatters for KPL and for Blitz Assembly, by "Format Document" or on save
 - For KPL, a port of the front end of the KPL compiler:
   - The errors that the compiler reports, as you type, in plain words, with
     links to the declarations involved and the name you probably meant
@@ -56,6 +56,28 @@ decides; it is on by default.
 The compiler checks types only once a package has no syntax errors. The
 extension does the same, with one exception: if all the syntax errors are
 inside functions or methods, the errors in the other ones are still shown.
+
+### Formatting KPL
+
+The formatter changes spaces and blank lines, never what is on a line: where a
+line ends is up to you, and to the compiler a `(` or a `*` at the start of a line
+can mean something else than at the end of the one before.
+
+- Each block goes in by one level, and its end lines up with its start. That
+  includes functions and methods, whose bodies go in twice in most KPL code.
+- Declarations go below the word that starts their list, such as `fields`, or
+  below the first one if it is on the same line as that word.
+- There is one space around operators, after commas, and before the `(` of a
+  call, but none after a prefix operator or before the `[` of an index.
+- Comments behind code stay aligned with each other, and so do columns that you
+  aligned in lines next to each other. Lines that continue a statement stay
+  where they are aligned.
+- Comments go with the code that they were level with. One in the first column
+  stays there, unless the code next to it is there as well.
+- There is at most one blank line in a row.
+
+A level is `editor.tabSize` wide, which is 2 for KPL unless you change it under
+`[kpl]` in your settings. A file with syntax errors is not formatted.
 
 ## Installation
 

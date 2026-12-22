@@ -390,6 +390,33 @@ test("a statement can start with any keyword, each offered once", () => {
   editor.close(zoo);
 });
 
+test("a document is formatted with the settings of the editor", () => {
+  const edits = (document, options) =>
+    editor.providers["kpl format"].provideDocumentFormattingEdits(
+      document,
+      options
+    );
+  const code = editor.open(
+    path.join(os.tmpdir(), "T.k"),
+    "code T\n  var x: int\n  function f ()\n\n    x=1\n  endFunction\nendCode\n"
+  );
+  const spaces = edits(code, { tabSize: 2, insertSpaces: true });
+  assert.deepEqual(
+    spaces.map(({ range: { start, end }, newText }) => [
+      ...[start.line, start.character, end.line, end.character, newText],
+    ]),
+    [
+      [4, 5, 4, 5, " "],
+      [4, 6, 4, 6, " "],
+    ]
+  );
+  assert.equal(edits(code, { tabSize: 4, insertSpaces: false }).length, 6);
+  const c = editor.open(path.join(os.tmpdir(), "util.h"), "int   x;\n");
+  assert.deepEqual(edits(c, { tabSize: 2, insertSpaces: true }), []);
+  editor.close(c);
+  editor.close(code);
+});
+
 test("Blitz assembly is still checked", () => {
   const file = path.join(os.tmpdir(), "a.s");
   const document = editor.open(file, "foo:\nfoo:\n", "blitz-asm");
