@@ -682,6 +682,32 @@ test("a renamed declaration goes by its new name", () => {
   assert.deepEqual(namesAt("throw |").sort(), ["Full", "ZooFull"]);
 });
 
+test("the command in a makefile can be written in many ways", () => {
+  const unsafe = { unsafe: true, searchPrefix: undefined };
+  const safe = { unsafe: false, searchPrefix: undefined };
+  for (const [makefile, expected] of [
+    ["KPLFLAGS = -unsafe # for now\nZoo.s:\n\tkpl Zoo $(KPLFLAGS)", unsafe],
+    ["\tkpl Zoo ${A}\nA := $(B)\nB = -g\nB += -unsafe", unsafe],
+    ["\tkpl Zoo \\\n\t  -unsafe", unsafe],
+    ["\tkpl Zoo \\\r\n\t  -unsafe\r\n", unsafe],
+    ["\tkpl Zoo -unsafe; asm Zoo.s", unsafe],
+    ["\tkpl Zoo -unsafe&& asm Zoo.s", unsafe],
+    ["\tkpl Zoo && kpl Other -unsafe", safe],
+    ["\tkpl Zoo # not -unsafe", safe],
+    ["\tkpl Zoo -o $@", safe],
+    [
+      "LIB = ../lib\n\tkpl Zoo -d $(LIB)/",
+      { ...safe, searchPrefix: "../lib/" },
+    ],
+    // Only make knows.
+    ["\tkpl Zoo $(KPLFLAGS)", undefined],
+    ["\tkpl Zoo -d $(shell pwd)/", undefined],
+    ["A = $(A) $(A)\n\tkpl Zoo $(A)", undefined],
+  ]) {
+    assert.deepEqual(optionsFromMakefile(makefile, "Zoo"), expected, makefile);
+  }
+});
+
 test("only a close name is suggested", () => {
   assert.equal(closestName("cuont", ["amount", "count"]), "count");
   assert.equal(closestName("thread", ["Thread", "threads"]), "Thread");
