@@ -130,13 +130,16 @@ import { typesEqual, isSubType, assignable } from "./typeRelations";
  * expression; for other nodes, and after an error, NULL.
  */
 export function checkTypes(node: AstNode): Type {
+  const outerNode = g.currentNode;
   let type: Type = NULL;
   for (let n = node; n !== NULL; n = nextInList(n)) {
+    g.currentNode = n;
     n.checkedType = checkNode(n);
     if (n === node) {
       type = n.checkedType;
     }
   }
+  g.currentNode = outerNode;
   return type;
 }
 
@@ -1631,9 +1634,7 @@ function checkNode(node: AstNode): Type {
 
       if (t.op === Op.RECORD_TYPE) {
         const rType = t as RecordType;
-        const recordField: RecordField = rType.fieldMapping.find(
-          fieldAccess.id
-        );
+        const recordField: RecordField = findField(rType, fieldAccess.id);
         if (recordField === NULL) {
           error(
             node,
@@ -1991,6 +1992,19 @@ function checkNode(node: AstNode): Type {
   programLogicError("All cases should contain returns in checkTypes");
 }
 
+/**
+ * Not through "fieldMapping", which a copy made by "copyTypeWithSubst" does not
+ * have.  The compiler crashes there, so on any field of type record in a class
+ * with type parameters, if the record uses one of them.
+ */
+function findField(record: RecordType, id: string): RecordField {
+  let field = record.fields;
+  while (field && field.id !== id) {
+    field = field.next as RecordField;
+  }
+  return field;
+}
+
 export function checkConstructor(constructor: Constructor): Type {
   let t: Type = checkTypes(constructor.type);
   t = resolveNamedType2(constructor.type); // does not go to the constraint
@@ -2091,7 +2105,7 @@ export function checkConstructor(constructor: Constructor): Type {
       fieldInit;
       fieldInit = fieldInit.next
     ) {
-      const def: AstNode = rType.fieldMapping.find(fieldInit.id);
+      const def: AstNode = findField(rType, fieldInit.id);
       if (tempMap.find(fieldInit.id)) {
         error(fieldInit, "You are assigning to this field more than once");
       } else {
@@ -2172,6 +2186,8 @@ export function checkConstructor(constructor: Constructor): Type {
               "This count expression must be greater than zero"
             );
           } else {
+            // This and the size below do not wrap around as an int of the C++
+            // does, so that an impossible size is an error here.
             count += i;
           }
         } else {

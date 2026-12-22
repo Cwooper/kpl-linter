@@ -50,7 +50,8 @@ export interface CompileOptions {
   unsafe: boolean;
   /**
    * Check what could be parsed even where the compiler stops, so that names
-   * and types are known in a file with syntax errors.  See "stoppedAt".
+   * and types are known in a file with syntax errors.  See "stoppedAt".  Where
+   * a bug in the compiler stops it at a type error, report that error instead.
    */
   keepGoing?: boolean;
   /** Returns the text of a file such as "List.h", or undefined. */
@@ -66,6 +67,10 @@ export function compile(options: CompileOptions): CompilerState {
   const state = resetState();
   state.safe = !options.unsafe;
   const { keepGoing = false } = options;
+  state.keepGoing = keepGoing;
+  if (!keepGoing) {
+    state.maxLexicalErrors = Infinity;
+  }
   const attempt = (step: () => void) => stopsAreFine(step, keepGoing);
   attempt(() => {
     parsePackages(options);
@@ -89,11 +94,16 @@ function stopsAreFine(step: () => void, keepGoing: boolean): boolean {
     // The checks were written for programs that parsed.  Past a syntax error
     // they can meet a missing node, or a cycle that was never broken.  The
     // compiler itself runs out of stack on some cycles.
-    const expected = e instanceof CompilerStopped || e instanceof RangeError;
-    if (!expected && !keepGoing) {
+    const stopped = e instanceof CompilerStopped;
+    const outOfRoom = e instanceof RangeError;
+    if (!stopped && !outOfRoom && !keepGoing) {
       throw e;
     }
+    if (outOfRoom || (!stopped && !g.errorsDetected)) {
+      g.incompleteAt ??= g.reports.length;
+    }
     g.recursionCounter = 0;
+    g.currentNode = NULL;
     markStop();
     return false;
   }

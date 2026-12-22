@@ -42,6 +42,13 @@ export class CompilerState {
 
   reports: Report[] = [];
   errorsDetected = 0;
+  /** Lexical errors in the current file. */
+  lexicalErrors = 0;
+  /**
+   * How many of those to keep.  The compiler has no limit, but the editor has to
+   * survive a binary file with the extension of a KPL file.
+   */
+  maxLexicalErrors = 1000;
   /** A second syntax error at this position is suppressed. */
   tokenPosOfLastError = -1;
 
@@ -59,6 +66,8 @@ export class CompilerState {
   changed = false;
   currentClass: ast.ClassDef = NULL;
   currentHeader: ast.Header = NULL;
+  /** The innermost node that "checkTypes" is at. */
+  currentNode: ast.AstNode = NULL;
   /** How deep a walk over types is, to stop on recursive types. */
   recursionCounter = 0;
   /** The chain of every offset used so far: 4, 8, 12, ... */
@@ -78,6 +87,14 @@ export class CompilerState {
    * past that come from "keepGoing" and may be a result of earlier errors.
    */
   stoppedAt: number | undefined;
+  /**
+   * Set if the port failed where the compiler may not: how many reports there
+   * were.  Those after that may be wrong, and others may be missing.  The usual
+   * reason is code nested too deeply for the stack of JavaScript.
+   */
+  incompleteAt: number | undefined;
+  /** See "CompileOptions". */
+  keepGoing = false;
   maxErrors = 100;
 
   basicCharType: ast.CharType = NULL;

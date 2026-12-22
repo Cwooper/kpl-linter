@@ -234,12 +234,21 @@ export function addSuperTo(str: string): string {
 }
 
 /**
+ * An interface gets a copy of a message for each way that it inherits it.  The
+ * number of ways can double with each level, until the compiler has no memory
+ * left.
+ */
+const MAX_INHERITED_MESSAGES = 100000;
+
+/**
  * Builds the "selectorMapping" of each interface from its own messages, and
  * collects copies of the inherited ones (copied for the reason given at
  * "inheritFields") in "inheritedMethodProtos".  Those are not in the mapping
  * yet because an interface may inherit a message twice; see "checkExtends".
  */
 export function inheritMessages(hdr: Header): void {
+  let copies = 0;
+
   for (let inter: Interface = hdr.interfaces; inter; inter = inter.next) {
     inter.selectorMapping = new Mapping<string, MethodProto>(NULL);
 
@@ -289,34 +298,23 @@ export function inheritMessages(hdr: Header): void {
             typeArg = typeArg.next;
           }
 
-          for (
-            let proto: MethodProto = superInter.methodProtos;
-            proto;
-            proto = proto.next
-          ) {
-            const newProto = new MethodProto();
-            newProto.positionAt(proto);
-            newProto.kind = proto.kind;
-            newProto.selector = proto.selector;
-            newProto.parmList = copyParmListWithSubst(proto.parmList, subst);
-            newProto.retType = copyTypeWithSubst(proto.retType, subst);
-            newProto.next = inter.inheritedMethodProtos;
-            inter.inheritedMethodProtos = newProto;
-          }
-
-          for (
-            let proto: MethodProto = superInter.inheritedMethodProtos;
-            proto;
-            proto = proto.next
-          ) {
-            const newProto = new MethodProto();
-            newProto.positionAt(proto);
-            newProto.kind = proto.kind;
-            newProto.selector = proto.selector;
-            newProto.parmList = copyParmListWithSubst(proto.parmList, subst);
-            newProto.retType = copyTypeWithSubst(proto.retType, subst);
-            newProto.next = inter.inheritedMethodProtos;
-            inter.inheritedMethodProtos = newProto;
+          for (const protos of [
+            superInter.methodProtos,
+            superInter.inheritedMethodProtos,
+          ]) {
+            for (let proto: MethodProto = protos; proto; proto = proto.next) {
+              if (++copies > MAX_INHERITED_MESSAGES) {
+                throw new RangeError("Too many inherited messages");
+              }
+              const newProto = new MethodProto();
+              newProto.positionAt(proto);
+              newProto.kind = proto.kind;
+              newProto.selector = proto.selector;
+              newProto.parmList = copyParmListWithSubst(proto.parmList, subst);
+              newProto.retType = copyTypeWithSubst(proto.retType, subst);
+              newProto.next = inter.inheritedMethodProtos;
+              inter.inheritedMethodProtos = newProto;
+            }
           }
         }
       }

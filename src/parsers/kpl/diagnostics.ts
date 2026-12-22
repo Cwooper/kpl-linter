@@ -24,8 +24,8 @@ interface Draft extends KplDiagnostic {
 }
 
 const UNUSED = /^This variable was never used/;
-const ILLEGAL_BYTE =
-  /^Illegal character 0x[89a-f][0-9a-f] (in string )?ignored$/;
+const REPEATED =
+  /^(Illegal character 0x[89a-f][0-9a-f] (in string )?ignored|Expecting closing quote in character constant)$/;
 
 /**
  * The errors the compiler reports, at the tokens it names but in our words,
@@ -39,7 +39,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   const problems: Problem[] = [];
   let problem: Problem | undefined;
 
-  state.reports.forEach((report, i) => {
+  state.reports.slice(0, state.incompleteAt).forEach((report, i) => {
     if (isFollowUp(report)) {
       problem?.details.push(report);
       return;
@@ -53,7 +53,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       return;
     }
     const previous = problems[problems.length - 1];
-    if (previous && isSameCharacter(previous, span, report)) {
+    if (previous && isSameConstant(previous, span, report)) {
       return;
     }
     problem = { report, details: [], span, repeats: [] };
@@ -97,6 +97,9 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
     if (analysis.source(file)?.hasCarriageReturns) {
       drafts.push(carriageReturns(file, analysis));
     }
+  }
+  if (state.incompleteAt !== undefined && !drafts.length) {
+    drafts.push(notFullyChecked(analysis.fileNames[0]));
   }
   drafts.push(...packagesWithErrors(drafts, root, analysis));
   return drafts;
@@ -227,13 +230,16 @@ function spanOfReport(report: Report, analysis: Analysis): Span | undefined {
   return undefined;
 }
 
-/** The compiler reports each byte of a character that is not ASCII. */
-function isSameCharacter(
+/**
+ * The compiler reports each byte of a character that is not ASCII, and that a
+ * quote is missing even if it is only because of a wrong escape.
+ */
+function isSameConstant(
   previous: Problem,
   span: Span,
   report: Report
 ): boolean {
-  return ILLEGAL_BYTE.test(report.message) && sameSpan(previous.span, span);
+  return REPEATED.test(report.message) && sameSpan(previous.span, span);
 }
 
 function wordingOf(
@@ -292,6 +298,19 @@ function carriageReturns(file: string, analysis: Analysis): Draft {
     message:
       "This file has CRLF line endings.  The compiler reports 'Illegal " +
       "character 0x0d ignored' for every line; change them to LF",
+    severity: "error",
+    unnecessary: false,
+    related: [],
+  };
+}
+
+/** So that the package does not look correct. */
+function notFullyChecked(file: string): Draft {
+  return {
+    span: { file, start: 0, end: 0 },
+    message:
+      "This package could not be checked completely, so it may have errors " +
+      "that are not shown here.  Code that is nested very deeply can cause this",
     severity: "error",
     unnecessary: false,
     related: [],

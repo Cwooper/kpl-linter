@@ -114,6 +114,11 @@ export function lexicalError(
   line: number,
   token: Token
 ): void {
+  g.errorsDetected++;
+  g.lexicalErrors++;
+  if (g.lexicalErrors > g.maxLexicalErrors) {
+    return;
+  }
   const file = g.files[g.files.length - 1].name;
   const where = line >= 65535 ? "<line number not available>" : line;
   report(
@@ -122,7 +127,6 @@ export function lexicalError(
     message,
     `${file}:${where}: *****  LEXICAL ERROR: ${message}`
   );
-  g.errorsDetected++;
 }
 
 export function reportUnopenedFile(name: string, usedAt: Token): void {
@@ -138,9 +142,11 @@ export function reportUnopenedFile(name: string, usedAt: Token): void {
 
 export function programLogicError(message: string): never {
   const stars = "*".repeat(68);
+  // Once all is parsed, "g.token" is at the end of the last file.
+  const node = g.parsing ? NULL : g.currentNode ?? g.currentHeader;
   report(
     "logic",
-    g.token,
+    node?.tokn ?? g.token,
     message,
     [
       stars,
@@ -282,14 +288,31 @@ export function formatDouble(value: number): string {
   } else if (value === 0) {
     return Object.is(value, -0) ? "-0" : "0";
   }
-  const [mantissa, exponent] = value.toExponential(15).split("e");
+  const [mantissa, exponent] = toDigits(Math.abs(value)).split("e");
+  const sign = value < 0 ? "-" : "";
   const exp = Number(exponent);
-  const trim = (s: string) => (s.includes(".") ? s.replace(/\.?0+$/, "") : s);
+  const trim = (s: string) => s.replace(/\.?0*$/, "");
   if (exp < -4 || exp >= 16) {
     const digits = String(Math.abs(exp)).padStart(2, "0");
-    return `${trim(mantissa)}e${exp < 0 ? "-" : "+"}${digits}`;
+    return `${sign}${trim(mantissa)}e${exp < 0 ? "-" : "+"}${digits}`;
   }
-  return trim(value.toFixed(15 - exp));
+  const digits = "0".repeat(Math.max(-exp, 0)) + mantissa.replace(".", "");
+  const point = Math.max(exp, 0) + 1;
+  return `${sign}${trim(`${digits.slice(0, point)}.${digits.slice(point)}`)}`;
+}
+
+/**
+ * The value with 16 digits, such as "1.000000000000000e+0".  One that is halfway
+ * between two of those becomes the even one, as in printf; JavaScript rounds it
+ * up.
+ */
+function toDigits(value: number): string {
+  const [digits, exponent] = value.toExponential(100).split("e");
+  const kept = digits.slice(0, 17);
+  const isTie = /^50*$/.test(digits.slice(17));
+  return isTie && /[02468]$/.test(kept)
+    ? `${kept}e${exponent}`
+    : value.toExponential(15);
 }
 
 /**

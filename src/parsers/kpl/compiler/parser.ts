@@ -1424,6 +1424,8 @@ export function parseHeader(): Header {
  *                  endCode
  */
 export function parseCode(): Code {
+  let lastFun: FunctionDef = NULL;
+
   if (tokenType() !== Op.CODE) {
     syntaxError("Expecting 'code' at beginning of code file");
     return NULL;
@@ -1513,12 +1515,9 @@ export function parseCode(): Code {
         if (code.functions === NULL) {
           code.functions = fun;
         } else {
-          let lastFun: FunctionDef = code.functions;
-          while (lastFun.next !== NULL) {
-            lastFun = lastFun.next;
-          }
           lastFun.next = fun;
         }
+        lastFun = fun;
         break;
       }
       case Op.INTERFACE: {
