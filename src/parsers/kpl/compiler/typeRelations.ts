@@ -269,8 +269,16 @@ export function typesEqual(t1: Type, t2: Type): boolean {
 /**
  * Whether t1 is a subtype of t2.  Also true if a type is missing because of an
  * error, to avoid a second error.
+ *
+ * "failed" is not in the C++: the interfaces from which there is no way to t2,
+ * and the "recursionCounter" when that was found.  An interface can be reached
+ * in many ways, and their number can double with each level.
  */
-export function isSubType(t1: Type, t2: Type): boolean {
+export function isSubType(
+  t1: Type,
+  t2: Type,
+  failed: Map<AstNode, number> = new Map()
+): boolean {
   if (t1 === t2) return true;
 
   if (t1 === NULL || t2 === NULL) return true;
@@ -279,7 +287,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
     const typeDef = (t1 as NamedType).myDef as TypeDef;
     if (typeDef) {
       if (typeDef.op === Op.TYPE_DEF) {
-        return isSubType(typeDef.type, t2);
+        return isSubType(typeDef.type, t2, failed);
       }
     } else {
       return true;
@@ -289,7 +297,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
     const typeDef = (t2 as NamedType).myDef as TypeDef;
     if (typeDef) {
       if (typeDef.op === Op.TYPE_DEF) {
-        return isSubType(t1, typeDef.type);
+        return isSubType(t1, typeDef.type, failed);
       }
     } else {
       return true;
@@ -429,7 +437,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
           g.recursionCounter--;
           return true;
         }
-        const sub: boolean = isSubType((def1 as TypeParm).type, t2);
+        const sub: boolean = isSubType((def1 as TypeParm).type, t2, failed);
         g.recursionCounter--;
         if (sub) return true;
       }
@@ -443,6 +451,10 @@ export function isSubType(t1: Type, t2: Type): boolean {
       if (def1.op === Op.TYPE_PARM && def2 === def1) return true;
 
       if (def2.op === Op.TYPE_PARM) return false;
+
+      // The C++ has no case for a type parameter whose constraint is not a
+      // subtype, and stops with the next error.
+      if (def1.op === Op.TYPE_PARM && g.keepGoing) return false;
 
       // e.g., "Person" and "Student", or "List[int]" and "Set[anyType]"
       if (def1.op !== Op.CLASS_DEF && def1.op !== Op.INTERFACE) {
@@ -488,7 +500,8 @@ export function isSubType(t1: Type, t2: Type): boolean {
             }
             const sub: boolean = isSubType(
               copyTypeWithSubst(classDef1.superclass, subst),
-              t2
+              t2,
+              failed
             );
             g.recursionCounter--;
             if (sub) return true;
@@ -508,7 +521,8 @@ export function isSubType(t1: Type, t2: Type): boolean {
             }
             const sub: boolean = isSubType(
               copyTypeWithSubst(typeArg1.type, subst),
-              t2
+              t2,
+              failed
             );
             g.recursionCounter--;
             if (sub) return true;
@@ -521,6 +535,16 @@ export function isSubType(t1: Type, t2: Type): boolean {
             interface1.typeParms,
             namedType1.typeArgs
           );
+
+          // With type arguments the result can be another one.  Deeper than
+          // before, this could report that it is too deep.
+          if (
+            subst === NULL &&
+            g.recursionCounter <= (failed.get(interface1) ?? -1)
+          ) {
+            return false;
+          }
+          const reportCount = g.reports.length;
 
           for (
             let typeArg1: TypeArg = interface1.extends;
@@ -535,10 +559,14 @@ export function isSubType(t1: Type, t2: Type): boolean {
             }
             const sub: boolean = isSubType(
               copyTypeWithSubst(typeArg1.type, subst),
-              t2
+              t2,
+              failed
             );
             g.recursionCounter--;
             if (sub) return true;
+          }
+          if (subst === NULL && g.reports.length === reportCount) {
+            failed.set(interface1, g.recursionCounter);
           }
           return false;
         } else {

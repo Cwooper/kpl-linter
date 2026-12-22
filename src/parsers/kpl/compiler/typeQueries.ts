@@ -79,17 +79,6 @@ export function isTypeOfNullType(type: Type): boolean {
   return false;
 }
 
-// Of a type parameter this tests the constraint, so the actual type may be some
-// other type.
-export function isAnyType(type: Type): boolean {
-  programLogicError("NOTE: isAnyType is never invoked");
-
-  if (type === NULL || type.op === Op.ANY_TYPE) return true;
-  type = resolveNamedType(type);
-  if (type === NULL || type.op === Op.ANY_TYPE) return true;
-  return false;
-}
-
 /**
  * False if the type is missing because of an error.  Also true of a type
  * parameter whose constraint is a pointer; the actual type is then a pointer
@@ -114,19 +103,6 @@ export function getPtrType(type: Type): PtrType {
   return type as PtrType;
 }
 
-export function isRecordType(type: Type): boolean {
-  if (type === NULL || type.op === Op.RECORD_TYPE) return true;
-  type = resolveNamedType(type);
-  if (type === NULL || type.op === Op.RECORD_TYPE) return true;
-  return false;
-}
-
-/** False if the type is missing because of an error. */
-export function isArrayType(type: Type): boolean {
-  if (getArrayType(type) === NULL) return false;
-  return true;
-}
-
 /** NULL if it is not an array.  For a type parameter, its constraint. */
 export function getArrayType(type: Type): ArrayType {
   if (type === NULL || type.op === Op.ARRAY_TYPE) return type as ArrayType;
@@ -147,20 +123,6 @@ export function getFunctionType(type: Type): FunctionType {
   t = resolveNamedType(t);
   if (t === NULL || t.op !== Op.FUNCTION_TYPE) return NULL;
   return t as FunctionType;
-}
-
-/** A type parameter is not exact, even if its constraint is a class. */
-export function isExactClass(type: Type): boolean {
-  programLogicError(
-    "This routine tested, no longer used. Was used for isInstanceOf"
-  );
-
-  type = resolveNamedType2(type);
-  if (type === NULL || type.op !== Op.NAMED_TYPE) return false;
-  const nType = type as NamedType;
-  if (nType.myDef === NULL) return false;
-  if (nType.myDef.op === Op.CLASS_DEF) return true;
-  return false;
 }
 
 /**

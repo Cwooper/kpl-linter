@@ -24,7 +24,6 @@ import {
   AstNode,
   Header,
   Uses,
-  Renaming,
   Interface,
   ClassDef,
   TypeDef,
@@ -48,15 +47,12 @@ import {
   SendStmt,
   WhileStmt,
   DoStmt,
-  BreakStmt,
-  ContinueStmt,
   ReturnStmt,
   ForStmt,
   SwitchStmt,
   TryStmt,
   ThrowStmt,
   FreeStmt,
-  DebugStmt,
   Case,
   Catch,
   Global,
@@ -79,6 +75,7 @@ import {
   Argument,
   CountValue,
   FieldInit,
+  nextInList,
 } from "./ast";
 
 /**
@@ -89,8 +86,15 @@ export function bindVarNames(
   node: AstNode,
   varMapping: Mapping<string, AstNode>
 ): void {
-  if (node === NULL) return;
+  for (; node !== NULL; node = nextInList(node)) {
+    bindVarNamesIn(node, varMapping);
+  }
+}
 
+function bindVarNamesIn(
+  node: AstNode,
+  varMapping: Mapping<string, AstNode>
+): void {
   switch (node.op) {
     case Op.HEADER: {
       const header = node as Header;
@@ -115,22 +119,17 @@ export function bindVarNames(
     case Op.USES: {
       const uses = node as Uses;
       bindVarNames(uses.renamings, varMapping);
-      bindVarNames(uses.next, varMapping);
       return;
     }
 
-    case Op.RENAMING: {
-      const renaming = node as Renaming;
-      bindVarNames(renaming.next, varMapping);
+    case Op.RENAMING:
       return;
-    }
 
     case Op.INTERFACE: {
       const inter = node as Interface;
       bindVarNames(inter.typeParms, varMapping);
       bindVarNames(inter.extends, varMapping);
       bindVarNames(inter.methodProtos, varMapping);
-      bindVarNames(inter.next, varMapping);
       return;
     }
 
@@ -161,7 +160,6 @@ export function bindVarNames(
       bindVarNames(cl.fields, varMapping);
       bindVarNames(cl.methodProtos, newMap);
       bindVarNames(cl.methods, newMap);
-      bindVarNames(cl.next, varMapping);
       return;
     }
 
@@ -171,14 +169,12 @@ export function bindVarNames(
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
       bindVarNames(typeDef.type, varMapping);
-      bindVarNames(typeDef.next, varMapping);
       return;
     }
 
     case Op.CONST_DECL: {
       const constDecl = node as ConstDecl;
       bindVarNames(constDecl.expr, varMapping);
-      bindVarNames(constDecl.next, varMapping);
       return;
     }
 
@@ -204,7 +200,6 @@ export function bindVarNames(
         }
       }
       bindVarNames(errorDecl.parmList, varMapping);
-      bindVarNames(errorDecl.next, varMapping);
       return;
     }
 
@@ -238,7 +233,6 @@ export function bindVarNames(
       }
       bindVarNames(functionProto.parmList, varMapping);
       bindVarNames(functionProto.retType, varMapping);
-      bindVarNames(functionProto.next, varMapping);
       return;
     }
 
@@ -284,7 +278,6 @@ export function bindVarNames(
           );
         }
       }
-      bindVarNames(fun.next, varMapping);
       return;
     }
 
@@ -319,7 +312,6 @@ export function bindVarNames(
 
       bindVarNames(methodProto.parmList, varMapping);
       bindVarNames(methodProto.retType, varMapping);
-      bindVarNames(methodProto.next, varMapping);
       return;
     }
 
@@ -363,21 +355,18 @@ export function bindVarNames(
           );
         }
       }
-      bindVarNames(meth.next, varMapping);
       return;
     }
 
     case Op.TYPE_PARM: {
       const typeParm = node as TypeParm;
       bindVarNames(typeParm.type, varMapping);
-      bindVarNames(typeParm.next, varMapping);
       return;
     }
 
     case Op.TYPE_ARG: {
       const typeArg = node as TypeArg;
       bindVarNames(typeArg.type, varMapping);
-      bindVarNames(typeArg.next, varMapping);
       return;
     }
 
@@ -441,7 +430,6 @@ export function bindVarNames(
       bindVarNames(ifStmt.expr, varMapping);
       bindVarNames(ifStmt.thenStmts, varMapping);
       bindVarNames(ifStmt.elseStmts, varMapping);
-      bindVarNames(ifStmt.next, varMapping);
       return;
     }
 
@@ -449,21 +437,18 @@ export function bindVarNames(
       const assignStmt = node as AssignStmt;
       bindVarNames(assignStmt.lvalue, varMapping);
       bindVarNames(assignStmt.expr, varMapping);
-      bindVarNames(assignStmt.next, varMapping);
       return;
     }
 
     case Op.CALL_STMT: {
       const callStmt = node as CallStmt;
       bindVarNames(callStmt.expr, varMapping);
-      bindVarNames(callStmt.next, varMapping);
       return;
     }
 
     case Op.SEND_STMT: {
       const sendStmt = node as SendStmt;
       bindVarNames(sendStmt.expr, varMapping);
-      bindVarNames(sendStmt.next, varMapping);
       return;
     }
 
@@ -471,7 +456,6 @@ export function bindVarNames(
       const whileStmt = node as WhileStmt;
       bindVarNames(whileStmt.expr, varMapping);
       bindVarNames(whileStmt.stmts, varMapping);
-      bindVarNames(whileStmt.next, varMapping);
       return;
     }
 
@@ -479,26 +463,18 @@ export function bindVarNames(
       const doStmt = node as DoStmt;
       bindVarNames(doStmt.stmts, varMapping);
       bindVarNames(doStmt.expr, varMapping);
-      bindVarNames(doStmt.next, varMapping);
       return;
     }
 
-    case Op.BREAK_STMT: {
-      const breakStmt = node as BreakStmt;
-      bindVarNames(breakStmt.next, varMapping);
+    case Op.BREAK_STMT:
       return;
-    }
 
-    case Op.CONTINUE_STMT: {
-      const continueStmt = node as ContinueStmt;
-      bindVarNames(continueStmt.next, varMapping);
+    case Op.CONTINUE_STMT:
       return;
-    }
 
     case Op.RETURN_STMT: {
       const returnStmt = node as ReturnStmt;
       bindVarNames(returnStmt.expr, varMapping);
-      bindVarNames(returnStmt.next, varMapping);
       return;
     }
 
@@ -509,7 +485,6 @@ export function bindVarNames(
       bindVarNames(forStmt.expr2, varMapping);
       bindVarNames(forStmt.expr3, varMapping);
       bindVarNames(forStmt.stmts, varMapping);
-      bindVarNames(forStmt.next, varMapping);
       return;
     }
 
@@ -518,7 +493,6 @@ export function bindVarNames(
       bindVarNames(switchStmt.expr, varMapping);
       bindVarNames(switchStmt.caseList, varMapping);
       bindVarNames(switchStmt.defaultStmts, varMapping);
-      bindVarNames(switchStmt.next, varMapping);
       return;
     }
 
@@ -526,35 +500,28 @@ export function bindVarNames(
       const tryStmt = node as TryStmt;
       bindVarNames(tryStmt.stmts, varMapping);
       bindVarNames(tryStmt.catchList, varMapping);
-      bindVarNames(tryStmt.next, varMapping);
       return;
     }
 
     case Op.THROW_STMT: {
       const throwStmt = node as ThrowStmt;
       bindVarNames(throwStmt.argList, varMapping);
-      bindVarNames(throwStmt.next, varMapping);
       return;
     }
 
     case Op.FREE_STMT: {
       const freeStmt = node as FreeStmt;
       bindVarNames(freeStmt.expr, varMapping);
-      bindVarNames(freeStmt.next, varMapping);
       return;
     }
 
-    case Op.DEBUG_STMT: {
-      const debugStmt = node as DebugStmt;
-      bindVarNames(debugStmt.next, varMapping);
+    case Op.DEBUG_STMT:
       return;
-    }
 
     case Op.CASE: {
       const cas = node as Case;
       bindVarNames(cas.expr, varMapping);
       bindVarNames(cas.stmts, varMapping);
-      bindVarNames(cas.next, varMapping);
       return;
     }
 
@@ -587,7 +554,6 @@ export function bindVarNames(
       }
       bindVarNames(cat.parmList, varMapping);
       bindVarNames(cat.stmts, newMap);
-      bindVarNames(cat.next, varMapping);
       return;
     }
 
@@ -595,7 +561,6 @@ export function bindVarNames(
       const global = node as Global;
       bindVarNames(global.type, varMapping);
       bindVarNames(global.initExpr, varMapping);
-      bindVarNames(global.next, varMapping);
       return;
     }
 
@@ -623,7 +588,6 @@ export function bindVarNames(
           );
         }
       }
-      bindVarNames(local.next, varMapping);
       return;
     }
 
@@ -632,7 +596,6 @@ export function bindVarNames(
       bindVarNames(parm.type, varMapping);
 
       setFourByteRestricted(parm.type);
-      bindVarNames(parm.next, varMapping);
       return;
     }
 
@@ -641,7 +604,6 @@ export function bindVarNames(
       bindVarNames(classField.type, varMapping);
 
       setFourByteRestricted(classField.type);
-      bindVarNames(classField.next, varMapping);
       return;
     }
 
@@ -650,7 +612,6 @@ export function bindVarNames(
       bindVarNames(recordField.type, varMapping);
 
       setFourByteRestricted(recordField.type);
-      bindVarNames(recordField.next, varMapping);
       return;
     }
 
@@ -816,7 +777,6 @@ export function bindVarNames(
     case Op.ARGUMENT: {
       const arg = node as Argument;
       bindVarNames(arg.expr, varMapping);
-      bindVarNames(arg.next, varMapping);
       return;
     }
 
@@ -824,14 +784,12 @@ export function bindVarNames(
       const countValue = node as CountValue;
       bindVarNames(countValue.count, varMapping);
       bindVarNames(countValue.value, varMapping);
-      bindVarNames(countValue.next, varMapping);
       return;
     }
 
     case Op.FIELD_INIT: {
       const fieldInit = node as FieldInit;
       bindVarNames(fieldInit.expr, varMapping);
-      bindVarNames(fieldInit.next, varMapping);
       return;
     }
 

@@ -25,7 +25,6 @@ import {
   AstNode,
   Header,
   Uses,
-  Renaming,
   Interface,
   ClassDef,
   Behavior,
@@ -51,15 +50,12 @@ import {
   SendStmt,
   WhileStmt,
   DoStmt,
-  BreakStmt,
-  ContinueStmt,
   ReturnStmt,
   ForStmt,
   SwitchStmt,
   TryStmt,
   ThrowStmt,
   FreeStmt,
-  DebugStmt,
   Case,
   Catch,
   Global,
@@ -82,6 +78,7 @@ import {
   Argument,
   CountValue,
   FieldInit,
+  nextInList,
 } from "./ast";
 
 /**
@@ -93,9 +90,16 @@ export function bindTypeNames(
   node: AstNode,
   typeMapping: Mapping<string, AstNode>
 ): void {
-  let newMap: Mapping<string, AstNode>;
+  for (; node !== NULL; node = nextInList(node)) {
+    bindTypeNamesIn(node, typeMapping);
+  }
+}
 
-  if (node === NULL) return;
+function bindTypeNamesIn(
+  node: AstNode,
+  typeMapping: Mapping<string, AstNode>
+): void {
+  let newMap: Mapping<string, AstNode>;
 
   switch (node.op) {
     case Op.HEADER: {
@@ -120,15 +124,11 @@ export function bindTypeNames(
     case Op.USES: {
       const uses = node as Uses;
       bindTypeNames(uses.renamings, typeMapping);
-      bindTypeNames(uses.next, typeMapping);
       return;
     }
 
-    case Op.RENAMING: {
-      const renaming = node as Renaming;
-      bindTypeNames(renaming.next, typeMapping);
+    case Op.RENAMING:
       return;
-    }
 
     case Op.INTERFACE: {
       const inter = node as Interface;
@@ -162,7 +162,6 @@ export function bindTypeNames(
       bindTypeNames(inter.typeParms, typeMapping);
       bindTypeNames(inter.extends, newMap);
       bindTypeNames(inter.methodProtos, newMap);
-      bindTypeNames(inter.next, typeMapping);
       return;
     }
 
@@ -202,36 +201,30 @@ export function bindTypeNames(
       bindTypeNames(cl.fields, newMap);
       bindTypeNames(cl.methodProtos, newMap);
       bindTypeNames(cl.methods, newMap);
-      bindTypeNames(cl.next, typeMapping);
-
       return;
     }
 
     case Op.BEHAVIOR: {
       const behavior = node as Behavior;
       bindTypeNames(behavior.methods, typeMapping);
-      bindTypeNames(behavior.next, typeMapping);
       return;
     }
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
       bindTypeNames(typeDef.type, typeMapping);
-      bindTypeNames(typeDef.next, typeMapping);
       return;
     }
 
     case Op.CONST_DECL: {
       const constDecl = node as ConstDecl;
       bindTypeNames(constDecl.expr, typeMapping);
-      bindTypeNames(constDecl.next, typeMapping);
       return;
     }
 
     case Op.ERROR_DECL: {
       const errorDecl = node as ErrorDecl;
       bindTypeNames(errorDecl.parmList, typeMapping);
-      bindTypeNames(errorDecl.next, typeMapping);
       return;
     }
 
@@ -239,7 +232,6 @@ export function bindTypeNames(
       const functionProto = node as FunctionProto;
       bindTypeNames(functionProto.parmList, typeMapping);
       bindTypeNames(functionProto.retType, typeMapping);
-      bindTypeNames(functionProto.next, typeMapping);
       return;
     }
 
@@ -249,7 +241,6 @@ export function bindTypeNames(
       bindTypeNames(fun.retType, typeMapping);
       bindTypeNames(fun.locals, typeMapping);
       bindTypeNames(fun.stmts, typeMapping);
-      bindTypeNames(fun.next, typeMapping);
       return;
     }
 
@@ -257,7 +248,6 @@ export function bindTypeNames(
       const methodProto = node as MethodProto;
       bindTypeNames(methodProto.parmList, typeMapping);
       bindTypeNames(methodProto.retType, typeMapping);
-      bindTypeNames(methodProto.next, typeMapping);
       return;
     }
 
@@ -267,21 +257,18 @@ export function bindTypeNames(
       bindTypeNames(meth.retType, typeMapping);
       bindTypeNames(meth.locals, typeMapping);
       bindTypeNames(meth.stmts, typeMapping);
-      bindTypeNames(meth.next, typeMapping);
       return;
     }
 
     case Op.TYPE_PARM: {
       const typeParm = node as TypeParm;
       bindTypeNames(typeParm.type, typeMapping);
-      bindTypeNames(typeParm.next, typeMapping);
       return;
     }
 
     case Op.TYPE_ARG: {
       const typeArg = node as TypeArg;
       bindTypeNames(typeArg.type, typeMapping);
-      bindTypeNames(typeArg.next, typeMapping);
       return;
     }
 
@@ -371,7 +358,6 @@ export function bindTypeNames(
       bindTypeNames(ifStmt.expr, typeMapping);
       bindTypeNames(ifStmt.thenStmts, typeMapping);
       bindTypeNames(ifStmt.elseStmts, typeMapping);
-      bindTypeNames(ifStmt.next, typeMapping);
       return;
     }
 
@@ -379,21 +365,18 @@ export function bindTypeNames(
       const assignStmt = node as AssignStmt;
       bindTypeNames(assignStmt.lvalue, typeMapping);
       bindTypeNames(assignStmt.expr, typeMapping);
-      bindTypeNames(assignStmt.next, typeMapping);
       return;
     }
 
     case Op.CALL_STMT: {
       const callStmt = node as CallStmt;
       bindTypeNames(callStmt.expr, typeMapping);
-      bindTypeNames(callStmt.next, typeMapping);
       return;
     }
 
     case Op.SEND_STMT: {
       const sendStmt = node as SendStmt;
       bindTypeNames(sendStmt.expr, typeMapping);
-      bindTypeNames(sendStmt.next, typeMapping);
       return;
     }
 
@@ -401,7 +384,6 @@ export function bindTypeNames(
       const whileStmt = node as WhileStmt;
       bindTypeNames(whileStmt.expr, typeMapping);
       bindTypeNames(whileStmt.stmts, typeMapping);
-      bindTypeNames(whileStmt.next, typeMapping);
       return;
     }
 
@@ -409,26 +391,18 @@ export function bindTypeNames(
       const doStmt = node as DoStmt;
       bindTypeNames(doStmt.stmts, typeMapping);
       bindTypeNames(doStmt.expr, typeMapping);
-      bindTypeNames(doStmt.next, typeMapping);
       return;
     }
 
-    case Op.BREAK_STMT: {
-      const breakStmt = node as BreakStmt;
-      bindTypeNames(breakStmt.next, typeMapping);
+    case Op.BREAK_STMT:
       return;
-    }
 
-    case Op.CONTINUE_STMT: {
-      const continueStmt = node as ContinueStmt;
-      bindTypeNames(continueStmt.next, typeMapping);
+    case Op.CONTINUE_STMT:
       return;
-    }
 
     case Op.RETURN_STMT: {
       const returnStmt = node as ReturnStmt;
       bindTypeNames(returnStmt.expr, typeMapping);
-      bindTypeNames(returnStmt.next, typeMapping);
       return;
     }
 
@@ -439,7 +413,6 @@ export function bindTypeNames(
       bindTypeNames(forStmt.expr2, typeMapping);
       bindTypeNames(forStmt.expr3, typeMapping);
       bindTypeNames(forStmt.stmts, typeMapping);
-      bindTypeNames(forStmt.next, typeMapping);
       return;
     }
 
@@ -448,7 +421,6 @@ export function bindTypeNames(
       bindTypeNames(switchStmt.expr, typeMapping);
       bindTypeNames(switchStmt.caseList, typeMapping);
       bindTypeNames(switchStmt.defaultStmts, typeMapping);
-      bindTypeNames(switchStmt.next, typeMapping);
       return;
     }
 
@@ -456,7 +428,6 @@ export function bindTypeNames(
       const tryStmt = node as TryStmt;
       bindTypeNames(tryStmt.stmts, typeMapping);
       bindTypeNames(tryStmt.catchList, typeMapping);
-      bindTypeNames(tryStmt.next, typeMapping);
       return;
     }
 
@@ -475,28 +446,22 @@ export function bindTypeNames(
       }
       throwStmt.myDef = errorDecl;
       bindTypeNames(throwStmt.argList, typeMapping);
-      bindTypeNames(throwStmt.next, typeMapping);
       return;
     }
 
     case Op.FREE_STMT: {
       const freeStmt = node as FreeStmt;
       bindTypeNames(freeStmt.expr, typeMapping);
-      bindTypeNames(freeStmt.next, typeMapping);
       return;
     }
 
-    case Op.DEBUG_STMT: {
-      const debugStmt = node as DebugStmt;
-      bindTypeNames(debugStmt.next, typeMapping);
+    case Op.DEBUG_STMT:
       return;
-    }
 
     case Op.CASE: {
       const cas = node as Case;
       bindTypeNames(cas.expr, typeMapping);
       bindTypeNames(cas.stmts, typeMapping);
-      bindTypeNames(cas.next, typeMapping);
       return;
     }
 
@@ -514,7 +479,6 @@ export function bindTypeNames(
       cat.myDef = errorDecl;
       bindTypeNames(cat.parmList, typeMapping);
       bindTypeNames(cat.stmts, typeMapping);
-      bindTypeNames(cat.next, typeMapping);
       return;
     }
 
@@ -522,7 +486,6 @@ export function bindTypeNames(
       const global = node as Global;
       bindTypeNames(global.type, typeMapping);
       bindTypeNames(global.initExpr, typeMapping);
-      bindTypeNames(global.next, typeMapping);
       return;
     }
 
@@ -530,28 +493,24 @@ export function bindTypeNames(
       const local = node as Local;
       bindTypeNames(local.type, typeMapping);
       bindTypeNames(local.initExpr, typeMapping);
-      bindTypeNames(local.next, typeMapping);
       return;
     }
 
     case Op.PARAMETER: {
       const parm = node as Parameter;
       bindTypeNames(parm.type, typeMapping);
-      bindTypeNames(parm.next, typeMapping);
       return;
     }
 
     case Op.CLASS_FIELD: {
       const classField = node as ClassField;
       bindTypeNames(classField.type, typeMapping);
-      bindTypeNames(classField.next, typeMapping);
       return;
     }
 
     case Op.RECORD_FIELD: {
       const recordField = node as RecordField;
       bindTypeNames(recordField.type, typeMapping);
-      bindTypeNames(recordField.next, typeMapping);
       return;
     }
 
@@ -675,7 +634,6 @@ export function bindTypeNames(
     case Op.ARGUMENT: {
       const arg = node as Argument;
       bindTypeNames(arg.expr, typeMapping);
-      bindTypeNames(arg.next, typeMapping);
       return;
     }
 
@@ -683,14 +641,12 @@ export function bindTypeNames(
       const countValue = node as CountValue;
       bindTypeNames(countValue.count, typeMapping);
       bindTypeNames(countValue.value, typeMapping);
-      bindTypeNames(countValue.next, typeMapping);
       return;
     }
 
     case Op.FIELD_INIT: {
       const fieldInit = node as FieldInit;
       bindTypeNames(fieldInit.expr, typeMapping);
-      bindTypeNames(fieldInit.next, typeMapping);
       return;
     }
 

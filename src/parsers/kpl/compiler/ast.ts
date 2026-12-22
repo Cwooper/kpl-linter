@@ -15,6 +15,7 @@
 // Modifications by:
 //   03/15/06 - Harry H. Porter III
 //   12/22/26 - Cooper Morgan - Ported to TypeScript for the kpl-linter extension
+
 import type { Token } from "./lexer";
 import type { Mapping } from "./mapping";
 import { g } from "./state";
@@ -46,6 +47,17 @@ export class AstNode {
   }
 }
 
+/**
+ * The node after this one in a list, such as one of statements, functions, or
+ * arguments.  Where the C++ calls itself for the next node, the port loops: a
+ * list of a thousand is too deep for the stack of JavaScript.
+ */
+export function nextInList(node: AstNode): AstNode {
+  // The checks handle one package at a time.
+  if (node.op === Op.HEADER) return NULL;
+  return (node as { next?: AstNode }).next ?? NULL;
+}
+
 /** Dispatch table offsets, shared so that they can be keys in a Mapping. */
 export class Offset {
   ivalue: number = 0;
@@ -68,8 +80,6 @@ export class Header extends AstNode {
   functionProtos: FunctionProto = NULL;
   interfaces: Interface = NULL;
   classes: ClassDef = NULL;
-  /** A hash of the token sequence. */
-  hashVal: number = 0;
   /** 0=unseen, 1=processing, 2=done */
   mark: number = 0;
   /** Used in topoProcessAllPackages */
@@ -95,7 +105,6 @@ export class Code extends AstNode {
   interfaces: Interface = NULL;
   classes: ClassDef = NULL;
   behaviors: Behavior = NULL;
-  hashVal: number = 0;
   constructor() {
     super(Op.CODE);
   }
@@ -146,8 +155,6 @@ export class Abstract extends AstNode {
    * This one may not have the message, but cannot use the offset either.
    */
   unavailableOffsets: Mapping<Offset, string> = NULL;
-  /** A label: the dispatch table of a class, the descriptor of an interface. */
-  newName: string = NULL;
   constructor(op: Op) {
     super(op);
   }
@@ -245,8 +252,6 @@ export class ErrorDecl extends AstNode {
   next: ErrorDecl = NULL;
   id: string = NULL;
   parmList: Parameter = NULL;
-  /** E.g., "_Error_P_MyPackageName_OriginalName" */
-  newName: string = NULL;
   totalParmSize: number = 0;
   constructor() {
     super(Op.ERROR_DECL);
@@ -264,8 +269,6 @@ export class FunctionProto extends AstNode {
   isPrivate: number = 0;
   myHeader: Header = NULL;
   myFunction: FunctionDef = NULL;
-  /** E.g., "bar", "_function_123_foo", "_closure_321" */
-  newName: string = NULL;
   /** Includes padding. */
   totalParmSize: number = 0;
   /** -1 for void.  A char or bool is 1 byte, not rounded up to 4. */
@@ -306,18 +309,9 @@ export class MethOrFunction extends AstNode {
   retType: Type = NULL;
   locals: Local = NULL;
   stmts: Statement = NULL;
-  frameSize: number = -1;
-  /**
-   * Methods: e.g., "_Method_P_MyPackageName_47".  Functions: see FunctionProto.
-   */
-  newName: string = NULL;
-  /** 0 if it calls nothing. */
-  maxArgBytes: number = -1;
   /** Includes padding. */
   totalParmSize: number = 0;
   containsTry: number = 0;
-  /** Where the catch stack is saved. */
-  catchStackSave: Local = NULL;
   /** Linked by "nextInMethOrFunction". */
   catchList: Catch = NULL;
   /** First token after the parameters.  Not in the C++. */
@@ -530,8 +524,6 @@ export class WhileStmt extends Statement {
   stmts: Statement = NULL;
   containsAnyBreaks: number = 0;
   containsAnyContinues: number = 0;
-  topLabel: string = NULL;
-  exitLabel: string = NULL;
   constructor() {
     super(Op.WHILE_STMT);
   }
@@ -542,8 +534,6 @@ export class DoStmt extends Statement {
   expr: Expression = NULL;
   containsAnyBreaks: number = 0;
   containsAnyContinues: number = 0;
-  exitLabel: string = NULL;
-  testLabel: string = NULL;
   constructor() {
     super(Op.DO_STMT);
   }
@@ -585,8 +575,6 @@ export class ForStmt extends Statement {
   stmts: Statement = NULL;
   containsAnyBreaks: number = 0;
   containsAnyContinues: number = 0;
-  incrLabel: string = NULL;
-  exitLabel: string = NULL;
   constructor() {
     super(Op.FOR_STMT);
   }
@@ -602,7 +590,6 @@ export class SwitchStmt extends Statement {
   /** The range of the case values. */
   lowValue: number = 0x7fffffff;
   highValue: number = -2147483648;
-  exitLabel: string = NULL;
   constructor() {
     super(Op.SWITCH_STMT);
   }
@@ -644,7 +631,6 @@ export class Case extends AstNode {
   expr: Expression = NULL;
   ivalue: number = 0;
   stmts: Statement = NULL;
-  label: string = NULL;
   constructor() {
     super(Op.CASE);
   }
@@ -659,7 +645,6 @@ export class Catch extends AstNode {
   parmList: Parameter = NULL;
   stmts: Statement = NULL;
   myDef: ErrorDecl = NULL;
-  label: string = NULL;
   enclosingMethOrFunction: MethOrFunction = NULL;
   constructor() {
     super(Op.CATCH);
@@ -674,7 +659,6 @@ export class VarDecl extends AstNode {
   /** Not for a Global. */
   offset: number = -1;
   sizeInBytes: number = -1;
-  varDescLabel: string = NULL;
   constructor(op: Op) {
     super(op);
   }
@@ -738,8 +722,6 @@ export class IntConst extends Constant {
 
 export class DoubleConst extends Constant {
   rvalue: number = 0.0;
-  next: DoubleConst = NULL;
-  nameOfConstant: string = NULL;
   constructor() {
     super(Op.DOUBLE_CONST);
   }
@@ -754,8 +736,6 @@ export class CharConst extends Constant {
 
 export class StringConst extends Constant {
   svalue: string = NULL;
-  next: StringConst = NULL;
-  nameOfConstant: string = NULL;
   constructor() {
     super(Op.STRING_CONST);
   }
@@ -940,7 +920,6 @@ export class DynamicCheck extends Expression {
 export class Argument extends AstNode {
   next: Argument = NULL;
   expr: Expression = NULL;
-  tempName: AstNode = NULL;
   offset: number = -1;
   sizeInBytes: number = -1;
   constructor() {
@@ -953,8 +932,6 @@ export class CountValue extends AstNode {
   count: Expression = NULL;
   value: Expression = NULL;
   next: CountValue = NULL;
-  countTemp: AstNode = NULL;
-  valueTemp: AstNode = NULL;
   constructor() {
     super(Op.COUNT_VALUE);
   }

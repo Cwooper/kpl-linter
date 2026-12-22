@@ -24,7 +24,6 @@ import {
   AstNode,
   Header,
   Uses,
-  Renaming,
   Interface,
   ClassDef,
   TypeDef,
@@ -48,15 +47,12 @@ import {
   SendStmt,
   WhileStmt,
   DoStmt,
-  BreakStmt,
-  ContinueStmt,
   ReturnStmt,
   ForStmt,
   SwitchStmt,
   TryStmt,
   ThrowStmt,
   FreeStmt,
-  DebugStmt,
   Case,
   Catch,
   Global,
@@ -79,6 +75,7 @@ import {
   Argument,
   CountValue,
   FieldInit,
+  nextInList,
 } from "./ast";
 import { evalExprsIn } from "./evalExprs";
 import { isVoidType } from "./typeQueries";
@@ -112,14 +109,19 @@ export function assignOffsetsAndEvalExprs(hdr: Header): void {
  * since "checkTypes" may still add temporaries.
  */
 export function assignOffsets2(node: AstNode, wantPrinting: number): void {
-  if (node === NULL) return;
+  for (; node !== NULL; node = nextInList(node)) {
+    assignOffsetsIn(node, wantPrinting);
+  }
+}
 
+function assignOffsetsIn(node: AstNode, wantPrinting: number): void {
   switch (node.op) {
     case Op.HEADER: {
       const header = node as Header;
       assignOffsets2(header.uses, wantPrinting);
       assignOffsets2(header.consts, wantPrinting);
       assignOffsets2(header.errors, wantPrinting);
+      assignOffsetsInErrors(header.errors, wantPrinting);
       assignOffsets2(header.globals, wantPrinting);
       for (
         let global: Global = header.globals;
@@ -144,22 +146,17 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     case Op.USES: {
       const uses = node as Uses;
       assignOffsets2(uses.renamings, wantPrinting);
-      assignOffsets2(uses.next, wantPrinting);
       return;
     }
 
-    case Op.RENAMING: {
-      const renaming = node as Renaming;
-      assignOffsets2(renaming.next, wantPrinting);
+    case Op.RENAMING:
       return;
-    }
 
     case Op.INTERFACE: {
       const inter = node as Interface;
       assignOffsets2(inter.typeParms, wantPrinting);
       assignOffsets2(inter.extends, wantPrinting);
       assignOffsets2(inter.methodProtos, wantPrinting);
-      assignOffsets2(inter.next, wantPrinting);
       return;
     }
 
@@ -174,34 +171,24 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(cl.fields, wantPrinting);
       assignOffsets2(cl.methodProtos, wantPrinting);
       assignOffsets2(cl.methods, wantPrinting);
-      assignOffsets2(cl.next, wantPrinting);
       return;
     }
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
       assignOffsets2(typeDef.type, wantPrinting);
-      assignOffsets2(typeDef.next, wantPrinting);
       return;
     }
 
     case Op.CONST_DECL: {
       const constDecl = node as ConstDecl;
       assignOffsets2(constDecl.expr, wantPrinting);
-      assignOffsets2(constDecl.next, wantPrinting);
       return;
     }
 
     case Op.ERROR_DECL: {
       const errorDecl = node as ErrorDecl;
       assignOffsets2(errorDecl.parmList, wantPrinting);
-      assignOffsets2(errorDecl.next, wantPrinting);
-      errorDecl.totalParmSize = assignOffsetsInParmList(
-        errorDecl.parmList,
-        wantPrinting,
-        8
-      );
-
       return;
     }
 
@@ -214,7 +201,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
         8
       );
       assignOffsets2(functionProto.retType, wantPrinting);
-      assignOffsets2(functionProto.next, wantPrinting);
       return;
     }
 
@@ -231,7 +217,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(fun.retType, wantPrinting);
       assignOffsets2(fun.locals, wantPrinting);
       assignOffsets2(fun.stmts, wantPrinting);
-      assignOffsets2(fun.next, wantPrinting);
       return;
     }
 
@@ -243,7 +228,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
         4 + // space for the receiver
         assignOffsetsInParmList(methodProto.parmList, wantPrinting, 12);
       assignOffsets2(methodProto.retType, wantPrinting);
-      assignOffsets2(methodProto.next, wantPrinting);
       return;
     }
 
@@ -258,21 +242,18 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(meth.retType, wantPrinting);
       assignOffsets2(meth.locals, wantPrinting);
       assignOffsets2(meth.stmts, wantPrinting);
-      assignOffsets2(meth.next, wantPrinting);
       return;
     }
 
     case Op.TYPE_PARM: {
       const typeParm = node as TypeParm;
       assignOffsets2(typeParm.type, wantPrinting);
-      assignOffsets2(typeParm.next, wantPrinting);
       return;
     }
 
     case Op.TYPE_ARG: {
       const typeArg = node as TypeArg;
       assignOffsets2(typeArg.type, wantPrinting);
-      assignOffsets2(typeArg.next, wantPrinting);
       return;
     }
 
@@ -342,7 +323,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(ifStmt.expr, wantPrinting);
       assignOffsets2(ifStmt.thenStmts, wantPrinting);
       assignOffsets2(ifStmt.elseStmts, wantPrinting);
-      assignOffsets2(ifStmt.next, wantPrinting);
       return;
     }
 
@@ -350,21 +330,18 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const assignStmt = node as AssignStmt;
       assignOffsets2(assignStmt.lvalue, wantPrinting);
       assignOffsets2(assignStmt.expr, wantPrinting);
-      assignOffsets2(assignStmt.next, wantPrinting);
       return;
     }
 
     case Op.CALL_STMT: {
       const callStmt = node as CallStmt;
       assignOffsets2(callStmt.expr, wantPrinting);
-      assignOffsets2(callStmt.next, wantPrinting);
       return;
     }
 
     case Op.SEND_STMT: {
       const sendStmt = node as SendStmt;
       assignOffsets2(sendStmt.expr, wantPrinting);
-      assignOffsets2(sendStmt.next, wantPrinting);
       return;
     }
 
@@ -372,7 +349,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const whileStmt = node as WhileStmt;
       assignOffsets2(whileStmt.expr, wantPrinting);
       assignOffsets2(whileStmt.stmts, wantPrinting);
-      assignOffsets2(whileStmt.next, wantPrinting);
       return;
     }
 
@@ -380,26 +356,18 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const doStmt = node as DoStmt;
       assignOffsets2(doStmt.stmts, wantPrinting);
       assignOffsets2(doStmt.expr, wantPrinting);
-      assignOffsets2(doStmt.next, wantPrinting);
       return;
     }
 
-    case Op.BREAK_STMT: {
-      const breakStmt = node as BreakStmt;
-      assignOffsets2(breakStmt.next, wantPrinting);
+    case Op.BREAK_STMT:
       return;
-    }
 
-    case Op.CONTINUE_STMT: {
-      const continueStmt = node as ContinueStmt;
-      assignOffsets2(continueStmt.next, wantPrinting);
+    case Op.CONTINUE_STMT:
       return;
-    }
 
     case Op.RETURN_STMT: {
       const returnStmt = node as ReturnStmt;
       assignOffsets2(returnStmt.expr, wantPrinting);
-      assignOffsets2(returnStmt.next, wantPrinting);
       return;
     }
 
@@ -410,7 +378,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(forStmt.expr2, wantPrinting);
       assignOffsets2(forStmt.expr3, wantPrinting);
       assignOffsets2(forStmt.stmts, wantPrinting);
-      assignOffsets2(forStmt.next, wantPrinting);
       return;
     }
 
@@ -419,7 +386,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(switchStmt.expr, wantPrinting);
       assignOffsets2(switchStmt.caseList, wantPrinting);
       assignOffsets2(switchStmt.defaultStmts, wantPrinting);
-      assignOffsets2(switchStmt.next, wantPrinting);
       return;
     }
 
@@ -427,35 +393,28 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const tryStmt = node as TryStmt;
       assignOffsets2(tryStmt.stmts, wantPrinting);
       assignOffsets2(tryStmt.catchList, wantPrinting);
-      assignOffsets2(tryStmt.next, wantPrinting);
       return;
     }
 
     case Op.THROW_STMT: {
       const throwStmt = node as ThrowStmt;
       assignOffsets2(throwStmt.argList, wantPrinting);
-      assignOffsets2(throwStmt.next, wantPrinting);
       return;
     }
 
     case Op.FREE_STMT: {
       const freeStmt = node as FreeStmt;
       assignOffsets2(freeStmt.expr, wantPrinting);
-      assignOffsets2(freeStmt.next, wantPrinting);
       return;
     }
 
-    case Op.DEBUG_STMT: {
-      const debugStmt = node as DebugStmt;
-      assignOffsets2(debugStmt.next, wantPrinting);
+    case Op.DEBUG_STMT:
       return;
-    }
 
     case Op.CASE: {
       const cas = node as Case;
       assignOffsets2(cas.expr, wantPrinting);
       assignOffsets2(cas.stmts, wantPrinting);
-      assignOffsets2(cas.next, wantPrinting);
       return;
     }
 
@@ -466,7 +425,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsetsInParmList(cat.parmList, wantPrinting, 0);
 
       assignOffsets2(cat.stmts, wantPrinting);
-      assignOffsets2(cat.next, wantPrinting);
       return;
     }
 
@@ -474,7 +432,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const global = node as Global;
       assignOffsets2(global.type, wantPrinting);
       assignOffsets2(global.initExpr, wantPrinting);
-      assignOffsets2(global.next, wantPrinting);
       return;
     }
 
@@ -482,28 +439,24 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const local = node as Local;
       assignOffsets2(local.type, wantPrinting);
       assignOffsets2(local.initExpr, wantPrinting);
-      assignOffsets2(local.next, wantPrinting);
       return;
     }
 
     case Op.PARAMETER: {
       const parm = node as Parameter;
       assignOffsets2(parm.type, wantPrinting);
-      assignOffsets2(parm.next, wantPrinting);
       return;
     }
 
     case Op.CLASS_FIELD: {
       const classField = node as ClassField;
       assignOffsets2(classField.type, wantPrinting);
-      assignOffsets2(classField.next, wantPrinting);
       return;
     }
 
     case Op.RECORD_FIELD: {
       const recordField = node as RecordField;
       assignOffsets2(recordField.type, wantPrinting);
-      assignOffsets2(recordField.next, wantPrinting);
       return;
     }
 
@@ -617,7 +570,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     case Op.ARGUMENT: {
       const arg = node as Argument;
       assignOffsets2(arg.expr, wantPrinting);
-      assignOffsets2(arg.next, wantPrinting);
       return;
     }
 
@@ -625,14 +577,12 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const countValue = node as CountValue;
       assignOffsets2(countValue.count, wantPrinting);
       assignOffsets2(countValue.value, wantPrinting);
-      assignOffsets2(countValue.next, wantPrinting);
       return;
     }
 
     case Op.FIELD_INIT: {
       const fieldInit = node as FieldInit;
       assignOffsets2(fieldInit.expr, wantPrinting);
-      assignOffsets2(fieldInit.next, wantPrinting);
       return;
     }
 
@@ -744,6 +694,21 @@ export function assignOffsetsInRecord(
     nextOffset += padding;
     recordType.sizeInBytes = nextOffset;
     g.changed = true;
+  }
+}
+
+/** Last to first, as in the C++: this sets the order of the errors. */
+function assignOffsetsInErrors(first: ErrorDecl, wantPrinting: number): void {
+  const errorDecls: ErrorDecl[] = [];
+  for (let errorDecl = first; errorDecl; errorDecl = errorDecl.next) {
+    errorDecls.push(errorDecl);
+  }
+  for (const errorDecl of errorDecls.reverse()) {
+    errorDecl.totalParmSize = assignOffsetsInParmList(
+      errorDecl.parmList,
+      wantPrinting,
+      8
+    );
   }
 }
 

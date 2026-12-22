@@ -23,24 +23,41 @@ fs.mkdirSync(EXPECTED, { recursive: true });
 const mutations = {};
 for (const testCase of allCases()) {
   const { name } = testCase;
-  const { text, crashed } = runCompiler(compiler, testCase);
-  if (crashed !== testCase.crashes) {
-    console.error(`${name}: the compiler ${crashed ? "crashes" : "is fine"}`);
+  const result = runCompiler(compiler, testCase);
+  const end = testCase.crashes ? "crash" : "exit";
+  if (result.end !== end) {
+    console.error(`${name}: expected "${end}", but got "${result.end}"`);
   }
-  const expected = crashed ? output(testCase) : text;
+  const expected = expectedOutput(testCase, result);
   fs.writeFileSync(path.join(EXPECTED, name), expected);
 
   // A hash is enough here: compare.js shows what is different.
   mutations[name] = [];
   for (let seed = 0; seed < SEEDS_PER_CASE; seed++) {
-    const result = runCompiler(compiler, mutateCase(testCase, seed));
-    mutations[name].push(result.crashed ? null : hashOf(result.text));
+    const mutant = mutateCase(testCase, seed);
+    const result = runCompiler(compiler, mutant);
+    if (result.end === "hang") {
+      console.error(`${name}, seed ${seed}: the compiler hangs`);
+    }
+    mutations[name].push(hashOf(expectedOutput(mutant, result)));
   }
 }
 fs.writeFileSync(
   path.join(__dirname, "mutations.json"),
   `${JSON.stringify(mutations)}\n`
 );
+
+/** After a crash or in a hang, the rest can only come from the port. */
+function expectedOutput(testCase, { text, end }) {
+  if (end === "exit") {
+    return text;
+  }
+  const ported = output(testCase);
+  if (!ported.startsWith(text)) {
+    throw new Error(`${testCase.name}: the port differs before the ${end}`);
+  }
+  return ported;
+}
 
 function hashOf(text) {
   return createHash("sha256").update(text).digest("hex").slice(0, 12);

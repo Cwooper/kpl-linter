@@ -1,0 +1,23 @@
+T.h:3: *****  SYNTAX ERROR at '3': Expecting next global variable name ID after COMMA
+T.h:4: *****  SYNTAX ERROR at TYPE: Expecting next global variable name ID after COMMA
+T.h:5: *****  SYNTAX ERROR at EQUAL: An initial expression is only allowed for the first 'enum ID'
+T.h:5: *****  SYNTAX ERROR at COMMA: In ENUM initializing expression
+T.h:5: *****  SYNTAX ERROR at EQUAL: Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTIONS, INTERFACE, CLASS, or END_HEADER in HeaderFile
+T.h:6:        Skipping 2 tokens...
+T.h:8: *****  SYNTAX ERROR at TYPE: Expecting base type in 'array of BaseType'
+T.h:9: *****  SYNTAX ERROR at EQUAL: Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTIONS, INTERFACE, CLASS, or END_HEADER in HeaderFile
+T.h:10:        Skipping 6 tokens...
+T.h:11: *****  SYNTAX ERROR at INT: Expecting '(Type, Type, ...)' after 'function' in function type
+T.h:12: *****  SYNTAX ERROR at TYPE: Expecting ',' or ')' in parameter type list
+T.h:13: *****  SYNTAX ERROR at COLON: Parameter names are not allowed in function types
+T.h:13:        Skipping 2 tokens...
+T.h:15: *****  SYNTAX ERROR at COLON: Parameter names are not allowed in function types
+T.h:16:        Skipping 2 tokens...
+T.h:18: *****  SYNTAX ERROR at EQUAL: Fields may not be initialized; they are always initialized to zero-equivalents
+T.h:18: *****  SYNTAX ERROR at R_PAREN: Problems after '=' in field declaration
+T.h:19: *****  SYNTAX ERROR at COLON: Expecting METHODS or END_CLASS in a class definition
+T.h:19: *****  SYNTAX ERROR at INT: Expecting METHODS or END_CLASS in a class definition
+T.h:19: *****  SYNTAX ERROR at EQUAL: Expecting METHODS or END_CLASS in a class definition
+T.h:19: *****  SYNTAX ERROR at '3': Expecting METHODS or END_CLASS in a class definition
+
+**********  17 errors detected!  **********

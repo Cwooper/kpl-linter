@@ -495,12 +495,6 @@ export function insertFalse(expr: Expression): Expression {
   return boolConst;
 }
 
-export function insertTrue(expr: Expression): Expression {
-  const boolConst = new BoolConst(1);
-  boolConst.positionAt(expr);
-  return boolConst;
-}
-
 export function insertZero(expr: Expression): Expression {
   const intConst = new IntConst();
   intConst.positionAt(expr);

@@ -1,0 +1,49 @@
+T.h:9: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:22: *****  ERROR at 'table': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.h:22: *****  ERROR at 'table': Unable to determine the size of this parameter
+T.h:22: *****  ERROR at 'table': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.h:22: *****  ERROR at 'table': Unable to determine the size of this parameter
+T.k:5: *****  ERROR at 'animal': The type of this parameter fails to match the type of the corresponding parameter in the prototype (perhaps the type is not general enough)
+T.h:20:              at 'feed': Here is the method prototype
+T.k:5:              The type of the method parameter is: ptr to Dog
+T.h:20:              The expected type is: ptr to Animal
+T.k:5: *****  ERROR at 'feed': The return type of this method fails to match the corresponding prototype (perhaps the type is too general)
+T.h:20:              at 'feed': Here is the method prototype
+T.k:5:              The return type of this method is: ptr to Animal
+T.h:20:              The expected type is: ptr to Dog
+T.k:8: *****  ERROR at 'find': The return type of this method fails to match the corresponding prototype (perhaps the type is too general)
+T.h:21:              at 'find': Here is the method prototype
+T.k:8:              The return type of this method is: ptr to Object
+T.h:21:              The expected type is: ptr to Dog
+T.h:3: *****  ERROR at "abc": The size of the array cannot be determined at this time
+T.k:11:              when testing for assignability, this type: array [3] of int
+T.h:22:              and this type: array [...] of int
+T.h:6: *****  ERROR at PTR: This type appears to be recursively defined
+T.h:5:              at PTR: This type appears to be recursively defined
+T.h:28: *****  ERROR at 'animal': When overriding a method... the type of this parameter fails to match the type of the corresponding parameter in the method from the super class (perhaps it is not general enough)
+T.h:20:              at 'feed': Here is the method from the super class
+T.h:28:              The parameter type in the subclass is: ptr to Dog
+T.h:20:              The expected type is: ptr to Animal
+T.h:28: *****  ERROR at 'feed': When overriding a method... the return type of this method fails to match the corresponding method from the super class (perhaps it is too general)
+T.h:20:              at 'feed': Here is the method from the super class
+T.h:28:              The type returned in the subclass is: ptr to Animal
+T.h:20:              The expected type is: ptr to Dog
+T.h:29: *****  ERROR at 'name': When overriding a method... the type of this parameter fails to match the type of the corresponding parameter in the method from the super class (perhaps it is not general enough)
+T.h:21:              at 'find': Here is the method from the super class
+T.h:29:              The parameter type in the subclass is: bool
+T.h:21:              The expected type is: int
+T.h:32: *****  ERROR at ARRAY: The array size expression must have type 'int'
+T.h:32: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.h:3: *****  ERROR at "abc": The size of the array cannot be determined at this time
+T.h:32:              when comparing for equality, this type: array [...] of int
+T.k:2:              and this type: array [3] of int
+T.h:5: *****  ERROR at FUNCTION: This type appears to be recursively defined  (24)
+T.h:6:              at FUNCTION: This type appears to be recursively defined
+T.h:22: *****  ERROR at ARRAY: The array size expression must have type 'int'
+T.h:22: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.h:22: *****  ERROR at 'table': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.h:22: *****  ERROR at ARRAY: The array size expression must have type 'int'
+T.h:22: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.h:22: *****  ERROR at 'table': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+
+**********  23 errors detected!  **********

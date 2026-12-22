@@ -26,7 +26,7 @@ import { NULL, Op } from "./symbols";
 
 export interface Token {
   readonly type: Op;
-  /** The name, string, or number; undefined for keywords and punctuation. */
+  /** The name, string, or number; a keyword as a word, and else NULL. */
   readonly value: string | number;
   /**
    * File, line, and column packed into 32 bits, FFLLLLPP.  The compiler
@@ -180,7 +180,9 @@ let line = 1;
 let charPos = 0;
 let posOfNextToken = 0;
 let startOfNextToken = 0;
-let currentTokenValue: string | number = 0;
+/** Where the token ends, if not where the scanner is. */
+let endOfNextToken: number | undefined;
+let currentTokenValue: string | number = NULL;
 
 /** Opens a file and fills the 5 token look-ahead buffer. */
 export function initScanner(
@@ -219,6 +221,7 @@ export function initScanner(
   }
   bytes = toBytes(text);
   offset = 0;
+  g.lexicalErrors = 0;
   fileIndex = g.files.length;
   g.files.push({ name, bytes });
   g.token5 = nextToken();
@@ -274,13 +277,15 @@ export function token3Type(): Op {
 }
 
 function nextToken(): Token {
+  currentTokenValue = NULL;
+  endOfNextToken = undefined;
   const type = getToken();
   return {
     type,
     value: currentTokenValue,
     tokenPos: posOfNextToken,
     start: startOfNextToken,
-    end: offset,
+    end: endOfNextToken ?? offset,
   };
 }
 
@@ -476,6 +481,8 @@ function scanCharConst(): Op {
     unGetChar(ch);
     return Op.EOF;
   } else if (ch === NEWLINE) {
+    // The line break is not a part of the token, though the scanner is past it.
+    endOfNextToken = offset - 1;
     lexError("End-of-line encountered within a char constant");
     incrLineNumber();
     return Op.CHAR_CONST;
@@ -487,6 +494,9 @@ function scanCharConst(): Op {
   ch = getNextChar();
   if (ch !== 39) {
     unGetChar(ch);
+    if (bytes.charCodeAt(offset - 1) === NEWLINE) {
+      endOfNextToken = offset - 1;
+    }
     lexError("Expecting closing quote in character constant");
   }
   return Op.CHAR_CONST;
@@ -611,7 +621,7 @@ function scanEscape(): number {
   const PROBLEM = 63;
   const ch2 = getNextChar();
   if (ch2 === NEWLINE) {
-    lexError("End-of-line encountered after a \\ escape");
+    lexError("End-of-line encountered after a \\ escape", offset - 1);
     incrLineNumber();
     return PROBLEM;
   }
@@ -637,7 +647,7 @@ function scanEscape(): number {
   ]) {
     const ch = getNextChar();
     if (ch === NEWLINE) {
-      lexError("End-of-line encountered after a \\x escape");
+      lexError("End-of-line encountered after a \\x escape", offset - 1);
       incrLineNumber();
       return PROBLEM;
     }
@@ -656,13 +666,13 @@ function scanEscape(): number {
   return value;
 }
 
-function lexError(message: string): void {
+function lexError(message: string, end = endOfNextToken ?? offset): void {
   lexicalError(message, line, {
     type: Op.NONE,
     value: 0,
     tokenPos: createTokenPos(),
     start: startOfNextToken,
-    end: Math.max(offset, startOfNextToken + 1),
+    end: Math.max(end, startOfNextToken + 1),
   });
 }
 

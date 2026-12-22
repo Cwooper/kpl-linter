@@ -1,0 +1,47 @@
+--- T.h
+header T
+  functions
+    main ()
+endHeader
+--- T.k
+code T
+  function noEndIf (x: int)
+      if x == 1
+        x = 2
+    endFunction
+  function noEndFor (x: int)
+      for x = 1 to 2
+        x = 3
+    endFunction
+  function noEndForWithSemicolons (x: int)
+      for (x = 1; x < 2; x = x + 1)
+        x = 3
+    endFunction
+  function noUntil (x: int)
+      do
+        x = x + 1
+    endFunction
+  function semicolon (x: int)
+      x = 1;
+      x = 2;
+    endFunction
+  function breakOutsideOfLoop (x: int)
+      if x == 1
+        break
+      endIf
+      break
+    endFunction
+  function noIndex (x: int)
+      for = 1 to 2
+      endFor
+    endFunction
+  function noError ()
+      throw 3
+    endFunction
+  function noPointer ()
+      free
+    endFunction
+  function noArgument (x: int)
+      noArgument (x, )
+    endFunction
+endCode

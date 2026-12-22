@@ -321,85 +321,6 @@ export function inFirstExpr(tok: Token): boolean {
   }
 }
 
-export function inFollowExpr(): boolean {
-  switch (tokenType()) {
-    case Op.COMMA:
-    case Op.EQUAL:
-    case Op.COLON:
-    case Op.PERIOD:
-    case Op.R_BRACE:
-    case Op.R_BRACK:
-    case Op.TO:
-    case Op.BY:
-    case Op.AS_PTR_TO:
-    case Op.AS_INTEGER:
-    case Op.ARRAY_SIZE:
-    case Op.IS_INSTANCE_OF:
-    case Op.IS_KIND_OF:
-    case Op.OF:
-    case Op.CONST:
-    case Op.ERRORS:
-    case Op.VAR:
-    case Op.ENUM:
-    case Op.TYPE:
-    case Op.FUNCTIONS:
-    case Op.INTERFACE:
-    case Op.CLASS:
-    case Op.END_HEADER:
-    case Op.END_CODE:
-    case Op.BEHAVIOR:
-    // FOLLOW(Stmt)
-    case Op.ELSE_IF:
-    case Op.ELSE:
-    case Op.END_IF:
-    case Op.END_WHILE:
-    case Op.END_FOR:
-    case Op.CASE:
-    case Op.DEFAULT:
-    case Op.END_SWITCH:
-    case Op.CATCH:
-    case Op.END_TRY:
-    case Op.END_FUNCTION:
-    case Op.END_METHOD:
-    case Op.SEMI_COLON:
-    case Op.R_PAREN:
-    case Op.UNTIL:
-    // FIRST(Stmt)
-    case Op.IF:
-    case Op.WHILE:
-    case Op.DO:
-    case Op.BREAK:
-    case Op.CONTINUE:
-    case Op.RETURN:
-    case Op.FOR:
-    case Op.SWITCH:
-    case Op.TRY:
-    case Op.THROW:
-    // FIRST(Expr)
-    case Op.TRUE:
-    case Op.FALSE:
-    case Op.NULL_KEYWORD:
-    case Op.SELF:
-    case Op.SUPER:
-    case Op.INT_CONST:
-    case Op.DOUBLE_CONST:
-    case Op.CHAR_CONST:
-    case Op.STRING_CONST:
-    case Op.FUNCTION:
-    case Op.ID:
-    case Op.NEW:
-    case Op.ALLOC:
-    case Op.FREE:
-    case Op.DEBUG:
-    case Op.SIZE_OF:
-    case Op.L_PAREN:
-    case Op.OPERATOR:
-      return true;
-    default:
-      return false;
-  }
-}
-
 export function inFirstType(tok: Token): boolean {
   switch (tok.type) {
     case Op.CHAR:
@@ -1503,6 +1424,8 @@ export function parseHeader(): Header {
  *                  endCode
  */
 export function parseCode(): Code {
+  let lastFun: FunctionDef = NULL;
+
   if (tokenType() !== Op.CODE) {
     syntaxError("Expecting 'code' at beginning of code file");
     return NULL;
@@ -1592,12 +1515,9 @@ export function parseCode(): Code {
         if (code.functions === NULL) {
           code.functions = fun;
         } else {
-          let lastFun: FunctionDef = code.functions;
-          while (lastFun.next !== NULL) {
-            lastFun = lastFun.next;
-          }
           lastFun.next = fun;
         }
+        lastFun = fun;
         break;
       }
       case Op.INTERFACE: {

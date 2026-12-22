@@ -42,6 +42,13 @@ export class CompilerState {
 
   reports: Report[] = [];
   errorsDetected = 0;
+  /** Lexical errors in the current file. */
+  lexicalErrors = 0;
+  /**
+   * How many of those to keep.  The compiler has no limit, but the editor has to
+   * survive a binary file with the extension of a KPL file.
+   */
+  maxLexicalErrors = 1000;
   /** A second syntax error at this position is suppressed. */
   tokenPosOfLastError = -1;
 
@@ -59,7 +66,8 @@ export class CompilerState {
   changed = false;
   currentClass: ast.ClassDef = NULL;
   currentHeader: ast.Header = NULL;
-  currentFunOrMeth: ast.MethOrFunction = NULL;
+  /** The innermost node that "checkTypes" is at. */
+  currentNode: ast.AstNode = NULL;
   /** How deep a walk over types is, to stop on recursive types. */
   recursionCounter = 0;
   /** The chain of every offset used so far: 4, 8, 12, ... */
@@ -79,6 +87,14 @@ export class CompilerState {
    * past that come from "keepGoing" and may be a result of earlier errors.
    */
   stoppedAt: number | undefined;
+  /**
+   * Set if the port failed where the compiler may not: how many reports there
+   * were.  Those after that may be wrong, and others may be missing.  The usual
+   * reason is code nested too deeply for the stack of JavaScript.
+   */
+  incompleteAt: number | undefined;
+  /** See "CompileOptions". */
+  keepGoing = false;
   maxErrors = 100;
 
   basicCharType: ast.CharType = NULL;
@@ -89,13 +105,7 @@ export class CompilerState {
   basicTypeOfNullType: ast.TypeOfNullType = NULL;
   basicAnyType: ast.AnyType = NULL;
   basicCharArrayPtrType: ast.PtrType = NULL;
-  basicVoidPtrType: ast.PtrType = NULL;
   basicAnyPtrType: ast.PtrType = NULL;
-  constantIntZero: ast.IntConst = NULL;
-  constantIntOne: ast.IntConst = NULL;
-  constantIntMinusOne: ast.IntConst = NULL;
-  constantFalse: ast.BoolConst = NULL;
-  constantTrue: ast.BoolConst = NULL;
 }
 
 export let g = new CompilerState();
@@ -135,16 +145,6 @@ function initializeConstants(): void {
   at(Op.PTR);
   g.basicCharArrayPtrType = new ast.PtrType();
   g.basicCharArrayPtrType.baseType = arrayType;
-  g.basicVoidPtrType = new ast.PtrType();
-  g.basicVoidPtrType.baseType = g.basicVoidType;
   g.basicAnyPtrType = new ast.PtrType();
   g.basicAnyPtrType.baseType = g.basicAnyType;
-
-  g.constantIntZero = new ast.IntConst();
-  g.constantIntOne = new ast.IntConst();
-  g.constantIntOne.ivalue = 1;
-  g.constantIntMinusOne = new ast.IntConst();
-  g.constantIntMinusOne.ivalue = -1;
-  g.constantFalse = new ast.BoolConst(0);
-  g.constantTrue = new ast.BoolConst(1);
 }
