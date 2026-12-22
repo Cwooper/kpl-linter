@@ -24,6 +24,7 @@ this file.
   `[kpl]` say otherwise
 - `else`, `elseIf`, and `catch` line up with the start of their block while
   typing, and the snippet for `try` puts `catch` there
+- Enter goes in by a level after a word that starts a list, such as `var`
 - Only packages with an open file are checked, not the whole workspace
 
 ### Fixed

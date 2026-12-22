@@ -863,24 +863,70 @@ test("programs keep their tokens, comments, and errors", () => {
   assert.ok(formatted > 500);
 });
 
+const LANGUAGE = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, "..", "language-configuration-kpl.json"),
+    "utf8"
+  )
+);
+
+/**
+ * Which lines of a text end up at another level than theirs when typed.  VS
+ * Code indents a line when Enter is pressed, and again when it starts to match
+ * "decreaseIndentPattern".  Each is put right before the next one is typed.
+ */
+function wrongWhileTyping(text) {
+  const { indentationRules, onEnterRules } = LANGUAGE;
+  const goesIn = new RegExp(indentationRules.increaseIndentPattern);
+  const goesOut = new RegExp(indentationRules.decreaseIndentPattern);
+  const levelOf = (line) => line.search(/\S/) / 2;
+  const typed = [];
+  const wrong = [];
+  const afterEnter = () => {
+    const above = typed[typed.length - 1];
+    if (above === undefined) {
+      return 0;
+    }
+    const rule = onEnterRules.find(({ beforeText }) =>
+      new RegExp(beforeText).test(above)
+    );
+    const by = rule
+      ? rule.action.indent === "indent" || -1
+      : goesIn.test(above);
+    return levelOf(above) + Number(by);
+  };
+  /** From the closest line that goes in or out, whatever is in between. */
+  const forCloser = () => {
+    const from = typed.findLast((l) => goesIn.test(l) || goesOut.test(l));
+    return levelOf(from) - Number(!goesIn.test(from));
+  };
+  for (const line of text.trimEnd().split("\n")) {
+    const words = line.trim();
+    let level = afterEnter();
+    for (let n = 1; n <= words.length; n++) {
+      if (
+        goesOut.test(words.slice(0, n)) &&
+        !goesOut.test(words.slice(0, n - 1))
+      ) {
+        level = forCloser();
+      }
+    }
+    if (level !== levelOf(line)) {
+      wrong.push(words);
+    }
+    typed.push(line);
+  }
+  return wrong;
+}
+
 test("the indentation while typing agrees with the formatter", () => {
-  const { indentationRules, folding } = JSON.parse(
-    fs.readFileSync(
-      path.join(__dirname, "..", "language-configuration-kpl.json"),
-      "utf8"
-    )
-  );
-  const [goesIn, goesOut, starts, ends] = [
-    indentationRules.increaseIndentPattern,
-    indentationRules.decreaseIndentPattern,
-    folding.markers.start,
-    folding.markers.end,
-  ].map((pattern) => new RegExp(pattern));
-  const text = dedent`
+  const code = dedent`
     code T
       enum ONE, TWO
       function f (x: int)
-        if x == 1
+        var
+          y: int
+        if x == 1 -- wait until ready
           x = 2
         elseIf x == 2
           debug
@@ -897,22 +943,72 @@ test("the indentation while typing agrees with the formatter", () => {
         do
           x = x - 1
         until x < 0
+        switch x
+          case 1:
+            debug
+            break
+          default:
+            debug
+        endSwitch
       endFunction
+      function g ()
+        var -- one
+          x: int
+          y: int
+      endFunction
+      behavior C
+        method m ()
+          var
+            x: int
+        endMethod
+      endBehavior
       type
         R = record
           a: int
         endRecord
   `;
+  const header = dedent`
+    header T
+      class C
+        superclass Object
+        fields
+          x: int
+        methods
+          m ()
+      endClass
+      const
+        A = 1
+      functions
+        f ()
+    endHeader
+  `;
+  // Without "endCode", which VS Code would put next to the "type".
+  assert.equal(format(`${code}endCode\n`), `${code}endCode\n`);
+  assert.equal(format(header), header);
+  // Nothing tells the end of these lists while typing.
+  assert.deepEqual(wrongWhileTyping(code), ["if x == 1 -- wait until ready"]);
+  assert.deepEqual(wrongWhileTyping(header), ["methods", "functions"]);
+
+  const { start, end } = LANGUAGE.folding.markers;
   let depth = 0;
-  let expected = 0;
-  // Not "endCode": the end of a list such as "type" is not marked.
-  assert.equal(format(`${text}endCode\n`), `${text}endCode\n`);
-  for (const line of text.trimEnd().split("\n")) {
-    expected -= goesOut.test(line) ? 2 : 0;
-    assert.equal(line.search(/\S/), expected, line);
-    expected += goesIn.test(line) ? 2 : 0;
-    depth += starts.test(line) - ends.test(line);
+  for (const line of code.trimEnd().split("\n")) {
+    depth += new RegExp(start).test(line) - new RegExp(end).test(line);
     assert.ok(depth > 0, line);
   }
   assert.equal(depth, 1);
+});
+
+test("a long line of spaces does not hold up the indentation", () => {
+  const { indentationRules, onEnterRules, folding } = LANGUAGE;
+  const patterns = [
+    indentationRules.increaseIndentPattern,
+    indentationRules.decreaseIndentPattern,
+    ...onEnterRules.map(({ beforeText }) => beforeText),
+    folding.markers.start,
+    folding.markers.end,
+  ];
+  const line = `${" ".repeat(100000)}x`;
+  const start = performance.now();
+  patterns.forEach((pattern) => new RegExp(pattern).test(line));
+  assert.ok(performance.now() - start < 500);
 });
