@@ -47,6 +47,17 @@ export class AstNode {
   }
 }
 
+/**
+ * The node after this one in a list, such as one of statements, functions, or
+ * arguments.  Where the C++ calls itself for the next node, the port loops: a
+ * list of a thousand is too deep for the stack of JavaScript.
+ */
+export function nextInList(node: AstNode): AstNode {
+  // The checks handle one package at a time.
+  if (node.op === Op.HEADER) return NULL;
+  return (node as { next?: AstNode }).next ?? NULL;
+}
+
 /** Dispatch table offsets, shared so that they can be keys in a Mapping. */
 export class Offset {
   ivalue: number = 0;

@@ -77,6 +77,8 @@ export function copyTypeWithSubst(
       return type;
     }
 
+    // As in the C++ the copy has no size, so to assign the whole of it is an
+    // error.
     const newRType = new RecordType();
     newRType.positionAt(rType);
     newRType.fields = newFieldList;
@@ -132,70 +134,55 @@ export function copyArgListWithSubst(
   argList: TypeArg,
   subst: Mapping<TypeParm, Type>
 ): TypeArg {
-  if (argList === NULL) return NULL;
-
-  const newTail: TypeArg = copyArgListWithSubst(argList.next, subst);
-  const newType: Type = copyTypeWithSubst(argList.type, subst);
-
-  if (newType === argList.type && newTail === argList.next) {
-    return argList;
-  }
-
-  const newTypeArg = new TypeArg();
-  newTypeArg.positionAt(argList);
-  newTypeArg.type = newType;
-  newTypeArg.next = newTail;
-
-  return newTypeArg;
+  return copyListWithSubst(argList, subst, () => new TypeArg());
 }
 
 export function copyRecordFieldsWithSubst(
   fieldList: RecordField,
   subst: Mapping<TypeParm, Type>
 ): RecordField {
-  if (fieldList === NULL) return NULL;
-
-  const newTail: RecordField = copyRecordFieldsWithSubst(
-    fieldList.next as RecordField,
-    subst
-  );
-  const newType: Type = copyTypeWithSubst(fieldList.type, subst);
-
-  if (newType === fieldList.type && newTail === fieldList.next) {
-    return fieldList;
-  }
-
-  const newRecordField = new RecordField();
-  newRecordField.positionAt(fieldList);
-  newRecordField.id = fieldList.id;
-  newRecordField.type = newType;
-  newRecordField.next = newTail;
-
-  return newRecordField;
+  return copyListWithSubst(fieldList, subst, (field) => {
+    const newRecordField = new RecordField();
+    newRecordField.id = field.id;
+    return newRecordField;
+  });
 }
 
 export function copyParmListWithSubst(
   parmList: Parameter,
   subst: Mapping<TypeParm, Type>
 ): Parameter {
-  if (parmList === NULL) return NULL;
+  return copyListWithSubst(parmList, subst, (parm) => {
+    const newParm = new Parameter();
+    newParm.id = parm.id;
+    return newParm;
+  });
+}
 
-  const newTail: Parameter = copyParmListWithSubst(
-    parmList.next as Parameter,
-    subst
-  );
-  const newType: Type = copyTypeWithSubst(parmList.type, subst);
-
-  if (newType === parmList.type && newTail === parmList.next) {
-    return parmList;
+/** Shares the end of the list, from after the last type that changes. */
+function copyListWithSubst<T extends TypeArg | RecordField | Parameter>(
+  list: T,
+  subst: Mapping<TypeParm, Type>,
+  copyOf: (node: T) => T
+): T {
+  const nodes: T[] = [];
+  for (let node = list; node; node = node.next as T) {
+    nodes.push(node);
   }
-
-  const newParm = new Parameter();
-  newParm.positionAt(parmList);
-  newParm.id = parmList.id;
-  newParm.type = newType;
-  newParm.next = newTail;
-  return newParm;
+  let newList: T = NULL;
+  for (const node of nodes.reverse()) {
+    const newType: Type = copyTypeWithSubst(node.type, subst);
+    if (newType === node.type && newList === node.next) {
+      newList = node;
+    } else {
+      const newNode = copyOf(node);
+      newNode.positionAt(node);
+      newNode.type = newType;
+      newNode.next = newList;
+      newList = newNode;
+    }
+  }
+  return newList;
 }
 
 /**

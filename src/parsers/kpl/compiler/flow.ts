@@ -22,7 +22,6 @@ import {
   AstNode,
   Header,
   Uses,
-  Renaming,
   Interface,
   ClassDef,
   TypeDef,
@@ -75,19 +74,26 @@ import {
   Argument,
   CountValue,
   FieldInit,
+  nextInList,
 } from "./ast";
 import { isVoidType } from "./typeQueries";
 
 /**
  * Reports unreachable statements, loops that never iterate, and functions that
  * can end without a RETURN; where the function is void it adds the RETURN.
+ */
+export function fallsThru(node: AstNode): void {
+  for (; node !== NULL; node = nextInList(node)) {
+    fallsThruNode(node);
+  }
+}
+
+/**
  * Returns whether execution may continue after a statement; the result means
  * nothing for other nodes.
  */
-export function fallsThru(node: AstNode): number {
+function fallsThruNode(node: AstNode): number {
   let stmt: Statement;
-
-  if (node === NULL) return 0;
 
   switch (node.op) {
     case Op.HEADER: {
@@ -108,22 +114,17 @@ export function fallsThru(node: AstNode): number {
     case Op.USES: {
       const uses = node as Uses;
       fallsThru(uses.renamings);
-      fallsThru(uses.next);
       return 0;
     }
 
-    case Op.RENAMING: {
-      const renaming = node as Renaming;
-      fallsThru(renaming.next);
+    case Op.RENAMING:
       return 0;
-    }
 
     case Op.INTERFACE: {
       const inter = node as Interface;
       fallsThru(inter.typeParms);
       fallsThru(inter.extends);
       fallsThru(inter.methodProtos);
-      fallsThru(inter.next);
       return 0;
     }
 
@@ -135,28 +136,24 @@ export function fallsThru(node: AstNode): number {
       fallsThru(cl.fields);
       fallsThru(cl.methodProtos);
       fallsThru(cl.methods);
-      fallsThru(cl.next);
       return 0;
     }
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
       fallsThru(typeDef.type);
-      fallsThru(typeDef.next);
       return 0;
     }
 
     case Op.CONST_DECL: {
       const constDecl = node as ConstDecl;
       fallsThru(constDecl.expr);
-      fallsThru(constDecl.next);
       return 0;
     }
 
     case Op.ERROR_DECL: {
       const errorDecl = node as ErrorDecl;
       fallsThru(errorDecl.parmList);
-      fallsThru(errorDecl.next);
       return 0;
     }
 
@@ -164,7 +161,6 @@ export function fallsThru(node: AstNode): number {
       const functionProto = node as FunctionProto;
       fallsThru(functionProto.parmList);
       fallsThru(functionProto.retType);
-      fallsThru(functionProto.next);
       return 0;
     }
 
@@ -194,7 +190,6 @@ export function fallsThru(node: AstNode): number {
           );
         }
       }
-      fallsThru(fun.next);
       return 0;
     }
 
@@ -202,7 +197,6 @@ export function fallsThru(node: AstNode): number {
       const methodProto = node as MethodProto;
       fallsThru(methodProto.parmList);
       fallsThru(methodProto.retType);
-      fallsThru(methodProto.next);
       return 0;
     }
 
@@ -232,21 +226,18 @@ export function fallsThru(node: AstNode): number {
           );
         }
       }
-      fallsThru(meth.next);
       return 0;
     }
 
     case Op.TYPE_PARM: {
       const typeParm = node as TypeParm;
       fallsThru(typeParm.type);
-      fallsThru(typeParm.next);
       return 0;
     }
 
     case Op.TYPE_ARG: {
       const typeArg = node as TypeArg;
       fallsThru(typeArg.type);
-      fallsThru(typeArg.next);
       return 0;
     }
 
@@ -434,7 +425,6 @@ export function fallsThru(node: AstNode): number {
       const global = node as Global;
       fallsThru(global.type);
       fallsThru(global.initExpr);
-      fallsThru(global.next);
       return 0;
     }
 
@@ -442,28 +432,24 @@ export function fallsThru(node: AstNode): number {
       const local = node as Local;
       fallsThru(local.type);
       fallsThru(local.initExpr);
-      fallsThru(local.next);
       return 0;
     }
 
     case Op.PARAMETER: {
       const parm = node as Parameter;
       fallsThru(parm.type);
-      fallsThru(parm.next);
       return 0;
     }
 
     case Op.CLASS_FIELD: {
       const classField = node as ClassField;
       fallsThru(classField.type);
-      fallsThru(classField.next);
       return 0;
     }
 
     case Op.RECORD_FIELD: {
       const recordField = node as RecordField;
       fallsThru(recordField.type);
-      fallsThru(recordField.next);
       return 0;
     }
 
@@ -570,7 +556,6 @@ export function fallsThru(node: AstNode): number {
     case Op.ARGUMENT: {
       const arg = node as Argument;
       fallsThru(arg.expr);
-      fallsThru(arg.next);
       return 0;
     }
 
@@ -578,14 +563,12 @@ export function fallsThru(node: AstNode): number {
       const countValue = node as CountValue;
       fallsThru(countValue.count);
       fallsThru(countValue.value);
-      fallsThru(countValue.next);
       return 0;
     }
 
     case Op.FIELD_INIT: {
       const fieldInit = node as FieldInit;
       fallsThru(fieldInit.expr);
-      fallsThru(fieldInit.next);
       return 0;
     }
 
@@ -599,7 +582,7 @@ export function fallsThruStmtList(stmtList: Statement): number {
   let falls: number = 1;
 
   for (let stmt: Statement = stmtList; stmt !== NULL; stmt = stmt.next) {
-    falls = fallsThru(stmt);
+    falls = fallsThruNode(stmt);
     if (!falls && stmt.next !== NULL) {
       error(
         stmt.next,

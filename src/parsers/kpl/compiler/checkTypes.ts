@@ -25,7 +25,6 @@ import {
   AstNode,
   Header,
   Uses,
-  Renaming,
   Interface,
   ClassDef,
   TypeDef,
@@ -49,15 +48,12 @@ import {
   SendStmt,
   WhileStmt,
   DoStmt,
-  BreakStmt,
-  ContinueStmt,
   ReturnStmt,
   ForStmt,
   SwitchStmt,
   TryStmt,
   ThrowStmt,
   FreeStmt,
-  DebugStmt,
   Case,
   Catch,
   VarDecl,
@@ -85,6 +81,7 @@ import {
   Argument,
   CountValue,
   FieldInit,
+  nextInList,
 } from "./ast";
 import {
   checkAssignment,
@@ -133,9 +130,12 @@ import { typesEqual, isSubType, assignable } from "./typeRelations";
  * expression; for other nodes, and after an error, NULL.
  */
 export function checkTypes(node: AstNode): Type {
-  const type = checkNode(node);
-  if (node !== NULL) {
-    node.checkedType = type;
+  let type: Type = NULL;
+  for (let n = node; n !== NULL; n = nextInList(n)) {
+    n.checkedType = checkNode(n);
+    if (n === node) {
+      type = n.checkedType;
+    }
   }
   return type;
 }
@@ -148,8 +148,6 @@ function checkNode(node: AstNode): Type {
   let newSelector: string;
 
   let recvrIsSuper: number;
-
-  if (node === NULL) return NULL;
 
   switch (node.op) {
     case Op.HEADER: {
@@ -171,22 +169,17 @@ function checkNode(node: AstNode): Type {
     case Op.USES: {
       const uses = node as Uses;
       checkTypes(uses.renamings);
-      checkTypes(uses.next);
       return NULL;
     }
 
-    case Op.RENAMING: {
-      const renaming = node as Renaming;
-      checkTypes(renaming.next);
+    case Op.RENAMING:
       return NULL;
-    }
 
     case Op.INTERFACE: {
       const inter = node as Interface;
       checkTypes(inter.typeParms);
       checkTypes(inter.extends);
       checkTypes(inter.methodProtos);
-      checkTypes(inter.next);
       return NULL;
     }
 
@@ -231,7 +224,6 @@ function checkNode(node: AstNode): Type {
       checkTypes(cl.fields);
       checkTypes(cl.methodProtos);
       checkTypes(cl.methods);
-      t = checkTypes(cl.next);
       g.currentClass = NULL;
       return NULL;
     }
@@ -239,7 +231,6 @@ function checkNode(node: AstNode): Type {
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
       checkTypes(typeDef.type);
-      checkTypes(typeDef.next);
       return NULL;
     }
 
@@ -261,14 +252,12 @@ function checkNode(node: AstNode): Type {
           );
         }
       }
-      checkTypes(constDecl.next);
       return NULL;
     }
 
     case Op.ERROR_DECL: {
       const errorDecl = node as ErrorDecl;
       checkTypes(errorDecl.parmList);
-      checkTypes(errorDecl.next);
       return NULL;
     }
 
@@ -294,7 +283,6 @@ function checkNode(node: AstNode): Type {
         functionProto.retType,
         0
       ); // wantPrinting = 0
-      checkTypes(functionProto.next);
       return NULL;
     }
 
@@ -372,9 +360,6 @@ function checkNode(node: AstNode): Type {
       checkTypes(fun.retType);
       checkTypes(fun.locals);
       checkTypes(fun.stmts);
-
-      checkTypes(fun.next);
-
       return NULL;
     }
 
@@ -452,7 +437,6 @@ function checkNode(node: AstNode): Type {
         methodProto.retType,
         0
       ); // wantPrinting = 0
-      checkTypes(methodProto.next);
       return NULL;
     }
 
@@ -463,9 +447,6 @@ function checkNode(node: AstNode): Type {
       checkTypes(meth.retType);
       checkTypes(meth.locals);
       checkTypes(meth.stmts);
-
-      checkTypes(meth.next);
-
       return NULL;
     }
 
@@ -486,14 +467,12 @@ function checkNode(node: AstNode): Type {
         errorWithType("The constraint is", typeParm.type);
       }
       checkTypes(typeParm.type);
-      checkTypes(typeParm.next);
       return NULL;
     }
 
     case Op.TYPE_ARG: {
       const typeArg = node as TypeArg;
       checkTypes(typeArg.type);
-      checkTypes(typeArg.next);
       return NULL;
     }
 
@@ -618,7 +597,6 @@ function checkNode(node: AstNode): Type {
       );
       checkTypes(ifStmt.thenStmts);
       checkTypes(ifStmt.elseStmts);
-      checkTypes(ifStmt.next);
       return NULL;
     }
 
@@ -638,7 +616,6 @@ function checkNode(node: AstNode): Type {
         "The expression on the righthand side of this assignment does not have the correct type",
         assignStmt
       );
-      checkTypes(assignStmt.next);
       return NULL;
     }
 
@@ -652,7 +629,6 @@ function checkNode(node: AstNode): Type {
         );
         errorWithType("Here is the type returned", t);
       }
-      checkTypes(callStmt.next);
       return NULL;
     }
 
@@ -666,7 +642,6 @@ function checkNode(node: AstNode): Type {
         );
         errorWithType("Here is the type returned", t);
       }
-      checkTypes(sendStmt.next);
       return NULL;
     }
 
@@ -679,7 +654,6 @@ function checkNode(node: AstNode): Type {
         NULL
       );
       checkTypes(whileStmt.stmts);
-      checkTypes(whileStmt.next);
       return NULL;
     }
 
@@ -692,21 +666,14 @@ function checkNode(node: AstNode): Type {
         "The conditional expression in 'DO stmts UNTIL expr' does not have type 'bool'",
         NULL
       );
-      checkTypes(doStmt.next);
       return NULL;
     }
 
-    case Op.BREAK_STMT: {
-      const breakStmt = node as BreakStmt;
-      checkTypes(breakStmt.next);
+    case Op.BREAK_STMT:
       return NULL;
-    }
 
-    case Op.CONTINUE_STMT: {
-      const continueStmt = node as ContinueStmt;
-      checkTypes(continueStmt.next);
+    case Op.CONTINUE_STMT:
       return NULL;
-    }
 
     case Op.RETURN_STMT: {
       const returnStmt = node as ReturnStmt;
@@ -745,7 +712,6 @@ function checkNode(node: AstNode): Type {
           }
         }
       }
-      checkTypes(returnStmt.next);
       return NULL;
     }
 
@@ -801,7 +767,6 @@ function checkNode(node: AstNode): Type {
         );
       }
       checkTypes(forStmt.stmts);
-      checkTypes(forStmt.next);
       return NULL;
     }
 
@@ -855,7 +820,6 @@ function checkNode(node: AstNode): Type {
       }
 
       checkTypes(switchStmt.defaultStmts);
-      checkTypes(switchStmt.next);
       return NULL;
     }
 
@@ -884,7 +848,6 @@ function checkNode(node: AstNode): Type {
           "This TRY statement has no CATCH clauses; either eliminate 'try' and 'endTry' or add some CATCH clauses"
         );
       }
-      checkTypes(tryStmt.next);
       return NULL;
     }
 
@@ -898,7 +861,6 @@ function checkNode(node: AstNode): Type {
           throwStmt
         );
       }
-      checkTypes(throwStmt.next);
       return NULL;
     }
 
@@ -917,15 +879,11 @@ function checkNode(node: AstNode): Type {
           "Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this"
         );
       }
-      checkTypes(freeStmt.next);
       return NULL;
     }
 
-    case Op.DEBUG_STMT: {
-      const debugStmt = node as DebugStmt;
-      checkTypes(debugStmt.next);
+    case Op.DEBUG_STMT:
       return NULL;
-    }
 
     case Op.CASE:
       programLogicError("This is handled in SWITCH_STMT");
@@ -976,8 +934,6 @@ function checkNode(node: AstNode): Type {
       ) {
         parm.throwSideOffset = parm.offset;
       }
-
-      checkTypes(cat.next);
       return NULL;
     }
 
@@ -994,7 +950,6 @@ function checkNode(node: AstNode): Type {
       }
       global.initExpr = evalExprsIn(global.initExpr) as Expression;
       checkStaticData(global.initExpr, global);
-      t = checkTypes(global.next);
       return t2;
     }
 
@@ -1010,7 +965,6 @@ function checkNode(node: AstNode): Type {
           NULL
         );
       }
-      checkTypes(local.next);
       return NULL;
     }
 
@@ -1018,21 +972,18 @@ function checkNode(node: AstNode): Type {
       const parm = node as Parameter;
       t = checkTypes(parm.type);
       parm.sizeInBytes = sizeInBytesOfWhole(parm.type, parm, 1);
-      checkTypes(parm.next);
       return NULL;
     }
 
     case Op.CLASS_FIELD: {
       const classField = node as ClassField;
       checkTypes(classField.type);
-      checkTypes(classField.next);
       return NULL;
     }
 
     case Op.RECORD_FIELD: {
       const recordField = node as RecordField;
       checkTypes(recordField.type);
-      checkTypes(recordField.next);
       return NULL;
     }
 
@@ -2005,16 +1956,13 @@ function checkNode(node: AstNode): Type {
       return NULL;
     }
 
-    case Op.DYNAMIC_CHECK: {
-      const dynamicCheck = node as DynamicCheck;
-      return checkTypes(dynamicCheck.expr);
-    }
+    case Op.DYNAMIC_CHECK:
+      return checkTypes((node as DynamicCheck).expr);
 
     case Op.ARGUMENT: {
       programLogicError("We will do each argument in a loop elsewhere");
       const arg = node as Argument;
       checkTypes(arg.expr);
-      checkTypes(arg.next);
       return NULL;
     }
 
@@ -2025,7 +1973,6 @@ function checkNode(node: AstNode): Type {
       const countValue = node as CountValue;
       checkTypes(countValue.count);
       checkTypes(countValue.value);
-      checkTypes(countValue.next);
       return NULL;
     }
 
@@ -2035,7 +1982,6 @@ function checkNode(node: AstNode): Type {
       );
       const fieldInit = node as FieldInit;
       checkTypes(fieldInit.expr);
-      checkTypes(fieldInit.next);
       return NULL;
     }
 
