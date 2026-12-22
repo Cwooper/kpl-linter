@@ -27,19 +27,18 @@ export class BlitzLanguageService implements vscode.Disposable {
       vscode.workspace.onDidOpenTextDocument((d) => this.opened(d)),
       // A document whose language changes is closed and opened again.
       vscode.workspace.onDidCloseTextDocument((d) => this.closed(d)),
-      vscode.workspace.onDidChangeTextDocument((e) => {
-        if (e.contentChanges.length > 0) {
-          this.schedule(e.document, TYPING_PAUSE_MS);
-        }
-      }),
-      // It can be saved with another encoding.
-      vscode.workspace.onDidSaveTextDocument((d) => this.saved(d))
+      // Also if only "isDirty" changes.
+      vscode.workspace.onDidChangeTextDocument((e) =>
+        this.schedule(e.document, TYPING_PAUSE_MS)
+      ),
+      vscode.workspace.onDidSaveTextDocument((d) => this.schedule(d, 0))
     );
     vscode.workspace.textDocuments.forEach((d) => this.opened(d));
   }
 
   dispose(): void {
     this.documents.forEach(({ timer }) => clearTimeout(timer));
+    this.documents.clear();
     this.disposables.forEach((d) => d.dispose());
   }
 
@@ -47,6 +46,7 @@ export class BlitzLanguageService implements vscode.Disposable {
   analysisOf(document: vscode.TextDocument): Analysis | undefined {
     const open = this.documents.get(document.uri.toString());
     if (open && open.version !== document.version) {
+      open.analysis = undefined; // There may not be memory for two.
       const mark = open.hasByteOrderMark ? "\ufeff" : "";
       open.analysis = new Analysis(mark + document.getText());
       open.version = document.version;
@@ -77,16 +77,6 @@ export class BlitzLanguageService implements vscode.Disposable {
     }
   }
 
-  private saved(document: vscode.TextDocument): void {
-    const open = this.documents.get(document.uri.toString());
-    const isMarked = !!open && hasByteOrderMark(document.uri);
-    if (open && open.hasByteOrderMark !== isMarked) {
-      open.hasByteOrderMark = isMarked;
-      open.version = undefined;
-      this.schedule(document, 0);
-    }
-  }
-
   private schedule(document: vscode.TextDocument, delay: number): void {
     const open = this.documents.get(document.uri.toString());
     if (open) {
@@ -96,9 +86,22 @@ export class BlitzLanguageService implements vscode.Disposable {
   }
 
   private check(document: vscode.TextDocument): void {
-    const { uri } = document;
+    const { uri, isDirty } = document;
+    const open = this.documents.get(uri.toString());
+    // Another program or another encoding can change it, but not the text.
+    if (open && !isDirty && open.hasByteOrderMark !== hasByteOrderMark(uri)) {
+      open.hasByteOrderMark = !open.hasByteOrderMark;
+      open.version = undefined;
+    }
     const analysis = this.analysisOf(document);
-    const found = analysis ? diagnosticsOf(analysis) : [];
+    const willAddLineBreak =
+      isDirty &&
+      vscode.workspace
+        .getConfiguration("files", document)
+        .get<boolean>("insertFinalNewline");
+    const found = (analysis ? diagnosticsOf(analysis) : []).filter(
+      ({ isMissingLineBreak }) => !(isMissingLineBreak && willAddLineBreak)
+    );
     this.collection.set(
       uri,
       found.map((problem) => {
@@ -135,15 +138,20 @@ export function rangeOf(
 
 function hasByteOrderMark({ scheme, fsPath }: vscode.Uri): boolean {
   try {
-    // Reading a named pipe would block forever.
-    if (scheme !== "file" || !fs.statSync(fsPath).isFile()) {
+    if (scheme !== "file") {
       return false;
     }
-    const file = fs.openSync(fsPath, "r");
+    // Otherwise a named pipe would block forever.
+    const { O_RDONLY, O_NONBLOCK } = fs.constants;
+    const file = fs.openSync(fsPath, O_RDONLY | O_NONBLOCK);
     try {
       const start = Buffer.alloc(3);
-      fs.readSync(file, start);
-      return start.toString("hex") === "efbbbf";
+      const isFile = fs.fstatSync(file).isFile();
+      return (
+        isFile &&
+        fs.readSync(file, start) === 3 &&
+        start.toString("hex") === "efbbbf"
+      );
     } finally {
       fs.closeSync(file);
     }

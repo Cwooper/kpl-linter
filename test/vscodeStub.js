@@ -196,8 +196,18 @@ function createStub() {
 
   /** After the file on disk was written. */
   function save(document) {
-    document.isDirty = false;
+    if (document.isDirty) {
+      document.isDirty = false;
+      changed({ document, contentChanges: [] });
+    }
     saved(document);
+  }
+
+  /** After another program wrote the file, if there are no unsaved changes. */
+  function reload(document, text) {
+    document.text = text;
+    document.version++;
+    changed({ document, contentChanges: [{}] });
   }
 
   function close(document) {
@@ -237,6 +247,7 @@ function createStub() {
       restore,
       edit,
       save,
+      reload,
       close,
       setLanguage,
       changedOnDisk,

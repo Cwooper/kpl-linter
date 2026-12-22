@@ -29,7 +29,7 @@ const NO_SEGMENT = new Set<Message>([
 /**
  * The reports without those that are the result of an earlier one.  If there is
  * any error, at least one stays, except that a file with nothing but comments
- * is fine here.
+ * is fine here, and that a name can be defined in a part that is not checked.
  */
 export function withoutFollowOns(analysis: Analysis): Problem[] {
   const { reports, statements } = analysis.assembly;
@@ -57,6 +57,9 @@ export function withoutFollowOns(analysis: Analysis): Problem[] {
     }
 
     const isAboutName = message === UNDEFINED || message === NOT_EXPORTED;
+    if (isAboutName && analysis.isCut) {
+      continue;
+    }
     const circle = isAboutName ? circles.get(statement!) : undefined;
     const same = isAboutName ? names.get(name) : undefined;
     const subject = isMissingLineBreak(report, analysis)

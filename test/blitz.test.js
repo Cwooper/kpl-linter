@@ -638,6 +638,23 @@ test("a file full of errors shows some of them, and errors first", () => {
   );
 });
 
+test("of a file that is too large, the start is checked", () => {
+  const nops = "\tnop\n".repeat(1000000);
+  const found = diagnose(`\t.text\n\tnop 1\n\tjmp x\ny = -z\n${nops}x:\nz = 1`);
+  assert.deepEqual(
+    found.map(({ severity, line }) => [severity, line === 2]),
+    [
+      ["error", true],
+      // Where the rest starts.  "x" and "z" are defined there.
+      ["warning", false],
+    ]
+  );
+  const [, { span }] = found;
+  assert.ok(span.start > 3000000 && span.start < 5000000);
+  const [{ severity }, ...others] = diagnose("\0".repeat(5000000));
+  assert.deepEqual([severity, others], ["warning", []]);
+});
+
 test("chains of equates of any length are no problem", () => {
   const n = 150000;
   const chain = (last) =>

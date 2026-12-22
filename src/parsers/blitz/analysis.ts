@@ -3,15 +3,27 @@ import { assemble, Assembly } from "./assembler/assembler";
 import { Token, tokenize } from "./assembler/lexer";
 import type { Span } from "./assembler/reporting";
 
+/**
+ * In characters.  An analysis can need 400 times as much memory in bytes, and
+ * the editor opens binary files of up to 50 MB.
+ */
+const MAX_LENGTH = 4_000_000;
+
 /** What there is to know about a text.  All spans are in the assembler's bytes. */
 export class Analysis {
   readonly source: SourceText;
   readonly assembly: Assembly;
+  /** Whether the text is so long that only the lines at its start are here. */
+  readonly isCut: boolean;
   private allTokens: readonly Token[] | undefined;
 
   /** The text can start with a byte order mark, which is an error. */
   constructor(text: string) {
-    this.source = new SourceText(text, "asIs");
+    this.isCut = text.length > MAX_LENGTH;
+    const checked = this.isCut
+      ? text.slice(0, text.lastIndexOf("\n", MAX_LENGTH - 1) + 1)
+      : text;
+    this.source = new SourceText(checked, "asIs");
     this.assembly = assemble(this.source.text, { keepGoing: true });
   }
 

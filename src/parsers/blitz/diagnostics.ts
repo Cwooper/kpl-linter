@@ -9,7 +9,7 @@ import {
 import type { Statement } from "./assembler/parser";
 import type { Message, Span } from "./assembler/reporting";
 import { MAX_REPEATS, Problem, withoutFollowOns } from "./followOn";
-import { wordingOf } from "./wording";
+import { isMissingLineBreak, wordingOf } from "./wording";
 
 export interface BlitzDiagnostic {
   /** Unlike elsewhere, this and the spans of the links are for the editor. */
@@ -19,7 +19,11 @@ export interface BlitzDiagnostic {
   /** The code has no effect; editors fade it. */
   readonly unnecessary: boolean;
   readonly related: readonly Link[];
+  /** It is only that the last line has no line break. */
+  readonly isMissingLineBreak: boolean;
 }
+
+const PLAIN = { unnecessary: false, related: [], isMissingLineBreak: false };
 
 interface Link {
   readonly span: Span;
@@ -49,8 +53,16 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
       span: report,
       message: `${all.length - MAX_SHOWN} more problems are not shown`,
       severity: report.severity,
-      unnecessary: false,
-      related: [],
+      ...PLAIN,
+    });
+  }
+  if (analysis.isCut) {
+    const end = source.byteOffsetOf(source.text.length);
+    found.push({
+      span: { start: end, end },
+      message: "This file is too large to check it from here on",
+      severity: "warning",
+      ...PLAIN,
     });
   }
 
@@ -72,7 +84,7 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
       ...correct.flatMap((statement) =>
         withoutEffect(statement, analysis, definedTwice)
       ),
-      ...correct.flatMap((statement) => takenAsZero(statement)),
+      ...correct.flatMap((statement) => takenAsZero(statement, analysis)),
     ].slice(0, MAX_SHOWN)
   );
 
@@ -93,8 +105,7 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
       span: { start: 0, end: Math.min(1, source.text.length) },
       message: byteOrderMark("assembler"),
       severity: "error",
-      unnecessary: false,
-      related: [],
+      ...PLAIN,
     });
   }
   return result;
@@ -103,14 +114,13 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
 function describe(problem: Problem, analysis: Analysis): BlitzDiagnostic {
   const { report, circle } = problem;
   const { severity } = report;
-  const unnecessary = false;
   if (circle) {
     const [{ token }, ...others] = circle;
     return {
       span: token,
       message: `The value of ${quoted(token.text)} depends on itself`,
       severity,
-      unnecessary,
+      ...PLAIN,
       related: others.slice(0, MAX_REPEATS).map((other) => ({
         span: other,
         message: `It goes through ${quoted(other.token.text)} here`,
@@ -118,8 +128,11 @@ function describe(problem: Problem, analysis: Analysis): BlitzDiagnostic {
     };
   }
   const { message, span = report } = wordingOf(report, analysis);
-  const related = linksOf(problem);
-  return { span, message, severity, unnecessary, related };
+  return {
+    ...{ span, message, severity, unnecessary: false },
+    related: linksOf(problem),
+    isMissingLineBreak: isMissingLineBreak(report, analysis),
+  };
 }
 
 function linksOf({ report, repeats }: Problem): Link[] {
@@ -188,6 +201,7 @@ function withoutEffect(
         name
       )} gets its value from line ${line + 1}`,
       severity: "warning",
+      ...PLAIN,
       unnecessary: true,
       related: [
         {
@@ -200,14 +214,17 @@ function withoutEffect(
 }
 
 /** At a "-" before something that has no value yet. */
-function takenAsZero({ expression, start }: Statement): BlitzDiagnostic[] {
+function takenAsZero(
+  { expression, start }: Statement,
+  { isCut }: Analysis
+): BlitzDiagnostic[] {
   return unaryIn(expression)
     .filter(({ ignoresOperand }) => ignoresOperand)
     .flatMap((unary) => {
       const symbol = nameWithoutValue(unary);
       const { name = "", definition, base } = symbol ?? {};
-      if (symbol && !definition && isWritten(symbol)) {
-        return []; // There is an error about its definition.
+      if (symbol && !definition && (isCut || isWritten(symbol))) {
+        return []; // It is defined further down, or that has an error.
       }
       const canMove =
         definition && definition.start > start && base === "absolute";
@@ -217,7 +234,7 @@ function takenAsZero({ expression, start }: Statement): BlitzDiagnostic[] {
           `The assembler takes this as 0, since ${whyZero(symbol)}` +
           (canMove ? `\nDefine ${quoted(name)} above this line` : ""),
         severity: "warning",
-        unnecessary: false,
+        ...PLAIN,
         related: definition
           ? [
               {

@@ -513,6 +513,65 @@ test("a byte order mark in a Blitz file is an error until it is saved", async ()
   editor.close(document);
 });
 
+test("a byte order mark that another program adds or removes counts", async () => {
+  const { at, write } = onDisk({ "a.s": `\ufeff${NOP}` });
+  const document = editor.open(at("a.s"), NOP, "blitz-asm");
+  await settle();
+  assert.equal(blitz("a.s").length, 1);
+  write("a.s", `${NOP}\tret\n`);
+  // What is on disk says nothing about unsaved text.
+  editor.edit(document, `${NOP}\tnop\n`);
+  await settle();
+  assert.equal(blitz("a.s").length, 1);
+  document.isDirty = false;
+  editor.reload(document, `${NOP}\tret\n`);
+  await settle();
+  assert.deepEqual(blitz("a.s"), []);
+  editor.close(document);
+});
+
+test("a line break that saving adds is only missing once it did not", async () => {
+  editor.configure("files.insertFinalNewline", true);
+  const document = openBlitz("a.s", NOP);
+  editor.edit(document, `${NOP}\tret`);
+  await settle();
+  assert.deepEqual(blitz("a.s"), []);
+  // Saved without it: neither the text nor the version changes.
+  editor.save(document);
+  await settle();
+  assert.match(blitz("a.s")[0], /^Expected a line break/);
+  editor.edit(document, `${NOP}\tjmp x\n\tret`);
+  await settle();
+  assert.deepEqual(
+    blitz("a.s").map((message) => message.split("\n")[0]),
+    ["'x' is not defined"]
+  );
+  editor.configure("files.insertFinalNewline", false);
+  editor.edit(document, `${NOP}\tret`);
+  await settle();
+  assert.match(blitz("a.s")[0], /^Expected a line break/);
+  editor.close(document);
+});
+
+test("the text of a hover is shown as it is, and can wrap", () => {
+  const hover = (language, document, needle) => {
+    const at = document.positionAt(document.text.indexOf(needle));
+    return editor.providers[`${language} hover`].provideHover(document, at)
+      .contents.value;
+  };
+  const a = openBlitz("a.s", "! Not *bold*,   [r1]\n! 2. <b>\nx = 1\n");
+  const shown = "Not \\*bold\\*,&nbsp;&nbsp; \\[r1\\]\n\n2\\. \\<b\\>";
+  assert.ok(hover("blitz-asm", a, "x =").endsWith(shown));
+  editor.close(a);
+  const code = text("Zoo.k").replace(
+    "function main",
+    "-- Not *bold*,   [r1]\n-- 2. <b>\n  function main"
+  );
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), code);
+  assert.ok(hover("kpl", zoo, "main").endsWith(shown));
+  editor.close(zoo);
+});
+
 test("the answers for a Blitz file are from that file, as it is now", () => {
   const a = openBlitz("a.s", NOP);
   const b = openBlitz("b.s", "main\t=\t5\n");
