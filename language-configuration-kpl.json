@@ -33,6 +33,11 @@
       "action": { "indent": "indent" }
     },
     {
+      "beforeText": "^\\s+$",
+      "previousLineText": "^\\s*((uses|const|var|type|enum|errors|functions|fields|methods|messages)\\s*(--.*)?|(case|default)\\b.*)$",
+      "action": { "indent": "none" }
+    },
+    {
       "beforeText": "^\\s*break\\s*$",
       "action": { "indent": "outdent" }
     }

@@ -873,7 +873,8 @@ const LANGUAGE = JSON.parse(
 /**
  * Which lines of a text end up at another level than theirs when typed.  VS
  * Code indents a line when Enter is pressed, and again when it starts to match
- * "decreaseIndentPattern".  Each is put right before the next one is typed.
+ * "decreaseIndentPattern".  Each is put right before the next one is typed.  On
+ * a blank line the rules for Enter see only that line and the one above it.
  */
 function wrongWhileTyping(text) {
   const { indentationRules, onEnterRules } = LANGUAGE;
@@ -883,17 +884,22 @@ function wrongWhileTyping(text) {
   const typed = [];
   const wrong = [];
   const afterEnter = () => {
-    const above = typed[typed.length - 1];
-    if (above === undefined) {
+    const [previous = "", current] = typed.slice(-2);
+    const above = typed.length > 1 ? current : previous;
+    if (!typed.length) {
       return 0;
     }
-    const rule = onEnterRules.find(({ beforeText }) =>
-      new RegExp(beforeText).test(above)
+    const rule = onEnterRules.find(
+      ({ beforeText, previousLineText = "" }) =>
+        new RegExp(beforeText).test(above) &&
+        new RegExp(previousLineText).test(previous)
     );
-    const by = rule
-      ? rule.action.indent === "indent" || -1
-      : goesIn.test(above);
-    return levelOf(above) + Number(by);
+    if (rule) {
+      const by = { indent: 1, none: 0, outdent: -1 }[rule.action.indent];
+      return above.match(/^ */)[0].length / 2 + by;
+    }
+    const last = typed.findLast((l) => l.trim());
+    return levelOf(last) + Number(goesIn.test(last));
   };
   /** From the closest line that goes in or out, whatever is in between. */
   const forCloser = () => {
@@ -911,13 +917,22 @@ function wrongWhileTyping(text) {
         level = forCloser();
       }
     }
-    if (level !== levelOf(line)) {
+    if (words && level !== levelOf(line)) {
       wrong.push(words);
     }
-    typed.push(line);
+    typed.push(words ? line : "  ".repeat(level));
   }
   return wrong;
 }
+
+test("a value goes under an operator only by chance", () => {
+  const text = (condition, value) =>
+    `code T\n  function f ()\n    ${condition}\n        ${value}\n      z = 1\n    endIf\n  endFunction\nendCode\n`;
+  assert.equal(
+    format(text("if x==1||", "y==2")),
+    text("if x == 1 ||", "y == 2")
+  );
+});
 
 test("the indentation while typing agrees with the formatter", () => {
   const code = dedent`
@@ -988,6 +1003,9 @@ test("the indentation while typing agrees with the formatter", () => {
   // Nothing tells the end of these lists while typing.
   assert.deepEqual(wrongWhileTyping(code), ["if x == 1 -- wait until ready"]);
   assert.deepEqual(wrongWhileTyping(header), ["methods", "functions"]);
+  for (const above of ["functions", "var -- one", "case 1:", "while x"]) {
+    assert.deepEqual(wrongWhileTyping(`${above}\n\n  x\n`), [], above);
+  }
 
   const { start, end } = LANGUAGE.folding.markers;
   let depth = 0;

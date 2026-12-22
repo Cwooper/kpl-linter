@@ -632,6 +632,8 @@ export class Layout {
     }
     const { column } = line.pieces[0];
     const { line: previous } = this.pieceOf[i - 1];
+    const isOperator = (n: number) =>
+      [Op.OPERATOR, Op.EQUAL].includes(source.type(n));
     const inBracket =
       bracket === undefined ? undefined : this.pieceOf[bracket + 1];
     const under = [
@@ -647,7 +649,9 @@ export class Layout {
         p.line !== line &&
         p.column === column &&
         !p.isAfterBreak &&
-        !isTrailing(p)
+        !isTrailing(p) &&
+        // A value is under an operator only by chance.
+        (p.token === undefined || !isOperator(p.token) || isOperator(i))
     );
     const by = column - statement.pieces[0].column;
     if (under) {
