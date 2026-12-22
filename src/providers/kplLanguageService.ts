@@ -18,8 +18,12 @@ interface OpenPackage {
   analysis: Analysis | undefined;
   /** Whether a file changed since the analysis. */
   stale: boolean;
+  /** Whether the diagnostics are from an older analysis. */
+  unchecked: boolean;
   /** Where the analysis looked for files. */
   directories: readonly string[];
+  /** The path of a file such as "List.h". */
+  fileOf: (file: string) => string;
   diagnostics: Map<string, vscode.Diagnostic[]>;
 }
 
@@ -44,6 +48,10 @@ export class KplLanguageService implements vscode.Disposable {
         // A document whose language changes is closed, still with the old
         // language, and then opened.
         this.dropClosed();
+        if (d.isDirty) {
+          // Unsaved text comes back when the editor starts.
+          this.documentChanged(d);
+        }
       }),
       vscode.workspace.onDidCloseTextDocument((d) => {
         this.dropClosed();
@@ -58,7 +66,7 @@ export class KplLanguageService implements vscode.Disposable {
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("kpl-linter")) {
-          this.packages.forEach((p) => (p.stale = true));
+          this.packages.forEach((p) => (p.stale = p.unchecked = true));
           this.schedule(0);
         }
       })
@@ -72,11 +80,14 @@ export class KplLanguageService implements vscode.Disposable {
     this.watchers.forEach((d) => d.dispose());
   }
 
-  /** The analysis of a document's package as it is now. */
+  /**
+   * The analysis of a document's package as it is now.  The errors can wait
+   * for the timer: finding them takes longer than the analysis.
+   */
   analysisOf(document: vscode.TextDocument): Analysis | undefined {
     const open = this.opened(document);
     if (open?.stale) {
-      this.refresh(open);
+      this.analyze(open);
     }
     return open?.analysis;
   }
@@ -117,7 +128,9 @@ export class KplLanguageService implements vscode.Disposable {
         name,
         analysis: undefined,
         stale: true,
+        unchecked: true,
         directories: [],
+        fileOf: (file) => path.join(directory, file),
         diagnostics: new Map(),
       };
       this.packages.set(key, open);
@@ -138,7 +151,7 @@ export class KplLanguageService implements vscode.Disposable {
     for (const open of this.packages.values()) {
       const uses = !open.analysis || open.analysis.dependsOn(base);
       if (/^makefile$/i.test(base) ? dir === open.directory : uses) {
-        open.stale = true;
+        open.stale = open.unchecked = true;
         isUsed = true;
       }
     }
@@ -181,20 +194,21 @@ export class KplLanguageService implements vscode.Disposable {
   private schedule(delay: number): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      const stale = [...this.packages.values()].find((p) => p.stale);
-      if (stale) {
-        this.refresh(stale);
+      const next = [...this.packages.values()].find((p) => p.unchecked);
+      if (next) {
+        this.check(next);
         // One at a time, so that typing is not held up by a dozen packages.
         this.schedule(0);
       }
     }, delay);
   }
 
-  private refresh(open: OpenPackage): void {
+  private analyze(open: OpenPackage): void {
     const { directory, name } = open;
     const { unsafe, searchPrefix } = this.buildOptions(directory, name);
     const fileOf = (file: string) => locate(directory, file, searchPrefix);
     open.stale = false;
+    open.fileOf = fileOf;
     open.directories = [directory];
     if (searchPrefix !== undefined) {
       const withPrefix = path.resolve(directory, `${searchPrefix}x.h`);
@@ -207,10 +221,24 @@ export class KplLanguageService implements vscode.Disposable {
         unsafe,
         readFile: (file) => readFile(fileOf(file)),
       });
-      open.diagnostics = this.toDiagnostics(open.analysis, fileOf);
+    } catch (error) {
+      console.error(`kpl-linter: cannot check ${name}:`, error);
+      open.analysis = undefined;
+    }
+  }
+
+  private check(open: OpenPackage): void {
+    if (open.stale) {
+      this.analyze(open);
+    }
+    open.unchecked = false;
+    open.diagnostics = new Map();
+    try {
+      if (open.analysis) {
+        open.diagnostics = this.toDiagnostics(open.analysis, open.fileOf);
+      }
     } catch (error) {
       console.error(`kpl-linter: cannot check ${open.name}:`, error);
-      open.diagnostics = new Map();
     }
     this.show();
   }

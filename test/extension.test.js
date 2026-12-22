@@ -126,6 +126,31 @@ test("the answers are for the text as it is, without waiting", () => {
   editor.close(document);
 });
 
+test("completion does not wait for the errors, and they still come", async () => {
+  const code = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
+  await settle();
+  const marked = text("Zoo.k").replace("return sum", "return zork + |");
+  assert.ok(complete(code, marked).has("sum"));
+  assert.deepEqual(problems("Zoo.k"), []);
+  await settle();
+  assert.equal(problems("Zoo.k").length, 1);
+  editor.close(code);
+});
+
+test("unsaved text that the editor restores counts for its users", async () => {
+  const code = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
+  await settle();
+  assert.deepEqual(problems("Zoo.k"), []);
+  const unsaved = text("Zoo.h").replace("legs: int", "paws: int");
+  const header = editor.open(path.join(FIXTURES, "Zoo.h"), unsaved, {
+    isDirty: true,
+  });
+  await settle();
+  assert.ok(problems("Zoo.k").length > 0);
+  editor.close(header);
+  editor.close(code);
+});
+
 test("a C header is left alone, although .h files are KPL here", async () => {
   for (const text of [
     "#define X 1\n",
@@ -326,7 +351,9 @@ test("arguments are not inserted before those that are there", () => {
 
 test("Blitz assembly is still checked", () => {
   const file = path.join(os.tmpdir(), "a.s");
-  const document = editor.open(file, "foo:\nfoo:\n", "blitz-asm");
+  const document = editor.open(file, "foo:\nfoo:\n", {
+    languageId: "blitz-asm",
+  });
   assert.equal(editor.collections["blitz-asm"].get("a.s").length, 1);
   editor.close(document);
 });

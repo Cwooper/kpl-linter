@@ -148,10 +148,10 @@ function createStub() {
   Module._load = (request, ...rest) =>
     request === "vscode" ? vscode : load(request, ...rest);
 
-  function open(fsPath, text, languageId = "kpl") {
+  function open(fsPath, text, { languageId = "kpl", isDirty = false } = {}) {
     const document = {
       ...{ uri: Uri.file(fsPath), languageId, version: 1, text },
-      isDirty: false,
+      isDirty,
       getText: () => document.text,
       lineAt: ({ line }) => ({ text: document.text.split("\n")[line] }),
       offsetAt({ line, character }) {
