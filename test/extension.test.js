@@ -559,13 +559,25 @@ test("the text of a hover is shown as it is, and can wrap", () => {
     return editor.providers[`${language} hover`].provideHover(document, at)
       .contents.value;
   };
-  const a = openBlitz("a.s", "! Not *bold*,   [r1]\n! 2. <b>\nx = 1\n");
-  const shown = "Not \\*bold\\*,&nbsp;&nbsp; \\[r1\\]\n\n2\\. \\<b\\>";
+  const comment = [
+    ...["Not *bold*,   [r1]", " \tme@a.b", "2. <b>"],
+    ...["(http://a.b/x_(y)?a&b-c).", "www.a.b/x-y"],
+  ];
+  const lines = (mark) => comment.map((line) => `${mark} ${line}\n`).join("");
+  const a = openBlitz("a.s", `${lines("!")}x = 1\n`);
+  const address = "http://a.b/x\\_\\(y\\)?a\\&b\\-c";
+  const shown = [
+    "Not \\*bold\\*,&nbsp;&nbsp; \\[r1\\]",
+    ...["&nbsp;&nbsp;me\\@a.b", "2\\. \\<b\\>"],
+    // In a plain address, the editor would show the escapes.
+    `\\([${address}](<${address}>)\\).`,
+    "[www.a.b/x\\-y](<http://www.a.b/x\\-y>)",
+  ].join("\n\n");
   assert.ok(hover("blitz-asm", a, "x =").endsWith(shown));
   editor.close(a);
   const code = text("Zoo.k").replace(
     "function main",
-    "-- Not *bold*,   [r1]\n-- 2. <b>\n  function main"
+    `${lines("--")}  function main`
   );
   const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), code);
   assert.ok(hover("kpl", zoo, "main").endsWith(shown));
