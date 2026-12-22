@@ -7,7 +7,7 @@ import type {
 } from "./assembler/expressions";
 import type { Statement } from "./assembler/parser";
 import type { Message, Span } from "./assembler/reporting";
-import { Problem, withoutFollowOns } from "./followOn";
+import { MAX_REPEATS, Problem, withoutFollowOns } from "./followOn";
 import { wordingOf } from "./wording";
 
 export interface BlitzDiagnostic {
@@ -110,7 +110,7 @@ function describe(problem: Problem, analysis: Analysis): BlitzDiagnostic {
       message: `The value of ${quoted(token.text)} depends on itself`,
       severity,
       unnecessary,
-      related: others.map((other) => ({
+      related: others.slice(0, MAX_REPEATS).map((other) => ({
         span: other,
         message: `It goes through ${quoted(other.token.text)} here`,
       })),
@@ -198,21 +198,23 @@ function withoutEffect(
   ];
 }
 
-/** At a "-" before a name that has no value yet. */
+/** At a "-" before something that has no value yet. */
 function takenAsZero({ expression, start }: Statement): BlitzDiagnostic[] {
   return unaryIn(expression)
     .filter(({ ignoresOperand }) => ignoresOperand)
-    .map((unary) => {
-      const { name = "", definition } = nameWithoutValue(unary) ?? {};
-      const why = definition
-        ? `${quoted(name)} has no value yet on this line`
-        : `${quoted(name)} is not defined`;
-      const isBelow = definition && definition.start > start;
+    .flatMap((unary) => {
+      const symbol = nameWithoutValue(unary);
+      const { name = "", definition, base } = symbol ?? {};
+      if (symbol && !definition && isWritten(symbol)) {
+        return []; // There is an error about its definition.
+      }
+      const canMove =
+        definition && definition.start > start && base === "absolute";
       return {
         span: unary,
         message:
-          `The assembler takes this as 0, since ${why}` +
-          (isBelow ? `\nDefine ${quoted(name)} above this line` : ""),
+          `The assembler takes this as 0, since ${whyZero(symbol)}` +
+          (canMove ? `\nDefine ${quoted(name)} above this line` : ""),
         severity: "warning",
         unnecessary: false,
         related: definition
@@ -225,6 +227,23 @@ function takenAsZero({ expression, start }: Statement): BlitzDiagnostic[] {
           : [],
       };
     });
+}
+
+function whyZero(symbol: AsmSymbol | undefined): string {
+  if (!symbol) {
+    return "its value cannot be computed";
+  }
+  const { name, definition, imported } = symbol;
+  const why = definition
+    ? "has no value yet on this line"
+    : imported
+    ? "is from another file"
+    : "is not defined";
+  return `${quoted(name)} ${why}`;
+}
+
+function isWritten({ references }: AsmSymbol): boolean {
+  return references.some(({ role }) => role === "label" || role === "equate");
 }
 
 /** Not recursive, since "1+1+1+..." can be deeper than the stack. */

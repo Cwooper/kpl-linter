@@ -367,6 +367,19 @@ test("one mistake is one error", () => {
     ],
     ["a = b + foo\nb = a", "2: 'foo' is not defined"],
 
+    // A ".skip" has two reports about a name without a value.
+    [
+      ".skip SIZE\n\t.skip SIZE\n\t.skip 4 4",
+      "2: 'SIZE' is not defined",
+      "4: Expected the end of the line after '4', but found '4'",
+    ],
+    [
+      "SIZE = 4 +\n\t.skip SIZE",
+      "2: Expected a value after '+', but found the end of the line",
+    ],
+    ["SIZE = FOO\n\t.skip SIZE", "2: 'FOO' is not defined"],
+    [".skip a\na = b\nb = a", "3: The value of 'a' depends on itself"],
+
     // An undefined name.
     ["x = foo\ny = x\n\tcall foo", "2: 'foo' is not defined"],
     [
@@ -384,6 +397,11 @@ test("one mistake is one error", () => {
       ".bss\n\tnop\nx: .word 1\n\t.data\n\tnop\n\t.bss\n\tnop",
       "3: Expected '.text' or '.data' before 'nop', but this is in '.bss'",
       "8: Expected '.text' or '.data' before 'nop', but this is in '.bss'",
+    ],
+    [
+      ".bss 100\n\t.word 5",
+      "2: Expected the end of the line after '.bss', but found '100'",
+      "3: Expected '.text' or '.data' before '.word', but this is in '.bss'",
     ],
   ]) {
     assert.deepEqual(errors(text), expected, text);
@@ -408,7 +426,7 @@ test("an undefined name has links to its other uses", () => {
   );
 });
 
-test("an instruction that is not aligned is said once, until it is", () => {
+test("an instruction that is not aligned is said once for its cause", () => {
   const message =
     "Expected this instruction at a multiple of 4 bytes, but it is 1 byte past one";
   assert.deepEqual(
@@ -419,6 +437,10 @@ test("an instruction that is not aligned is said once, until it is", () => {
     warnings(".byte 1", "nop", ".byte 1,2,3", "nop", ".data", ".byte 1", "nop"),
     [`3: ${message}`, `8: ${message}`]
   );
+  assert.deepEqual(
+    warnings(".byte 1", "nop", ".word 1", "nop", ".byte 1", "nop"),
+    [`3: ${message}`, `7: ${message.replace("1 byte", "2 bytes")}`]
+  );
   // How many bytes there are is not known.
   for (const data of ['.ascii "a', ".byte", '.asciiz "a"', ".skip foo"]) {
     assert.deepEqual(warnings(data, ".byte 1", "nop"), [], data);
@@ -428,7 +450,8 @@ test("an instruction that is not aligned is said once, until it is", () => {
 
 test("definitions and minus signs that do nothing have a warning", () => {
   const noEffect = "This has no effect, since 'x' gets its value from line";
-  const zero = "The assembler takes this as 0, since 'y'";
+  const zeroSince = "The assembler takes this as 0, since";
+  const zero = `${zeroSince} 'y'`;
   for (const [text, ...expected] of [
     ["x = 1\nx = 1", `3: ${noEffect} 2`],
     // The first with a value that is known, not the first in the file.
@@ -436,11 +459,13 @@ test("definitions and minus signs that do nothing have a warning", () => {
     ["x: nop\nx = 2", `3: ${noEffect} 2`],
     ["x = -y\ny = 5", `2: ${zero} has no value yet on this line`],
     ["x = 2 * (-(y + 1))", `2: ${zero} is not defined`],
+    ["x = -(1 / 0)", `2: ${zeroSince} its value cannot be computed`],
     ["y = 5\nx = -y"],
     ["mov -y,r1\ny = 5"],
     // Those are errors.
     ["x = 1\nx: nop"],
     ["mov -y,r1"],
+    ["x = -y\ny = 1 +"],
   ]) {
     assert.deepEqual(warnings(text), expected, text);
   }
@@ -539,6 +564,8 @@ test("chains of equates of any length are no problem", () => {
   assert.deepEqual(lines(chain(`x${n} = x5\n`)), [
     "6: The value of 'x5' depends on itself",
   ]);
+  const [{ related }] = diagnose(chain(`x${n} = x0\n`));
+  assert.ok(related.length < 100, `${related.length}`);
   const users = Array.from({ length: n }, (_, i) => `y${i} = x\n`).join("");
   assert.deepEqual(lines(`x = 1 << 32\n${users}`), [
     "1: Expected a shift by 0 to 31 bits, but found 32",

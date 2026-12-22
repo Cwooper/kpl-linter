@@ -13,7 +13,7 @@ export interface Problem {
 }
 
 /** More links than this help nobody. */
-const MAX_REPEATS = 20;
+export const MAX_REPEATS = 20;
 
 const UNDEFINED: Message = "Undefined symbol: %s";
 const NOT_EXPORTED: Message =
@@ -41,6 +41,7 @@ export function withoutFollowOns(analysis: Analysis): Problem[] {
   const problems: Problem[] = [];
   const names = new Map<string, Problem>();
   const seen = new Set<unknown>();
+  const seenParts = new Set<Statement | "none">();
   for (const report of reports) {
     const { message, statement, inserted: name, start, end } = report;
     if (
@@ -58,6 +59,14 @@ export function withoutFollowOns(analysis: Analysis): Problem[] {
     const isAboutName = message === UNDEFINED || message === NOT_EXPORTED;
     const circle = isAboutName ? circles.get(statement!) : undefined;
     const same = isAboutName ? names.get(name) : undefined;
+    const subject = isMissingLineBreak(report, analysis)
+      ? "the last line"
+      : message === NO_LABEL
+      ? statements[firstIndex(statements, (s) => s.start >= start)]
+      : restOfSkip.get(statement!) ?? statement ?? report.line;
+    if (statement?.operation?.name === ".skip" && (same || broken.has(name))) {
+      seen.add(subject); // A second report says that the value comes too late.
+    }
     if (same) {
       const { repeats } = same;
       // There are two instructions in a "set", each with the same reports.
@@ -69,16 +78,16 @@ export function withoutFollowOns(analysis: Analysis): Problem[] {
     } else if (isAboutName && broken.has(name) && !circle) {
       continue;
     }
-    const subject = isMissingLineBreak(report, analysis)
-      ? "the last line"
-      : message === NO_LABEL
-      ? statements[firstIndex(statements, (s) => s.start >= start)]
-      : restOfSkip.get(statement!) ?? statement ?? report.line;
-    const part = NO_SEGMENT.has(message) ? segmentOf.get(statement!) : report;
-    if (seen.has(subject) || seen.has(part)) {
+    const part = NO_SEGMENT.has(message)
+      ? segmentOf.get(statement!)
+      : undefined;
+    if (seen.has(subject) || (part && seenParts.has(part))) {
       continue;
     }
-    seen.add(subject).add(part);
+    seen.add(subject);
+    if (part) {
+      seenParts.add(part);
+    }
     const problem = { report, repeats: [], circle };
     problems.push(problem);
     if (isAboutName) {
@@ -121,8 +130,8 @@ function afterSkip(
 }
 
 /**
- * The first instructions that are not aligned, until something in the segment
- * is again.  There are none after data of which the size is not known.
+ * The first instruction that is not aligned after each piece of data that makes
+ * it so.  There are none after data of which the size is not known.
  */
 function firstMisaligned(
   statements: readonly Statement[],
@@ -139,13 +148,14 @@ function firstMisaligned(
   const isSizeKnown = (statement: Statement) => {
     const { kind, token, operation, complete } = statement;
     return operation?.kind === "directive"
-      ? complete && !(/ascii|skip/.test(operation.name) && wrong.has(statement))
+      ? complete &&
+          !(/ascii|byte|skip/.test(operation.name) && wrong.has(statement))
       : kind !== "unknown" || !token.text.startsWith(".");
   };
   const unsure = new Set<Segment>();
   const reported = new Set<Segment>();
   for (const statement of statements) {
-    const { segment, operation, address } = statement;
+    const { segment, operation, address, size } = statement;
     if (!segment) {
       continue;
     } else if (operation?.name === ".align") {
@@ -163,6 +173,8 @@ function firstMisaligned(
     }
     if (!isSizeKnown(statement)) {
       unsure.add(segment);
+    } else if (size % 4 !== 0) {
+      reported.delete(segment);
     }
   }
   return first;
@@ -220,6 +232,7 @@ function brokenNames({ assembly }: Analysis): BrokenNames {
           pending.push(user);
         }
       }
+      usedBy.delete(name);
     }
   };
   spread();
