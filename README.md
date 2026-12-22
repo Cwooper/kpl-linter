@@ -70,14 +70,22 @@ can mean something else than at the end of the one before.
 - There is one space around operators, after commas, and before the `(` of a
   call, but none after a prefix operator or before the `[` of an index.
 - Comments behind code stay aligned with each other, and so do columns that you
-  aligned in lines next to each other. Lines that continue a statement stay
-  where they are aligned.
+  aligned in lines next to each other with more than one space, also before a
+  `:`. Lines that continue a statement stay where they are aligned.
 - Comments go with the code that they were level with. One in the first column
   stays there, unless the code next to it is there as well.
-- There is at most one blank line in a row.
+- There is at most one blank line in a row, and a line break at the end of the
+  file.
 
 A level is `editor.tabSize` wide, which is 2 for KPL unless you change it under
-`[kpl]` in your settings. A file with syntax errors is not formatted.
+`[kpl]` in your settings. The formatter goes by the settings alone, not by the
+indentation that VS Code detects in a file or that you pick in the status bar,
+so that all files of a project get the same. A file with syntax errors is not
+formatted.
+
+The settings for `[kpl]` also apply while you type in the headers of C, since
+`.h` files open as KPL; `"files.associations": { "*.h": "c" }` in the settings
+of a C project avoids that.
 
 ## Installation
 

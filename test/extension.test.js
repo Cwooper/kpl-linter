@@ -401,19 +401,22 @@ test("a type can start with a keyword as well", () => {
   editor.close(zoo);
 });
 
-test("a document is formatted with the settings of the editor", () => {
-  const edits = (document, options) =>
+test("a document is formatted with the settings, not with a guess", () => {
+  const guess = { tabSize: 6, insertSpaces: true };
+  const edits = (document) =>
     editor.providers["kpl format"].provideDocumentFormattingEdits(
       document,
-      options
+      guess
     );
   const code = editor.open(
     path.join(os.tmpdir(), "T.k"),
     "code T\n  var x: int\n  function f ()\n\n    x=1\n  endFunction\nendCode\n"
   );
-  const spaces = edits(code, { tabSize: 2, insertSpaces: true });
+  editor.configure("editor.tabSize", 2);
+  editor.configure("editor.insertSpaces", true);
+  editor.configure("editor.indentSize", "tabSize");
   assert.deepEqual(
-    spaces.map(({ range: { start, end }, newText }) => [
+    edits(code).map(({ range: { start, end }, newText }) => [
       ...[start.line, start.character, end.line, end.character, newText],
     ]),
     [
@@ -421,9 +424,17 @@ test("a document is formatted with the settings of the editor", () => {
       [4, 6, 4, 6, " "],
     ]
   );
-  assert.equal(edits(code, { tabSize: 4, insertSpaces: false }).length, 6);
+  const firstLevel = () => edits(code)[0].newText;
+  editor.configure("editor.tabSize", "4");
+  assert.equal(firstLevel(), "  ");
+  editor.configure("editor.tabSize", 1e9);
+  assert.equal(firstLevel().length, 98);
+  editor.configure("editor.indentSize", 3);
+  assert.equal(firstLevel(), " ");
+  editor.configure("editor.insertSpaces", false);
+  assert.equal(firstLevel(), "\t");
   const c = editor.open(path.join(os.tmpdir(), "util.h"), "int   x;\n");
-  assert.deepEqual(edits(c, { tabSize: 2, insertSpaces: true }), []);
+  assert.deepEqual(edits(c), []);
   editor.close(c);
   editor.close(code);
 });
