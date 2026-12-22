@@ -7,7 +7,12 @@ import { lexicalWording } from "./lexicalWording";
 import { functionNames, typeNames } from "./program";
 import { sourceTokens } from "./sourceTokens";
 import { syntaxWording } from "./syntaxWording";
-import { relatedWording, typeWording } from "./typeWording";
+import {
+  asSeenFrom,
+  operatorNames,
+  relatedWording,
+  typeWording,
+} from "./typeWording";
 
 export interface KplDiagnostic {
   readonly span: Span;
@@ -84,7 +89,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       current.related.push({ span: constant, message });
     }
     for (const detail of details) {
-      addDetail(current, detail, analysis);
+      addDetail(current, detail, details, analysis);
     }
     for (const repeat of repeats) {
       const message = `'${report.token.value}' is also used here`;
@@ -107,7 +112,12 @@ function isFollowUp(report: Report): boolean {
 }
 
 /** Links to what the compiler prints below an error. */
-function addDetail(to: Draft, detail: Report, analysis: Analysis): void {
+function addDetail(
+  to: Draft,
+  detail: Report,
+  details: readonly Report[],
+  analysis: Analysis
+): void {
   const span = analysis.spanOf(detail.token);
   // A function without a result has the type "void" at whatever follows it.
   const isWritten = detail.type?.op !== Op.VOID_TYPE;
@@ -117,7 +127,7 @@ function addDetail(to: Draft, detail: Report, analysis: Analysis): void {
     span &&
     !sameSpan(span, to.span)
   ) {
-    to.related.push({ span, message: relatedWording(detail) });
+    to.related.push({ span, message: relatedWording(detail, details) });
   }
 }
 
@@ -261,7 +271,7 @@ function wordingOf(
   } else if (report.kind === "error") {
     return { message: typeWording(problem, analysis) };
   }
-  const { state } = analysis;
+  const state = asSeenFrom(span.file, analysis.state);
   const wording = syntaxWording(report, {
     source: sourceTokens(analysis, span.file),
     isFirst: !problems.some(
@@ -272,6 +282,7 @@ function wordingOf(
     ),
     types: new Set(typeNames(state)),
     functions: new Set(functionNames(state)),
+    operators: operatorNames(state),
   });
   const { open } = wording;
   return {
