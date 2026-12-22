@@ -1,0 +1,491 @@
+add sub mul div rem sll srl sra or and andn xor
+  Expecting Register Ra
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  Expecting comma
+    r1  r1+r2  r1+x  r1+  r1 r2  r1,r2  r1,x  r1,r2 r3  r1 [r2]
+  Expecting expression
+    r1,  r1,f1  r1,f1,f2  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    r1,r2,r3  r1,x,r2
+  Expecting Register Rc
+    r1,r2,x
+  Unexpected material after operands
+    r1,r2,r3,r4
+
+load loadb loadv loadbv
+  Expecting [ after op-code
+    (none)  r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma
+    [r1]  [r1] r2
+  ok
+    [r1],r2  [r1+r2],r3  [r1+x],r2
+  Unexpected material after operands
+    [r1],r2 r3
+  Expecting Register Rc
+    [r1],x  [r1],f1  [r1],  [r1+x],f1
+  Expecting + or ]
+    [r1-x],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x
+  Expecting Register Ra
+    [x],r1  [f1],r1  [--r1],r2
+  Expecting ]
+    [r1+x r2
+  Expecting expression
+    [r1+],r2
+
+store storeb storev storebv
+  Expecting Register Rc
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  Expecting comma after reg Rc
+    r1  r1+r2  r1+x  r1+  r1 r2  r1 [r2]
+  Expecting [ after comma
+    r1,  r1,r2  r1,x  r1,f1  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2
+  ok
+    r1,[r2]  r1,[r2+r3]  r1,[r2+x]
+  Expecting + after reg Ra
+    r1,[r2  r1,[r2-x]  r1,[r2++]
+  Expecting Register Ra
+    r1,[x]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[--r2] r3
+  Expecting ]
+    r1,[r2+x
+  Unexpected material after operands
+    r1,[r2],r3
+
+push
+  Expecting Register Rc
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  ok
+    r1  r1,[--r2]
+  Expecting either Rc or Rc,[--Ra]
+    r1+r2  r1+x  r1+  r1 r2  r1 [r2]  r1,[--r2] r3
+  Expecting [ in Rc,[--Ra]
+    r1,  r1,r2  r1,x  r1,f1  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2
+  Expecting -- in Rc,[--Ra]
+    r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[r2++]
+  Expecting Register Ra
+    r1,[--x]
+  Expecting ] in Rc,[--Ra]
+    r1,[--r2
+
+pop
+  Expecting Register Rc
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1++],x  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  ok
+    r1  [r1++],r2
+  Unexpected material after operands
+    r1+r2  r1+x  r1+  r1 r2  r1,  r1,r2  r1,x  r1,f1  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting ++ in [Ra++],Rc
+    [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [r1+x r2  [r1+],r2  [r1
+  Expecting Register Ra
+    [x],r1  [f1],r1  [--r1],r2
+  Expecting comma in [Ra++],Rc
+    [r1++]
+  Expecting ] in [Ra++],Rc
+    [r1++ r2
+
+tset
+  Expecting [ in [Ra],Rc
+    (none)  r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma in [Ra],Rc
+    [r1]  [r1] r2
+  ok
+    [r1],r2
+  Unexpected material after [Ra],Rc
+    [r1],r2 r3
+  Expecting Register Rc
+    [r1],x  [r1],f1  [r1],
+  Expecting ] in [Ra],Rc
+    [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x
+  Expecting Register Ra
+    [x],r1  [f1],r1  [--r1],r2
+
+ldaddr
+  Expecting expression
+    (none)  r1  f1  1.5  -1.5  r1+r2  r1+x  r1+  x+r1  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma after expression
+    5  x  -5  "abcd"  x r1
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  ok
+    x)  x,r1
+  Expecting Register Rc
+    x,x  x,  x,[r1]
+  Unexpected material after operands
+    x,r1,r2
+
+sethi
+  Expecting expression
+    (none)  r1  f1  1.5  -1.5  r1+r2  r1+x  r1+  x+r1  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  In SETHI, the data appears to be in the form 0x1234 instead of 0x12340000 as expected / Expecting comma after expression
+    5  "abcd"
+  Expecting comma after expression
+    x  -5  x r1
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  ok
+    x)  x,r1
+  Expecting Register Rc
+    x,x  x,  x,[r1]
+  Unexpected material after operands
+    x,r1,r2
+
+setlo
+  Expecting expression
+    (none)  r1  f1  1.5  -1.5  r1+r2  r1+x  r1+  x+r1  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma after expression
+    5  x  -5  x r1
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  In SETLO, the data exceeds 16 bits in length / Expecting comma after expression
+    "abcd"
+  Expecting ')' in expression
+    (x
+  ok
+    x)  x,r1
+  Expecting Register Rc
+    x,x  x,  x,[r1]
+  Unexpected material after operands
+    x,r1,r2
+
+call jmp be bne bl ble bg bge bvs bvc bns bnc bss bsc bis bic bps bpc
+  Expecting expression
+    (none)  f1  1.5  -1.5  x+r1  +  f1,r1  f1,x  f1,f2  f1 f2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  ok
+    r1  x  r1+r2  x)
+  Call, jump, or branch has an absolute value as an operand
+    5  -5  "abcd"
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting Register Rc
+    r1+x  r1+
+  Expecting ')' in expression
+    (x
+  Expecting Ra or Ra+Rc
+    r1 r2  r1,  r1,r2  r1,x  r1,f1  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Unexpected material after operands
+    x,r1  x,x  x,  x r1  x,r1,r2  x,[r1]
+
+ret reti cleari seti clearp setp clears wait nop debug debug2
+  ok
+    (none)
+  Unexpected material after op-code
+    r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+
+syscall
+  Expecting expression
+    (none)  f1  1.5  -1.5  r1+r2  r1+  x+r1  +  f1,r1  f1,x  f1,f2  f1 f2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  ok
+    r1  5  x  -5  "abcd"  r1+x  x)
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  Expecting Rc or Rc+data16
+    r1 r2  r1,  r1,r2  r1,x  r1,f1  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Unexpected material after operands
+    x,r1  x,x  x,  x r1  x,r1,r2  x,[r1]
+
+readu
+  Expecting Register Rc
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  Expecting comma in Rc,Ra or Rc,[Ra+data16]
+    r1  r1+r2  r1+x  r1+  r1 r2  r1 [r2]
+  Expecting Register Ra
+    r1,  r1,x  r1,f1  r1,x,r2  r1,f1,f2  r1,[x]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[--r2] r3
+  ok
+    r1,r2  r1,[r2]  r1,[r2+x]
+  Unexpected material after operands
+    r1,r2,r3  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,[r2],r3
+  Expecting ] or + after Rc,[Ra...
+    r1,[r2  r1,[r2-x]  r1,[r2++]
+  Expecting expression
+    r1,[r2+r3]
+  Expecting ] in Rc,[Ra+data16]
+    r1,[r2+x
+
+writeu
+  Expecting Register Ra
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [x],r1  [f1],r1  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  Expecting comma in Ra,Rc or [Ra+data16],Rc
+    r1  r1+r2  r1+x  r1+  r1 r2  [r1]  [r1] r2  r1 [r2]
+  Expecting Register Rc
+    r1,  r1,x  r1,f1  r1,x,r2  r1,f1,f2  [r1],x  [r1],f1  [r1],  [r1+x],f1  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    r1,r2  [r1],r2  [r1+x],r2
+  Unexpected material after operands
+    r1,r2,r3  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  [r1],r2 r3
+  Expecting expression
+    [r1+r2],r3  [r1+],r2
+  Expecting ] or + after [Ra...
+    [r1-x],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x
+  Expecting ] in [Ra+data16],Ra
+    [r1+x r2
+
+ldptbr ldptlr
+  Expecting Register Rc
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  ok
+    r1
+  Unexpected material after operand Rc
+    r1+r2  r1+x  r1+  r1 r2  r1,  r1,r2  r1,x  r1,f1  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+
+ftoi
+  Expecting Register Fa
+    (none)  r1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma in Fc,Ra
+    f1  f1 f2  f1 [r1]
+  ok
+    f1,r1
+  Expecting Register Rc
+    f1,x  f1,f2  f1,f2,f3  f1,f2,r1  f1,[r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  Unexpected material after operands
+    f1,r1,f2
+
+itof
+  Expecting Register Ra
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  Expecting comma in Fc,Ra
+    r1  r1+r2  r1+x  r1+  r1 r2  r1 [r2]
+  Expecting Register Fc
+    r1,  r1,r2  r1,x  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    r1,f1
+  Unexpected material after operands
+    r1,f1,f2
+
+fadd fsub fmul fdiv
+  Expecting Register Fa
+    (none)  r1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma
+    f1  f1,f2  f1 f2  f1 [r1]
+  Expecting Register Fb
+    f1,r1  f1,x  f1,r1,f2  f1,[r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  ok
+    f1,f2,f3
+  Expecting Register Fc
+    f1,f2,r1
+
+fcmp fsqrt fneg fabs
+  Expecting Register Fa
+    (none)  r1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma
+    f1  f1 f2  f1 [r1]
+  Expecting Register Fc
+    f1,r1  f1,x  f1,r1,f2  f1,[r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  ok
+    f1,f2
+  Unexpected material after operands
+    f1,f2,f3  f1,f2,r1
+
+fload
+  Expecting [ after op-code
+    (none)  r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma
+    [r1]  [r1] r2
+  Expecting Register Fc
+    [r1],r2  [r1],r2 r3  [r1],x  [r1],  [r1+r2],r3  [r1+x],r2
+  ok
+    [r1],f1  [r1+x],f1
+  Expecting + or ]
+    [r1-x],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x
+  Expecting Register Ra
+    [x],r1  [f1],r1  [--r1],r2
+  Expecting ]
+    [r1+x r2
+  Expecting expression
+    [r1+],r2
+
+fstore
+  Expecting Register Fc
+    (none)  r1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma after reg Fc
+    f1  f1 f2  f1 [r1]
+  Expecting [ after comma
+    f1,r1  f1,x  f1,f2  f1,f2,f3  f1,f2,r1  f1,r1,f2
+  ok
+    f1,[r1]  f1,[r1+r2]  f1,[r1+x]
+  Expecting Register Ra
+    f1,[f2]
+
+mov
+  Expecting expression
+    (none)  f1  1.5  -1.5  x+r1  +  f1,r1  f1,x  f1,f2  f1 f2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  Expecting comma in Ra,Rc
+    r1  r1+r2  r1+x  r1+  r1 r2  r1 [r2]
+  Expecting comma in data16,Rc
+    5  x  -5  "abcd"  x r1
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  ok
+    x)  r1,r2  x,r1
+  Expecting Register Rc
+    r1,  r1,x  x,x  x,  r1,f1  r1,x,r2  r1,f1,f2  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Unexpected material after operands
+    r1,r2,r3  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4
+
+set
+  Expecting expression
+    (none)  r1  f1  1.5  -1.5  r1+r2  r1+x  r1+  x+r1  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting comma in data32,Rc
+    5  x  -5  "abcd"  x r1
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  ok
+    x)  x,r1
+  Expecting Register Rc
+    x,x  x,  x,[r1]
+  Unexpected material after operands
+    x,r1,r2
+
+cmp
+  Expecting Register Ra
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  Expecting comma in Ra,Rb or Ra,data16
+    r1  r1+r2  r1+x  r1+  r1 r2  r1 [r2]
+  Expecting expression
+    r1,  r1,f1  r1,f1,f2  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    r1,r2  r1,x
+  Unexpected material after operands
+    r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4
+
+neg not
+  Expecting Register Rc
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  r1,  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,x,r2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    r1  r1,r2
+  Unexpected material after operands
+    r1+r2  r1+x  r1+  r1 r2  r1,r2,r3  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1 [r2]
+
+clr
+  Expecting Register Rc
+    (none)  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  x+r1  (x  x)  +  x,r1  x,x  x,  x r1  f1,r1  f1,x  f1,f2  f1 f2  x,r1,r2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]
+  ok
+    r1
+  Unexpected material after operands
+    r1+r2  r1+x  r1+  r1 r2  r1,  r1,r2  r1,x  r1,f1  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  r1,f1,f2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+
+btst
+  Expecting expression
+    (none)  f1  1.5  -1.5  x+r1  +  f1,r1  f1,x  f1,f2  f1 f2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  Expecting comma in Ra,Rb
+    r1  r1+r2  r1+x  r1+  r1 r2  r1 [r2]
+  Expecting comma in data16,Rb
+    5  x  -5  "abcd"  x r1
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  ok
+    x)  r1,r2  x,r1
+  Expecting Register Rb
+    r1,  r1,x  r1,f1  r1,x,r2  r1,f1,f2  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Expecting Register Ra
+    x,x  x,  x,[r1]
+  Unexpected material after operands
+    r1,r2,r3  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4
+
+bset bclr btog
+  Expecting expression
+    (none)  f1  1.5  -1.5  x+r1  +  f1,r1  f1,x  f1,f2  f1 f2  f1,f2,f3  f1,f2,r1  f1,r1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]
+  Expecting comma in Rb,Rc
+    r1  r1+r2  r1+x  r1+  r1 r2  r1 [r2]
+  Expecting comma in data16,Rc
+    5  x  -5  "abcd"  x r1
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  ok
+    x)  r1,r2  x,r1
+  Expecting Register Rc
+    r1,  r1,x  x,x  x,  r1,f1  r1,x,r2  r1,f1,f2  r1,[r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Unexpected material after operands
+    r1,r2,r3  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4
+
+.text
+  ok
+    (none)
+  .text takes no operands
+    r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+
+.data
+  ok
+    (none)
+  .data takes no operands
+    r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+
+.bss
+  ok
+    (none)
+  .bss takes no operands
+    r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+
+.ascii
+  Expecting string after .ascii
+    (none)  r1  f1  5  x  -5  1.5  -1.5  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    "abc"  "abcd"
+
+.byte .word
+  Expecting expression
+    (none)  r1  f1  1.5  -1.5  r1+r2  r1+x  r1+  x+r1  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    5  x  -5  "abcd"  x)
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  Unexpected tokens after expression
+    x,r1  x,x  x,  x r1  x,r1,r2  x,[r1]
+
+.double
+  Expecting a floating point constant
+    (none)  +
+  Expecting a floating point constant / Unexpected tokens after floating constant
+    r1  f1  5  x  -5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    1.5  -1.5
+
+.export
+  Expecting symbol after .export
+    (none)  r1  f1  5  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  (x  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    x
+  Unexpected tokens after symbol
+    x+r1  x)  x,r1  x,x  x,  x r1  x,r1,r2  x,[r1]
+
+.import
+  Expecting symbol after .import
+    (none)  r1  f1  5  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  (x  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  Attempt to import a symbol which is also defined in this file
+    x
+  Unexpected tokens after symbol / Attempt to import a symbol which is also defined in this file
+    x+r1  x)  x,r1  x,x  x,  x r1  x,r1,r2  x,[r1]
+
+.align
+  ok
+    (none)
+  .align takes no operands
+    r1  f1  5  x  -5  1.5  -1.5  "abc"  "abcd"  r1+r2  r1+x  r1+  x+r1  (x  x)  +  r1 r2  r1,  r1,r2  r1,x  x,r1  x,x  x,  x r1  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  x,r1,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  x,[r1]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+
+.skip
+  Expecting expression
+    (none)  r1  f1  1.5  -1.5  r1+r2  r1+x  r1+  x+r1  +  r1 r2  r1,  r1,r2  r1,x  r1,f1  f1,r1  f1,x  f1,f2  f1 f2  r1,r2,r3  r1,x,r2  r1,r2,x  r1,r2 r3  r1,r2,r3,r4  f1,f2,f3  f1,f2,r1  f1,r1,f2  r1,f1,f2  [r1]  [r1],r2  [r1],r2 r3  [r1] r2  [r1],x  [r1],f1  [r1],  [r1+r2],r3  [r1+x],r2  [r1+x],f1  [r1-x],r2  [x],r1  [f1],r1  [r1+x r2  [r1+],r2  [r1  [r1++],r2  [r1++]  [r1++ r2  [r1++],x  [--r1],r2  r1,[r2]  r1 [r2]  r1,[r2  r1,[x]  r1,[r2+r3]  r1,[r2+x]  r1,[r2+x  r1,[r2-x]  r1,[r2],r3  f1,[r1]  f1 [r1]  f1,[r1+r2]  f1,[r1+x]  f1,[f2]  r1,[--r2]  r1,[--x]  r1,[--r2  r1,[r2++]  r1,[--r2] r3
+  ok
+    5  -5  "abcd"  x)
+  The .skip expression must evaluate to an absolute value
+    x
+  When strings are used in places expecting an integer, the string must be exactly 4 chars long
+    "abc"
+  Expecting ')' in expression
+    (x
+  The .skip expression must evaluate to an absolute value / Invalid or missing op-code
+    x,r1  x,x  x,  x r1  x,r1,r2  x,[r1]

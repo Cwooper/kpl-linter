@@ -1,0 +1,44 @@
+Error on line 5: Expecting symbol after .import
+Error on line 6: Expecting symbol after .import
+Error on line 7: Expecting symbol after .import
+Error on line 8: Unexpected tokens after symbol
+Error on line 14: Expecting symbol after .export
+Error on line 19: This symbol is already defined
+Error on line 36: Invalid op-code or missing colon after label
+Error on line 37: Invalid op-code or missing colon after label
+Error on line 38: Invalid op-code or missing colon after label
+Error on line 39: Invalid or missing op-code
+Warning on line 40: Instruction not on aligned address
+Error on line 40: Expecting Register Ra
+Error on line 41: Invalid or missing op-code
+Error on line 42: Invalid or missing op-code
+Error on line 43: Invalid or missing op-code
+Error on line 44: Invalid or missing op-code
+Error on line 45: Invalid or missing op-code
+Error on line 46: Invalid or missing op-code
+Error on line 47: Invalid or missing op-code
+Error on line 48: Invalid or missing op-code
+Error on line 3: Attempt to import a symbol which is also defined in this file
+Error on line 8: Attempt to import a symbol which is also defined in this file
+Error on line 10: Attempt to export a symbol which is not defined in this file: notDefined
+Error on line 11: Attempt to export a symbol which is not defined in this file: alsoExported
+Error on line 28: Undefined symbol: missing
+Error on line 29: Undefined symbol: missing
+Error on line 30: Call, jump, or branch has an absolute value as an operand
+Error on line 31: Undefined symbol: missing
+Error on line 31: Undefined symbol: missing
+Error on line 32: Operands to binary - are relative to different symbols
+Error on line 32: Operands to binary - are relative to different symbols
+Error on line 33: The * operator requires operands to be absolute values
+Error on line 35: Undefined symbol: missing
+32 errors were detected!
+alone = .text + 65
+alsoDefined = .text + 4, imported
+alsoExported, imported, exported
+defined = .text + 8, exported
+equated = .text + 12, exported
+equatedToImport = imported + 8, exported
+imported, imported
+notDefined, exported
+twice = .text + 65
+two = .text + 65, imported

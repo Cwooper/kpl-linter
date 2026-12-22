@@ -1,0 +1,343 @@
+""
+  Error on line 1: No legal instructions encountered
+  1 errors were detected!
+
+"\n"
+  Error on line 2: No legal instructions encountered
+  1 errors were detected!
+
+"! Only a comment\n"
+  Error on line 2: No legal instructions encountered
+  1 errors were detected!
+
+"! Only a comment"
+  Error on line 1: End-of-file encountered within a comment
+  Error on line 1: No legal instructions encountered
+  2 errors were detected!
+
+"\t.align\n"
+  Error on line 1: Not currently in a .text, .data, or .bss segment
+  Error on line 2: No legal instructions encountered
+  2 errors were detected!
+
+"\t.text"
+  Error on line 1: .text takes no operands
+  1 errors were detected!
+
+"\t.text\n\tnop"
+  Error on line 2: Unexpected material after op-code
+  1 errors were detected!
+
+"\t.text\n\tnop\t! End"
+  Error on line 2: End-of-file encountered within a comment
+  Error on line 2: Unexpected material after op-code
+  2 errors were detected!
+
+"\t.text\nx:"
+  Error on line 2: Invalid or missing op-code
+  1 errors were detected!
+  x = .text + 0
+
+"\t.text\nx"
+  Error on line 2: Invalid op-code or missing colon after label
+  1 errors were detected!
+
+"x = 1"
+  Error on line 1: Unexpected tokens after expression
+  1 errors were detected!
+  x = .absolute + 1
+
+"x ="
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  2 errors were detected!
+
+"x = (1"
+  Error on line 1: Expecting ')' in expression
+  Error on line 1: No legal instructions encountered
+  2 errors were detected!
+
+"\t.text\n\tjmp\tr1"
+  Error on line 2: Expecting Ra or Ra+Rc
+  1 errors were detected!
+
+"\t.text\n\tsyscall\tr1"
+  Error on line 2: Expecting Rc or Rc+data16
+  1 errors were detected!
+
+"\t.text\n\tadd\tr1,"
+  Error on line 2: Expecting expression
+  1 errors were detected!
+
+"\t.text\n\t.ascii\t\"ab"
+  Error on line 2: EOF encountered within a string
+  Error on line 2: Unexpected tokens after string
+  2 errors were detected!
+
+"\t.text\n\t.ascii\t\"ab\\"
+  Error on line 2: End-of-file encountered after a \ escape
+  Error on line 2: EOF encountered within a string
+  Error on line 2: Unexpected tokens after string
+  3 errors were detected!
+
+"\t.text\n\t.ascii\t\"ab\\x"
+  Error on line 2: End-of-file encountered after a \x escape
+  Error on line 2: EOF encountered within a string
+  Error on line 2: Unexpected tokens after string
+  3 errors were detected!
+
+"\t.text\n\t.ascii\t\"ab\\x4"
+  Error on line 2: End-of-file encountered after a \x escape
+  Error on line 2: EOF encountered within a string
+  Error on line 2: Unexpected tokens after string
+  3 errors were detected!
+
+"x = '"
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  2 errors were detected!
+  x = .absolute + -1
+
+"x = 'a"
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  2 errors were detected!
+  x = .absolute + 97
+
+"x = '\\"
+  Error on line 1: End-of-file encountered after a \ escape
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  3 errors were detected!
+  x = .absolute + 63
+
+"x = '\\x4"
+  Error on line 1: End-of-file encountered after a \x escape
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  3 errors were detected!
+  x = .absolute + 63
+
+"x = 0"
+  Error on line 1: Unexpected tokens after expression
+  1 errors were detected!
+  x = .absolute + 0
+
+"x = 0x"
+  Error on line 1: Must have a hex digit after 0x
+  Error on line 1: Unexpected tokens after expression
+  2 errors were detected!
+  x = .absolute + 0
+
+"x = 1."
+  Error on line 1: At least one digit is required after decimal
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  3 errors were detected!
+
+"x = 1e"
+  Error on line 1: Expecting exponent numerals
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  3 errors were detected!
+
+"x = 1e+"
+  Error on line 1: Expecting exponent numerals
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  3 errors were detected!
+
+"x = <"
+  Error on line 1: A lone < is not a valid token
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  3 errors were detected!
+
+"x = >"
+  Error on line 1: A lone > is not a valid token
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  3 errors were detected!
+
+"x = 1 >"
+  Error on line 1: A lone > is not a valid token
+  Error on line 1: Unexpected tokens after expression
+  2 errors were detected!
+  x = .absolute + 1
+
+"x = +"
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  2 errors were detected!
+
+"x = -"
+  Error on line 1: Expecting expression
+  Error on line 1: No legal instructions encountered
+  2 errors were detected!
+
+"x = '\ny = 2\n"
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  2 errors were detected!
+  x = .absolute + 10
+
+"x = '\n'\ny = 2\n"
+  x = .absolute + 10
+  y = .absolute + 2
+
+"x = 'a\ny = 2\n"
+  Error on line 1: Expecting closing quote in character constant
+  1 errors were detected!
+  x = .absolute + 97
+  y = .absolute + 2
+
+"x = '\\\ny = 2\n"
+  Error on line 1: End-of-line (NL) encountered after a \ escape
+  Error on line 1: Expecting closing quote in character constant
+  2 errors were detected!
+  x = .absolute + 63
+  y = .absolute + 2
+
+"x = '\\x\ny = 2\n"
+  Error on line 1: End-of-line (NL) encountered after a \x escape
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  3 errors were detected!
+  x = .absolute + 63
+
+"x = '\\x4\ny = 2\n"
+  Error on line 1: End-of-line (NL) encountered after a \x escape
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  3 errors were detected!
+  x = .absolute + 63
+
+"x = '\\x\n'\ny = 2\n"
+  Error on line 1: End-of-line (NL) encountered after a \x escape
+  1 errors were detected!
+  x = .absolute + 63
+  y = .absolute + 2
+
+"\t.text\n\t.ascii\t\"a\\x\nb\"\ny = 2\n"
+  Error on line 2: End-of-line (NL) encountered after a \x escape
+  1 errors were detected!
+  y = .absolute + 2
+
+"\t.text\n\t.ascii\t\"a\\x4\n\tnop\n\tfoo\n"
+  Error on line 2: End-of-line (NL) encountered after a \x escape
+  Error on line 2: Illegal character 0x09 in string ignored
+  Error on line 2: End-of-line (NL) encountered within a string
+  Error on line 3: Invalid op-code or missing colon after label
+  4 errors were detected!
+
+"x = (1\ny = 2\nz = 3\n"
+  Error on line 1: Expecting ')' in expression
+  1 errors were detected!
+  z = .absolute + 3
+
+"x = ((1\ny = 2\nz = 3\n"
+  Error on line 1: Expecting ')' in expression
+  1 errors were detected!
+  z = .absolute + 3
+
+"x = (1\n\n\nfoo\n"
+  Error on line 1: Expecting ')' in expression
+  Error on line 4: Invalid op-code or missing colon after label
+  Error on line 5: No legal instructions encountered
+  3 errors were detected!
+
+"x = 1\r\ny = foo\r\n"
+  Error on line 3: Undefined symbol: foo
+  1 errors were detected!
+  x = .absolute + 1
+
+"x = 1\ry = foo\r"
+  Error on line 2: Undefined symbol: foo
+  1 errors were detected!
+  x = .absolute + 1
+
+"! Comment\r\nfoo\r\n"
+  Error on line 3: Invalid op-code or missing colon after label
+  Error on line 5: No legal instructions encountered
+  2 errors were detected!
+
+"\t.text\r\n\t.ascii\t\"ab\r\n"
+  Error on line 3: End-of-line (CR) encountered within a string
+  1 errors were detected!
+
+"\t.text\r\n\t.ascii\t\"ab\\\r\n"
+  Error on line 3: End-of-line (CR) encountered after a \ escape
+  Error on line 3: End-of-line (CR) encountered within a string
+  2 errors were detected!
+
+"x = '\r\ny = foo\r\n"
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 2: Undefined symbol: foo
+  2 errors were detected!
+  x = .absolute + 13
+
+"x = '\\x\r\ny = foo\r\n"
+  Error on line 1: End-of-line (CR) encountered after a \x escape
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 2: Undefined symbol: foo
+  3 errors were detected!
+  x = .absolute + 63
+
+"x = '\\x4\r\nfoo\r\n"
+  Error on line 1: End-of-line (CR) encountered after a \x escape
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 2: Invalid op-code or missing colon after label
+  3 errors were detected!
+  x = .absolute + 63
+
+"x = 1\u0000\ny = foo\n"
+  Error on line 1: Illegal character 0x00 ignored
+  Error on line 2: Undefined symbol: foo
+  2 errors were detected!
+  x = .absolute + 1
+
+"x = \u007f1\n"
+  Error on line 1: Illegal character 0x7f ignored
+  1 errors were detected!
+  x = .absolute + 1
+
+"x = \u201c1\u201d\n"
+  Error on line 1: Illegal character 0xe2 ignored
+  Error on line 1: Illegal character 0x80 ignored
+  Error on line 1: Illegal character 0x9c ignored
+  Error on line 1: Illegal character 0xe2 ignored
+  Error on line 1: Illegal character 0x80 ignored
+  Error on line 1: Illegal character 0x9d ignored
+  6 errors were detected!
+  x = .absolute + 1
+
+"x = '\u00e9'\n"
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Illegal character 0xa9 ignored
+  Error on line 1: Expecting closing quote in character constant
+  Error on line 1: Unexpected tokens after expression
+  4 errors were detected!
+  x = .absolute + 195
+
+"\t.text\n\t.ascii\t\"\u00e9\t\\\u00e9\\x\u00e9\"\n"
+  Error on line 2: Illegal character 0xc3 in string ignored
+  Error on line 2: Illegal character 0xa9 in string ignored
+  Error on line 2: Illegal character 0x09 in string ignored
+  Error on line 2: Illegal escape (only \0, \a, \b, \t, \n, \v, \f, \r, \", \', \\, and \xHH allowed)
+  Error on line 2: Illegal character 0xa9 in string ignored
+  Error on line 2: Must have a hex digit after \x
+  Error on line 2: Illegal character 0xa9 in string ignored
+  7 errors were detected!
+
+"! \u00e9 \u0000 is fine in a comment\nfoo\n"
+  Error on line 2: Invalid op-code or missing colon after label
+  Error on line 3: No legal instructions encountered
+  2 errors were detected!
+
+"\u00e9x: = 1\n"
+  Error on line 1: Illegal character 0xc3 ignored
+  Error on line 1: Illegal character 0xa9 ignored
+  Error on line 1: Not in .text, .data, or .bss segment
+  Error on line 1: Invalid or missing op-code
+  Error on line 2: No legal instructions encountered
+  5 errors were detected!

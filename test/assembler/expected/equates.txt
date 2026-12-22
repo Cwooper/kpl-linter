@@ -1,0 +1,36 @@
+Error on line 39: Expecting expression
+Error on line 40: Unexpected tokens after expression
+Error on line 41: Expecting ')' in expression
+Error on line 43: Expecting expression
+Error on line 44: When strings are used in places expecting an integer, the string must be exactly 4 chars long
+Error on line 30: Undefined symbol: cycle2
+Error on line 31: Undefined symbol: cycle1
+Error on line 32: Undefined symbol: self
+Error on line 33: Undefined symbol: cycle1
+Error on line 34: Both operands to binary + may not be relative
+Error on line 35: Shift amount must be within 0..31
+Error on line 36: Undefined symbol: bad2
+Error on line 37: Undefined symbol: undefined3
+Error on line 37: Undefined symbol: undefined4
+14 errors were detected!
+afterwards = .absolute + 9
+bytes = .absolute + -131071
+earliest = .absolute + 8
+early = .absolute + 7
+even = .absolute + 5
+extra = .absolute + 1
+grouped = .absolute + 9
+label = .absolute + 8
+later = .absolute + 6
+left = .absolute + 89
+minus = .absolute + 0
+minusNothing = .absolute + 0
+nested = .absolute + 7
+precedence = .absolute + 3
+signs = .absolute + -6
+start = .text + 4
+string = .absolute + 1633837924
+target = .text + 12
+tight = .absolute + -4
+twice = .absolute + 2
+unknownYet = .absolute + 3

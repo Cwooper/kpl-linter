@@ -124,6 +124,9 @@ node test/compiler/record.js path/to/kpl     # Record its output
 node test/compiler/compare.js path/to/kpl    # Compare on mutated programs
 ```
 
+`src/parsers/blitz/assembler` is a port of the checks of the BLITZ assembler,
+`asm.c`, under the same rule, and `test/assembler` works like `test/compiler`.
+
 ## Release Notes
 
 ### 1.0.0

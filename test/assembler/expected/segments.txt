@@ -1,0 +1,51 @@
+Error on line 2: Not in .text, .data, or .bss segment
+Error on line 3: Not currently in a .text, .data, or .bss segment
+Error on line 4: Not currently in a .text, .data, or .bss segment
+Error on line 5: Not currently in a .text, .data, or .bss segment
+Error on line 5: Not currently in a .text, .data, or .bss segment
+Error on line 6: Not currently in a .text, .data, or .bss segment
+Error on line 6: Undefined symbol: outside
+Error on line 6: .skip expression may not use symbols defined after it
+Error on line 7: We are not currently in the .text or .data segment
+Error on line 8: We are not currently in the .text or .data segment
+Error on line 9: Not in .text, .data, or .bss segment
+Error on line 12: "_entry" is not in the .text segment
+Error on line 16: We are not currently in the .text or .data segment
+Error on line 17: We are not currently in the .text or .data segment
+Warning on line 21: Instruction not on aligned address
+Warning on line 25: Instruction not on aligned address
+Error on line 29: The .skip expression must evaluate to an absolute value
+Error on line 30: The .skip expression must evaluate to an absolute value
+Error on line 30: Invalid op-code or missing colon after label
+Error on line 31: Undefined symbol: notYet
+Error on line 31: .skip expression may not use symbols defined after it
+Error on line 32: Undefined symbol: notYet
+Error on line 33: Unexpected tokens after operands
+Error on line 34: Expecting expression
+Error on line 38: This symbol is already defined
+Error on line 38: "_entry" not at beginning of .text segment
+Error on line 39: A label is not allowed on .text
+Error on line 40: A label is not allowed on .data
+Error on line 41: A label is not allowed on .bss
+Error on line 42: A label is not allowed on .align
+Error on line 43: A label is not allowed on .export
+Error on line 44: A label is not allowed on .import
+Error on line 6: Undefined symbol: outside
+31 errors were detected!
+_entry = .text + 4
+aligned = .bss + 12
+before = .data + 0, exported
+behind = .data + 16
+equate = .absolute + 5
+inBss = .bss + 0
+label = .text + 8
+label2 = .text + 8
+label3 = .data + 37
+label4 = .bss + 17
+label5 = .bss + 20
+label6 = .bss + 20
+label7 = .text + 8
+label8 = .text + 11
+notYet = .absolute + 4
+odd = .data + 1
+other, imported
