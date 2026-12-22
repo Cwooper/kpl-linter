@@ -1,0 +1,58 @@
+T.h:8: *****  ERROR at 'Object': Interfaces may only extend other interfaces; this is not an interface
+T.h:8: *****  ERROR at 'Nope': This interface could not be located
+T.h:11: *****  ERROR at 'I3': The thing listed in the superclass clause names something other than a class
+T.h:14: *****  ERROR at 'Nope': This superclass could not be located
+T.h:17: *****  ERROR at 'Object': Classes may only implement interfaces; this is not an interface
+T.h:17: *****  ERROR at 'Nope': This interface could not be located
+T.h:8: *****  ERROR at 'Nope': This type name is undefined
+T.h:14: *****  ERROR at 'Nope': This type name is undefined
+T.h:17: *****  ERROR at 'Nope': This type name is undefined
+T.h:44: *****  ERROR at 'Circ2': This type definition is involved in a circular definition
+T.h:32: *****  ERROR at 'C6': The number of type arguments here does not match the number of type parameters in the superclass definition
+T.h:35: *****  ERROR at 'C6': The number of type arguments here does not match the number of type parameters in the superclass definition
+T.h:39: *****  ERROR at 'Object': The number of type arguments here does not match the number of type parameters in the superclass definition
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.k:3: *****  ERROR at 'get': There is no method prototype for this method
+T.h:25: *****  ERROR at 'P': The number of type arguments here does not match the number of type parameters in the interface definition
+T.h:25: *****  ERROR at 'P': The number of type arguments here does not match the number of type parameters in the interface definition
+T.h:55: *****  ERROR at 'd': You may not have a variable with type 'void' since it has no specific size (Perhaps you can use a 'ptr to void'...)
+T.h:57: *****  ERROR at 'f': You may not have a variable whose type is an interface since I cannot determine the size of the object (Perhaps you can use a ptr to it...)
+T.h:59: *****  ERROR at 'i': You may not have a variable with type 'void' since it has no specific size (Perhaps you can use a 'ptr to void'...)
+T.h:60: *****  ERROR at 'j': You may not have a variable with type 'anyType' since it has no specific size (Perhaps you can use a 'ptr to anyType'...)
+T.h:48: *****  ERROR at RECORD: I am unable to determine the size of this record
+T.h:49: *****  ERROR at 'self1': I am unable to determine the size of this variable (since I am unable to determine the size of its RecordType)
+T.h:28: *****  ERROR at 'P': The number of type arguments here does not match the number of type parameters in the interface definition
+T.h:27: *****  ERROR at 'C6': This class fails to provide a method
+T.h:22:              at 'get': Here is the message from an interface this class implements
+T.h:38: *****  ERROR at 'P': The number of type arguments here does not match the number of type parameters in the interface definition
+T.h:37: *****  ERROR at 'C9': This class fails to provide a method
+T.h:22:              at 'get': Here is the message from an interface this class implements
+T.h:24: *****  ERROR at 'Q': This interface extends two other interfaces and both contain the same message; since there is no corresponding message in this interface, the return types of must match exactly, but they do not (You might consider adding a message in this interface with a more specific return type)
+T.h:22:              at 'get': Here is the message from one super interface
+T.h:22:              at 'get': Here is the message from the other super interface
+T.h:52: *****  ERROR at 'Alias': This is the name of a defined type; this type must not be followed with '[TypeArgs]'
+T.h:42:              at 'Alias': Here is the type definition
+T.h:53: *****  ERROR at 'C6': This class or interface is parameterized but you have given too few types; please add more types in 'Type [Type, Type, ...]'
+T.h:27:              at 'T': Here is a parameter for which there is no type
+T.h:54: *****  ERROR at 'C6': You have supplied too many type arguments in 'Type [ Type, Type, ...]'
+T.h:27:              at 'C6': Here is the interface or class definition
+T.h:25: *****  ERROR at 'P': This class or interface is parameterized but you have given too few types; please add more types in 'Type [Type, Type, ...]'
+T.h:20:              at 'T': Here is a parameter for which there is no type
+T.h:25: *****  ERROR at 'P': You have supplied too many type arguments in 'Type [ Type, Type, ...]'
+T.h:20:              at 'P': Here is the interface or class definition
+T.h:28: *****  ERROR at 'P': You have supplied too many type arguments in 'Type [ Type, Type, ...]'
+T.h:20:              at 'P': Here is the interface or class definition
+T.k:4: *****  ERROR at '0': The value in this RETURN statement does not have the type being returned by this method/function
+T.k:0:              The type of the expression is: int
+T.k:3:              The expected type is: T: anyType
+T.h:32: *****  ERROR at 'C6': This class or interface is parameterized but you have given too few types; please add more types in 'Type [Type, Type, ...]'
+T.h:27:              at 'T': Here is a parameter for which there is no type
+T.h:35: *****  ERROR at 'C6': You have supplied too many type arguments in 'Type [ Type, Type, ...]'
+T.h:27:              at 'C6': Here is the interface or class definition
+T.h:38: *****  ERROR at 'P': This class or interface is parameterized but you have given too few types; please add more types in 'Type [Type, Type, ...]'
+T.h:20:              at 'T': Here is a parameter for which there is no type
+T.h:39: *****  ERROR at 'Object': You have supplied too many type arguments in 'Type [ Type, Type, ...]'
+T.h:2:              at 'Object': Here is the interface or class definition
+
+**********  40 errors detected!  **********

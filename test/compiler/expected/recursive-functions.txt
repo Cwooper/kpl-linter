@@ -1,0 +1,31 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.k:6: *****  ERROR at 'f1': This variable was never used in this function; please eliminate it or comment it out
+T.k:7: *****  ERROR at 'f2': This variable was never used in this function; please eliminate it or comment it out
+T.k:8: *****  ERROR at 'a1': This variable was never used in this function; please eliminate it or comment it out
+T.k:9: *****  ERROR at 'a2': This variable was never used in this function; please eliminate it or comment it out
+T.k:10: *****  ERROR at 'p1': This variable was never used in this function; please eliminate it or comment it out
+T.k:11: *****  ERROR at 'p2': This variable was never used in this function; please eliminate it or comment it out
+T.h:18: *****  ERROR at ARRAY: This type appears to be recursively defined
+T.h:18: *****  ERROR at ARRAY: This type appears to be recursively defined
+T.h:17: *****  ERROR at RECORD: I am unable to determine the size of this record
+T.h:17: *****  ERROR at 'self1': I am unable to determine the size of this variable (since I am unable to determine the size of its RecordType)
+T.h:9: *****  ERROR at PTR: This type appears to be recursively defined
+T.h:10:              at PTR: This type appears to be recursively defined
+T.h:12: *****  ERROR at FUNCTION: This type appears to be recursively defined
+T.h:11:              at FUNCTION: This type appears to be recursively defined
+T.h:7: *****  ERROR at RECORD: This type appears to be recursively defined
+T.h:8:              at RECORD: This type appears to be recursively defined
+T.h:9: *****  ERROR at FUNCTION: This type appears to be recursively defined
+T.h:10:              at FUNCTION: This type appears to be recursively defined
+T.h:11: *****  ERROR at FUNCTION: This type appears to be recursively defined
+T.h:12:              at FUNCTION: This type appears to be recursively defined
+T.h:15: *****  ERROR at PTR: This type appears to be recursively defined
+T.h:16:              at PTR: This type appears to be recursively defined
+T.h:13: *****  ERROR at PTR: This type appears to be recursively defined
+T.h:14:              at PTR: This type appears to be recursively defined
+T.h:7: *****  ERROR at RECORD: This type appears to be recursively defined
+T.h:8:              at RECORD: This type appears to be recursively defined
+T.h:9: *****  ERROR at PTR: This type appears to be recursively defined
+T.h:10:              at PTR: This type appears to be recursively defined
+
+**********  20 errors detected!  **********

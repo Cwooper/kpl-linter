@@ -1,0 +1,19 @@
+T.h:9: *****  ERROR at 'f2': The code file is missing a definition for this function
+T.h:9: *****  ERROR at 'b': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.h:9: *****  ERROR at 'b': Unable to determine the size of this parameter
+T.h:5: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.h:9: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.h:9: *****  ERROR at 'b': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.k:4: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.k:5: *****  ERROR at ARRAY: The array size expression must be an integer value determinable at compile-time
+T.k:5: *****  ERROR at 'd': I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value
+T.k:11: *****  ERROR at 'e': The type of this argument is not assignable to the type of the corresponding parameter
+T.k:11:              at 'e': In array copy, the target type must not be a dynamic array (1)
+T.k:6:              The type of the expression is: array [3] of int
+T.h:9:              The expected type is: array [...] of int
+T.k:12: *****  ERROR at 'd': The type of this argument is not assignable to the type of the corresponding parameter
+T.k:12:              at 'd': In array copy, the target type must not be a dynamic array (2)
+T.k:5:              The type of the expression is: array [...] of int
+T.h:9:              The expected type is: array [...] of int
+
+**********  11 errors detected!  **********

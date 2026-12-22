@@ -1,0 +1,5 @@
+T.k:2: *****  LEXICAL ERROR: End-of-file encountered after a \ escape
+T.k:2: *****  LEXICAL ERROR: End-of-file encountered within a string
+T.k:2: *****  SYNTAX ERROR at EOF: Missing 'endCode'
+
+**********  3 errors detected!  **********

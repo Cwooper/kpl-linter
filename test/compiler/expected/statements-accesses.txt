@@ -1,0 +1,92 @@
+T.k:67: *****  ERROR at 'Nope': This type name is undefined
+T.k:71: *****  ERROR at 'Nope': This type name is undefined
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:18: *****  ERROR at 'name': There is no method for this method prototype
+T.h:19: *****  ERROR at 'init': There is no method for this method prototype
+T.h:20: *****  ERROR at 'grow': There is no method for this method prototype
+T.h:21: *****  ERROR at 'at': There is no method for this method prototype
+T.h:22: *****  ERROR at "+": There is no method for this method prototype
+T.h:23: *****  ERROR at "-": There is no method for this method prototype
+T.h:38: *****  ERROR at 'set': There is no method for this method prototype
+T.h:39: *****  ERROR at 'get': There is no method for this method prototype
+T.k:74: *****  ERROR at 'undefinedName': This variable name is undefined at this point
+T.k:75: *****  ERROR at 'Person': This variable names something that is not a local, global, parameter, class field, function, or constant
+T.h:11:              at 'Person': Here is the item being named
+T.k:76: *****  ERROR at 'Point': This variable names something that is not a local, global, parameter, class field, function, or constant
+T.h:42:              at 'Point': Here is the item being named
+T.k:13: *****  ERROR at 'j': This variable was never used in this function; please eliminate it or comment it out
+T.k:14: *****  ERROR at 'c': This variable was never used in this function; please eliminate it or comment it out
+T.k:18: *****  ERROR at 's': This variable was never used in this function; please eliminate it or comment it out
+T.k:19: *****  ERROR at 'r': This variable was never used in this function; please eliminate it or comment it out
+T.k:20: *****  ERROR at 'n': This variable was never used in this function; please eliminate it or comment it out
+T.k:22: *****  ERROR at 'stu': This variable was never used in this function; please eliminate it or comment it out
+T.k:23: *****  ERROR at 'rock': This variable was never used in this function; please eliminate it or comment it out
+T.k:27: *****  ERROR at 'arr4': This variable was never used in this function; please eliminate it or comment it out
+T.k:30: *****  ERROR at 'box': This variable was never used in this function; please eliminate it or comment it out
+T.k:31: *****  ERROR at 'fn': This variable was never used in this function; please eliminate it or comment it out
+T.k:32: *****  ERROR at 's1': This variable was never used in this function; please eliminate it or comment it out
+T.k:33: *****  ERROR at 's2': This variable was never used in this function; please eliminate it or comment it out
+T.k:35: *****  ERROR at 'any': This variable was never used in this function; please eliminate it or comment it out
+T.k:36: *****  ERROR at 'str': This variable was never used in this function; please eliminate it or comment it out
+T.k:5: *****  ERROR at 'c': The type of this parameter does not match the type of the corresponding parameter in the prototype
+T.k:5:              at 'add': Here is the function
+T.k:5:              The parameter type in the function is: bool
+T.h:50:              The parameter type in the function prototype is: int
+T.k:5: *****  ERROR at 'c': The name of this parameter does not match the name of the corresponding parameter in the function prototype
+T.k:5:              at 'add': Here is the function
+T.h:50:              at 'b': Here is the name used in the function prototype
+T.k:5: *****  ERROR at 'add': The return type of this function does not match the corresponding prototype
+T.k:5:              The return type in the function is: bool
+T.h:50:              The return type in the function prototype is: int
+T.k:6: *****  ERROR at 'a': The value in this RETURN statement does not have the type being returned by this method/function
+T.k:5:              The type of the expression is: int
+T.k:5:              The expected type is: bool
+T.k:8: *****  ERROR at 'noArgs': This function does not have the same number of parameters as the corresponding prototype
+T.h:51:              at 'noArgs': Here is the prototype
+T.k:39: *****  ERROR at 'nope': In field access 'ObjectExpr.field', this field is not in this class
+T.k:17:              The class of ObjectExpr is: Person
+T.k:42: *****  ERROR at 'z': In field access 'record.field', this field is not in this record
+T.k:43: *****  ERROR at 'i': In 'expr.field' the expression before the '.' is not a 'class', 'ptr to class', 'record', or 'ptr to record'
+T.k:13:              The type of the expression is: int
+T.k:45: *****  ERROR at 'd': In array access 'a[i]', the index expression 'i' is not an int
+T.k:16:              The type of the expression is: double
+T.k:0:              The expected type is: int
+T.k:48: *****  ERROR at L_BRACK: The expression on the righthand side of this assignment does not have the correct type
+T.k:28:              The type of the expression is: array [3] of int
+T.k:13:              The expected type is: int
+T.k:49: *****  ERROR at 'p': In array access 'a[i]', the expression 'a' is not an array
+T.k:50: *****  ERROR at 'v': In array access 'a[i]', the expression 'a' is not an array
+T.k:53: *****  ERROR at 'p': In 'Expr sizeOf', this expression is not an array
+T.k:54: *****  ERROR at AS_INTEGER: You may only coerce a ptr into an int
+T.k:13:              The type of this expression is: int
+T.k:56: *****  ERROR at AS_INTEGER: You may only coerce a ptr into an int
+T.k:21:              The type of this expression is: Person
+T.k:58: *****  ERROR at AS_PTR_TO: The expression on the righthand side of this assignment does not have the correct type
+T.k:58:              The type of the expression is: ptr to int
+T.k:17:              The expected type is: ptr to Person
+T.k:59: *****  ERROR at AS_PTR_TO: You may only coerce a ptr or an int into a ptr type
+T.k:21:              The type of this expression is: Person
+T.k:61: *****  ERROR at IS_INSTANCE_OF: IMPLEMENTATION RESTRICTION: The type after 'isInstanceOf' must not be parameterized
+T.k:61:              The type after 'isInstanceOf' is: Box [ptr to Person]
+T.k:62: *****  ERROR at INT: In 'EXPR isInstanceOf TYPE', the TYPE must be a concrete class
+T.k:62:              This type is causing the problem: int
+T.k:62: *****  ERROR at INT: In 'EXPR isInstanceOf TYPE', the TYPE is not a class
+T.k:63: *****  ERROR at 'Named': In 'EXPR isInstanceOf TYPE', the TYPE must be a concrete class
+T.k:63:              This interface is causing the problem: Named
+T.k:63: *****  ERROR at 'Named': In 'EXPR isInstanceOf TYPE', the TYPE is not a class
+T.k:64: *****  ERROR at IS_INSTANCE_OF: In 'EXPR isInstanceOf TYPE', EXPR is not an object; it is impossible to check its type at runtime
+T.k:13:              The type of 'expr' is: int
+T.k:67: *****  ERROR at 'Nope': In 'EXPR isKindOf TYPE', the TYPE is not a class or interface
+T.k:68: *****  ERROR at INT: In 'EXPR isKindOf TYPE', the TYPE must be a concrete class or interface
+T.k:68:              This type is causing the problem: int
+T.k:68: *****  ERROR at INT: In 'EXPR isKindOf TYPE', the TYPE is not a class or interface
+T.k:69: *****  ERROR at IS_KIND_OF: In 'EXPR isKindOf TYPE', EXPR is not an object; it is impossible to check its type at runtime
+T.k:13:              The type of 'expr' is: int
+T.k:71: *****  ERROR at SIZE_OF: Unable to determine at compile-time the size of this type of data
+T.k:72: *****  ERROR at SIZE_OF: Unable to determine at compile-time the size of this type of data
+T.k:73: *****  ERROR at SIZE_OF: Unable to determine at compile-time the size of this type of data
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+
+**********  61 errors detected!  **********

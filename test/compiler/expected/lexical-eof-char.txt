@@ -1,0 +1,4 @@
+T.k:2: *****  LEXICAL ERROR: End-of-file encountered within a char constant
+T.k:2: *****  SYNTAX ERROR at EOF: In constant initializing expression
+
+**********  2 errors detected!  **********

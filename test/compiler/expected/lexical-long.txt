@@ -1,0 +1,6 @@
+T.k:2: *****  LEXICAL ERROR: Identifier exceeds maximum allowable length
+T.k:3: *****  LEXICAL ERROR: Maximum string length exceeded
+T.k:4: *****  LEXICAL ERROR: Operator exceeds maximum allowable length
+T.k:5: *****  SYNTAX ERROR at 'E': Expecting '= Expr' in const decl
+
+**********  4 errors detected!  **********

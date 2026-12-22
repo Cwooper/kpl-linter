@@ -1,60 +1,55 @@
-// Reads the test cases, which are KPL packages with what the original
-// compiler, built from its C++ source, prints for them.
+// Reads the test cases: KPL packages, and what the original compiler, built
+// from its C++ source, prints for each of them (see record.js).
 //
-// A case is a text file with a section per file and one for the output:
+// A case is a text file with a section per file.  The package is always "T":
 //
 //   options: unsafe
 //   --- T.h
 //   header T
 //   ...
-//   --- expected
-//   T.h:3: *****  ERROR at 'x': ...
 //
-// The package is always "T".  A first line of "crashes: ..." says that the
-// compiler itself crashes on the input; then the output is from the port.
+// A line of "crashes: ..." says that the compiler itself crashes on the
+// input, and why; the output on record is then from the port.
 
 const fs = require("node:fs");
 const path = require("node:path");
 const { compile } = require("../../out/parsers/kpl/compiler/compiler");
 
-const DIRECTORY = path.join(__dirname, "cases");
+const EXPECTED = path.join(__dirname, "expected");
 
 function parseCase(name) {
-  const text = fs.readFileSync(path.join(DIRECTORY, name), "utf8");
-  const [source, expected] = text.split(/^--- expected\n/m);
-  const [options, ...sections] = source.split(/^--- (.*)\n/m);
+  const text = fs.readFileSync(path.join(__dirname, "cases", name), "utf8");
+  const [options, ...sections] = text.split(/^--- (.*)\n/m);
   const files = {};
   for (let i = 0; i < sections.length; i += 2) {
     files[sections[i]] = sections[i + 1];
   }
   return {
     name,
-    source,
     files,
     unsafe: /^options:.*unsafe/m.test(options),
     crashes: /^crashes:/m.test(options),
-    expected,
   };
 }
 
 function allCases() {
-  return fs.readdirSync(DIRECTORY).map(parseCase);
+  return fs.readdirSync(path.join(__dirname, "cases")).map(parseCase);
 }
 
-/** What the compiler would write to stderr. */
-function output({ files, unsafe }, options = {}) {
+/** What the compiler writes to stderr, according to the port. */
+function output({ files, unsafe }) {
   const { reports, errorsDetected } = compile({
     packageName: "T",
     unsafe,
     readFile: (name) => files[name],
-    ...options,
   });
   const lines = reports.map((report) => `${report.text}\n`);
   if (errorsDetected > 0) {
-    const s = errorsDetected === 1 ? "" : "s";
-    lines.push(`\n**********  ${errorsDetected} error${s} detected!  **********\n`);
+    const errors = errorsDetected === 1 ? "error" : "errors";
+    const count = `${errorsDetected} ${errors}`;
+    lines.push(`\n**********  ${count} detected!  **********\n`);
   }
   return lines.join("");
 }
 
-module.exports = { DIRECTORY, allCases, output };
+module.exports = { EXPECTED, allCases, output };

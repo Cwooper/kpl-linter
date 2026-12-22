@@ -1,0 +1,73 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:5: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:18: *****  ERROR at 'name': There is no method for this method prototype
+T.h:19: *****  ERROR at 'init': There is no method for this method prototype
+T.h:20: *****  ERROR at 'grow': There is no method for this method prototype
+T.h:21: *****  ERROR at 'at': There is no method for this method prototype
+T.h:22: *****  ERROR at "+": There is no method for this method prototype
+T.h:23: *****  ERROR at "-": There is no method for this method prototype
+T.h:38: *****  ERROR at 'set': There is no method for this method prototype
+T.h:39: *****  ERROR at 'get': There is no method for this method prototype
+T.k:13: *****  ERROR at 'j': This variable was never used in this function; please eliminate it or comment it out
+T.k:25: *****  ERROR at 'pp': This variable was never used in this function; please eliminate it or comment it out
+T.k:26: *****  ERROR at 'arr': This variable was never used in this function; please eliminate it or comment it out
+T.k:27: *****  ERROR at 'arr4': This variable was never used in this function; please eliminate it or comment it out
+T.k:28: *****  ERROR at 'arrs': This variable was never used in this function; please eliminate it or comment it out
+T.k:29: *****  ERROR at 'arrp': This variable was never used in this function; please eliminate it or comment it out
+T.k:30: *****  ERROR at 'box': This variable was never used in this function; please eliminate it or comment it out
+T.k:31: *****  ERROR at 'fn': This variable was never used in this function; please eliminate it or comment it out
+T.k:32: *****  ERROR at 's1': This variable was never used in this function; please eliminate it or comment it out
+T.k:33: *****  ERROR at 's2': This variable was never used in this function; please eliminate it or comment it out
+T.k:36: *****  ERROR at 'str': This variable was never used in this function; please eliminate it or comment it out
+T.k:5: *****  ERROR at 'c': The type of this parameter does not match the type of the corresponding parameter in the prototype
+T.k:5:              at 'add': Here is the function
+T.k:5:              The parameter type in the function is: bool
+T.h:50:              The parameter type in the function prototype is: int
+T.k:5: *****  ERROR at 'c': The name of this parameter does not match the name of the corresponding parameter in the function prototype
+T.k:5:              at 'add': Here is the function
+T.h:50:              at 'b': Here is the name used in the function prototype
+T.k:5: *****  ERROR at 'add': The return type of this function does not match the corresponding prototype
+T.k:5:              The return type in the function is: bool
+T.h:50:              The return type in the function prototype is: int
+T.k:6: *****  ERROR at 'a': The value in this RETURN statement does not have the type being returned by this method/function
+T.k:5:              The type of the expression is: int
+T.k:5:              The expected type is: bool
+T.k:8: *****  ERROR at 'noArgs': This function does not have the same number of parameters as the corresponding prototype
+T.h:51:              at 'noArgs': Here is the prototype
+T.k:38: *****  ERROR at 'i': The expression on the righthand side of this assignment does not have the correct type
+T.k:13:              The type of the expression is: int
+T.k:14:              The expected type is: char
+T.k:39: *****  ERROR at 'i': The expression on the righthand side of this assignment does not have the correct type
+T.k:13:              The type of the expression is: int
+T.k:15:              The expected type is: bool
+T.k:41: *****  ERROR at 'd': The expression on the righthand side of this assignment does not have the correct type
+T.k:16:              The type of the expression is: double
+T.k:13:              The expected type is: int
+T.k:43: *****  ERROR at 'p': The expression on the righthand side of this assignment does not have the correct type
+T.k:17:              The type of the expression is: ptr to Person
+T.k:18:              The expected type is: ptr to Student
+T.k:44: *****  ERROR at 'r': The expression on the righthand side of this assignment does not have the correct type
+T.k:19:              The type of the expression is: ptr to Rock
+T.k:17:              The expected type is: ptr to Person
+T.k:45: *****  ERROR at 'p': The expression on the righthand side of this assignment does not have the correct type
+T.k:17:              The type of the expression is: ptr to Person
+T.k:13:              The expected type is: int
+T.k:46: *****  ERROR at '5': The expression on the righthand side of this assignment does not have the correct type
+T.k:0:              The type of the expression is: int
+T.k:17:              The expected type is: ptr to Person
+T.k:51: *****  ERROR at 'stu': The expression on the righthand side of this assignment does not have the correct type
+T.k:22:              The type of the expression is: Student
+T.k:21:              The expected type is: Person
+T.k:52: *****  ERROR at 'per': The expression on the righthand side of this assignment does not have the correct type
+T.k:21:              The type of the expression is: Person
+T.k:22:              The expected type is: Student
+T.k:53: *****  ERROR at 'rock': The expression on the righthand side of this assignment does not have the correct type
+T.k:23:              The type of the expression is: Rock
+T.k:21:              The expected type is: Person
+T.k:58: *****  ERROR at "*": In this object assignment, there is no subtype relation between the left-hand side type and the right-hand side type; this object copy cannot succeed at runtime
+T.k:17:              The type of the left-hand side is: Person
+T.k:19:              The type of the right-hand side is: Rock
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+T.h:22: *****  ERROR at "+": Defining an infix method with this selector causes confusion with built-in pointer addition in 'ptrToObj + x'
+
+**********  39 errors detected!  **********

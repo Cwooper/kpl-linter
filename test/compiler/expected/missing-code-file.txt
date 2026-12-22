@@ -1,0 +1,4 @@
+T.k:0: *****  LEXICAL ERROR: File could not be opened for reading
+T.h:3: *****  SYNTAX ERROR at EOF: Missing 'endHeader'
+
+**********  2 errors detected!  **********

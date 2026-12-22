@@ -1,0 +1,3 @@
+T.h:5: *****  SYNTAX ERROR at METHODS: Expecting a field name ID
+
+**********  1 error detected!  **********

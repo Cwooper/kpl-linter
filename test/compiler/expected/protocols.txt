@@ -1,0 +1,77 @@
+T.h:51: *****  ERROR at 'm3': There is no method for this method prototype
+T.h:52: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:53: *****  ERROR at 'isEqual': There is no method for this method prototype
+T.h:59: *****  ERROR at 'same': There is no method for this method prototype
+T.h:60: *****  ERROR at 'ret': There is no method for this method prototype
+T.h:65: *****  ERROR at 'm1': There is no method for this method prototype
+T.h:66: *****  ERROR at 'm2': There is no method for this method prototype
+T.h:67: *****  ERROR at 'm3': There is no method for this method prototype
+T.k:18: *****  ERROR at "!": There is no method prototype for this method
+T.h:49: *****  ERROR at 'a': This parameter's type is not correct (perhaps it is not general enough)
+T.h:15:              at 'a': Here is the corresponding parameter from a message in an interface this class implements
+T.h:15:              The interface requires that this parameter be able to handle values of type: ptr to Person
+T.h:49:              The type of this method's parameter is: ptr to Student
+T.h:49: *****  ERROR at 'm1': The return type of this method is not correct (perhaps it is too general)
+T.h:15:              at 'm1': Here is the corresponding message in an interface this class implements
+T.h:15:              The interface requires this method to return a type assignable to: ptr to Person
+T.h:49:              This method's return type is: ptr to Object
+T.h:50: *****  ERROR at 'm2': This method does not have the correct number of parameters
+T.h:16:              at 'm2': Here is the message from an interface this class implements
+T.h:51: *****  ERROR at 'm3': The return type of this method is not correct (perhaps it is too general)
+T.h:17:              at 'm3': Here is the corresponding message in an interface this class implements
+T.h:18:              The interface requires this method to return a type assignable to: void
+T.h:51:              This method's return type is: int
+T.h:45: *****  ERROR at 'Impl': This class fails to provide a method
+T.h:18:              at "++": Here is the message from an interface this class implements
+T.h:45: *****  ERROR at 'Impl': This class fails to provide a method
+T.h:19:              at 'at': Here is the message from an interface this class implements
+T.h:55: *****  ERROR at 'Impl2': This class fails to provide a method
+T.h:32:              at 'num': Here is the message from an interface this class implements
+T.h:55: *****  ERROR at 'Impl2': This class fails to provide a method
+T.h:33:              at 'dup': Here is the message from an interface this class implements
+T.h:60: *****  ERROR at 'ret': The return type of this method is not correct (perhaps it is too general)
+T.h:38:              at 'ret': Here is the corresponding message in an interface this class implements
+T.h:38:              The interface requires this method to return a type assignable to: bool
+T.h:60:              This method's return type is: int
+T.h:55: *****  ERROR at 'Impl2': This class fails to provide a method
+T.h:39:              at 'num': Here is the message from an interface this class implements
+T.h:55: *****  ERROR at 'Impl2': This class fails to provide a method
+T.h:40:              at 'dup': Here is the message from an interface this class implements
+T.k:14: *****  ERROR at 'm2': This method does not have the same number of parameters as the corresponding prototype
+T.h:50:              at 'm2': Here is the prototype
+T.k:21: *****  ERROR at 'hash': This method does not have the same number of parameters as the corresponding prototype
+T.h:68:              at 'hash': Here is the prototype
+T.h:68: *****  ERROR at 'hash': This method does not have the same number of parameters as the corresponding method in the super class
+T.h:4:              at 'hash': Here is the prototype from the super class
+T.h:68: *****  ERROR at 'hash': When overriding a method... the return type of this method fails to match the corresponding method from the super class (perhaps it is too general)
+T.h:4:              at 'hash': Here is the method from the super class
+T.h:68:              The type returned in the subclass is: bool
+T.h:4:              The expected type is: int
+T.h:26: *****  ERROR at 'm3': The return type of this message fails to match the corresponding message in an interface we are extending (perhaps it is too general)
+T.h:17:              at 'm3': Here is the message from the super-interface
+T.h:26:              The type returned in the sub-interface is: int
+T.h:18:              The expected type is: void
+T.h:25: *****  ERROR at 'm2': This message does not have the same number of parameters as the corresponding message in an interface we are extending
+T.h:16:              at 'm2': Here is the prototype from the super-interface
+T.h:24: *****  ERROR at 'a': The type of this parameter fails to match the type of the corresponding parameter in the same message in an interface we are extending (perhaps it is not general enough)
+T.h:15:              at 'm1': Here is the message from the super-interface
+T.h:24:              The parameter type in the sub-interface is: ptr to Student
+T.h:15:              The expected type is: ptr to Person
+T.h:24: *****  ERROR at 'm1': The return type of this message fails to match the corresponding message in an interface we are extending (perhaps it is too general)
+T.h:15:              at 'm1': Here is the message from the super-interface
+T.h:24:              The type returned in the sub-interface is: ptr to Object
+T.h:15:              The expected type is: ptr to Person
+T.h:42: *****  ERROR at 'Both': This interface extends two other interfaces; both contain the same message but the messages do not have the same number of parameters
+T.h:32:              at 'num': Here is the message in one super-interface
+T.h:39:              at 'num': Here is the message in the other super-interface
+T.h:42: *****  ERROR at 'Both': This interface extends two other interfaces and both contain the same message; since there is no corresponding message in this interface, the return types of must match exactly, but they do not (You might consider adding a message in this interface with a more specific return type)
+T.h:31:              at 'ret': Here is the message from one super interface
+T.h:38:              at 'ret': Here is the message from the other super interface
+T.h:42: *****  ERROR at 'Both': This interface extends two other interfaces and both contain the same message; since there is no corresponding message in this interface, the types of the parameters must match exactly, but they do not (You might consider adding a message in this interface with a parameter type that is more general)
+T.h:37:              at 'a': Here is the parameter from one super-interface
+T.h:30:              at 'a': Here is the parameter from the other super-interface
+T.k:22: *****  ERROR at '1': The value in this RETURN statement does not have the type being returned by this method/function
+T.k:0:              The type of the expression is: int
+T.k:21:              The expected type is: bool
+
+**********  32 errors detected!  **********

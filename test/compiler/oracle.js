@@ -19,24 +19,27 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
+let scratch;
+
 /** Returns { text, crashed }. */
-function runCompiler(compiler, { files, unsafe }) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "kpl-oracle-"));
-  try {
-    for (const [name, text] of Object.entries(files)) {
-      // This version of the compiler reads "T.c", not "T.k".
-      fs.writeFileSync(path.join(directory, name.replace(/\.k$/, ".c")), text);
-    }
-    const { stderr, signal } = spawnSync(
-      compiler,
-      ["T", ...(unsafe ? ["-unsafe"] : [])],
-      { cwd: directory, encoding: "latin1", timeout: 5000 }
-    );
-    const text = stderr.replace(/^(\w+)\.c:/gm, "$1.k:");
-    return { text, crashed: signal !== null };
-  } finally {
-    fs.rmSync(directory, { recursive: true });
+function runCompiler(compiler, { name, files, unsafe }) {
+  // A directory per case is enough: its mutations have the same files.
+  scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "kpl-oracle-"));
+  const directory = path.join(scratch, name);
+  fs.mkdirSync(directory, { recursive: true });
+  for (const [file, text] of Object.entries(files)) {
+    // This version of the compiler reads "T.c", not "T.k".
+    fs.writeFileSync(path.join(directory, file.replace(/\.k$/, ".c")), text);
   }
+  const { stderr, signal } = spawnSync(
+    compiler,
+    ["T", ...(unsafe ? ["-unsafe"] : [])],
+    { cwd: directory, encoding: "latin1", timeout: 5000 }
+  );
+  return {
+    text: stderr.replace(/^(\w+)\.c:/gm, "$1.k:"),
+    crashed: signal !== null,
+  };
 }
 
 module.exports = { runCompiler };

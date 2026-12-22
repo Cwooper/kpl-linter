@@ -1,0 +1,44 @@
+T.h:4: *****  ERROR at 'hash': There is no method for this method prototype
+T.h:11: *****  ERROR at 'put': There is no method for this method prototype
+T.h:30: *****  ERROR at 'posInf': This happens to be the name of a built-in primitive function; please select a different name
+T.k:2: *****  ERROR at 'posInf': This happens to be the name of a built-in primitive function; please select a different name
+T.k:6: *****  ERROR at 'negInf': This happens to be the name of a built-in primitive function; please select a different name
+T.k:4: *****  ERROR at 'x': This variable was never used in this function; please eliminate it or comment it out
+T.h:30: *****  ERROR at 'Big': One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller
+T.h:30:              at DOUBLE: Here is the argument that is causing the problem
+T.h:6:              at 'T': This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller
+T.k:2: *****  ERROR at 'Big': One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller
+T.k:2:              at DOUBLE: Here is the argument that is causing the problem
+T.h:6:              at 'T': This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller
+T.k:4: *****  ERROR at 'Big': One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller
+T.k:4:              at DOUBLE: Here is the argument that is causing the problem
+T.h:6:              at 'T': This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller
+T.k:9: *****  ERROR at 'Big': One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller
+T.k:9:              at DOUBLE: Here is the argument that is causing the problem
+T.h:6:              at 'T': This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller
+T.k:9: *****  ERROR at NEW: The expression on the righthand side of this assignment does not have the correct type
+T.k:9:              The type of the expression is: Big [double]
+T.k:5:              The expected type is: ptr to NotRestricted [double]
+T.h:13: *****  ERROR at 'T': This Type Parameter is used in way that requires its size to be known, but it cannot be known at compile-time
+T.h:17:              at 'T': Here is the place where the problem was noticed
+T.k:14: *****  ERROR at SIZE_OF: Unable to determine at compile-time the size of this type of data
+T.k:16: *****  ERROR at NEW: The type in a constructor must be either a class, record, or array type
+T.k:17: *****  ERROR at ALLOC: The type in a constructor must be either a class, record, or array type
+T.k:18: *****  ERROR at IS_INSTANCE_OF: In 'EXPR isInstanceOf TYPE', EXPR is not an object; it is impossible to check its type at runtime
+T.h:16:              The type of 'expr' is: T: anyType
+T.k:18: *****  ERROR at 'T': In 'EXPR isInstanceOf TYPE', the TYPE must be a concrete class
+T.k:18:              This type parameter is causing the problem: T: anyType
+T.k:18: *****  ERROR at 'T': In 'EXPR isInstanceOf TYPE', the TYPE is not a class
+T.k:19: *****  ERROR at IS_KIND_OF: In 'EXPR isKindOf TYPE', EXPR is not an object; it is impossible to check its type at runtime
+T.h:16:              The type of 'expr' is: T: anyType
+T.k:19: *****  ERROR at 'T': In 'EXPR isKindOf TYPE', the TYPE must be a concrete class or interface
+T.k:19:              This type parameter is causing the problem: T: anyType
+T.k:19: *****  ERROR at 'T': In 'EXPR isKindOf TYPE', the TYPE is not a class or interface
+T.h:25: *****  ERROR at 'Big': One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller
+T.h:25:              at DOUBLE: Here is the argument that is causing the problem
+T.h:6:              at 'T': This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller
+T.h:26: *****  ERROR at 'Big': One of the arguments in 'Type [Type, Type, ...]' has a size that is not 4 bytes or smaller
+T.h:26:              at ARRAY: Here is the argument that is causing the problem
+T.h:6:              at 'T': This type parameter was used in a variable declaration somewhere within the class; this restricts it to being instantiated only with types of size 4 bytes or smaller
+
+**********  23 errors detected!  **********

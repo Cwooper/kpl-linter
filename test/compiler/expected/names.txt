@@ -1,0 +1,117 @@
+U.h:5: *****  ERROR at 'other': The name you have chosen for this parameter is already in use at this point; please choose a different name
+U.h:12:              at 'other': Here is something else with the same name
+U.h:5: *****  ERROR at 'other': The name you have chosen for this parameter is already in use at this point; please choose a different name
+U.h:12:              at 'other': Here is something else with the same name
+V.h:4: *****  ERROR at 'LIMIT': This name is already defined within this package
+U.h:16:              at 'LIMIT': Here is the other item with the same name
+V.h:6: *****  ERROR at 'SharedError': This error has already been declared within this package
+U.h:14:              at 'SharedError': Here is the other declaration
+T.h:2: *****  ERROR at 'helper': This symbol appears more than once as a 'from' symbol in this renaming clause
+T.h:2: *****  ERROR at 'other': The 'to' symbol happens to be the same as the name of a built-in primitive function; please select a different symbol
+V.h:6: *****  ERROR at 'SharedError': The name to be used for this error already names a different error in this package
+U.h:14:              at 'SharedError': Here is the other error with the same name
+T.h:1:              at 'T': The naming conflict was detected within this package
+T.h:3: *****  ERROR at 'V': This package appears more than once in the 'uses' clause
+T.h:4:              at 'V': Here is the other occurrence
+V.h:6: *****  ERROR at 'SharedError': The name to be used for this error already names a different error in this package
+U.h:14:              at 'SharedError': Here is the other error with the same name
+T.h:1:              at 'T': The naming conflict was detected within this package
+T.h:7: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.h:8: *****  ERROR at 'intToDouble': This item happens to have the same name as that of a built-in primitive function; please select a different name
+T.h:9: *****  ERROR at 'LIMIT': This name is already defined within this package
+U.h:16:              at 'LIMIT': Here is the other item with the same name
+T.h:12: *****  ERROR at 'E1': This error has already been declared within this package
+T.h:11:              at 'E1': Here is the other declaration
+T.h:13: *****  ERROR at 'SharedError': This error has already been declared within this package
+U.h:14:              at 'SharedError': Here is the other declaration
+T.h:16: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.h:18: *****  ERROR at 'g': This name is already defined within this package
+T.h:17:              at 'g': Here is the other item with the same name
+T.h:19: *****  ERROR at 'doubleToInt': This item happens to have the same name as that of a built-in primitive function; please select a different name
+T.h:21: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.h:23: *****  ERROR at 'posInf': This item happens to have the same name as that of a built-in primitive function; please select a different name
+T.h:25: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.h:27: *****  ERROR at 'f': This name is already defined within this package
+T.h:26:              at 'f': Here is the other item with the same name
+T.h:28: *****  ERROR at 'f': This name is already defined within this package
+T.h:26:              at 'f': Here is the other item with the same name
+T.h:30: *****  ERROR at 'ptrToBool': This item happens to have the same name as that of a built-in primitive function; please select a different name
+T.h:32: *****  ERROR at 'helper2': This name is already defined within this package
+U.h:11:              at 'helper': Here is the other item with the same name
+T.h:33: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.h:35: *****  ERROR at 'iIsZero': This item happens to have the same name as that of a built-in primitive function; please select a different name
+T.h:42: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.h:45: *****  ERROR at 'negInf': This item happens to have the same name as that of a built-in primitive function; please select a different name
+T.k:3: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.k:6: *****  ERROR at 'E1': This error has already been declared within this package
+T.h:11:              at 'E1': Here is the other declaration
+T.k:9: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.k:12: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.k:21: *****  ERROR at 'f': There are two definitions of this function
+T.k:19:              at 'f': Here is the other definition
+T.h:29: *****  ERROR at 'ext': External functions must not have definitions in the code file
+T.k:23:              at 'ext': Here is a definition
+T.k:27: *****  ERROR at 'intToDouble': This name is already defined within this package
+T.h:8:              at 'intToDouble': Here is the other item with the same name
+T.k:29: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.h:25: *****  ERROR at 'A': The code file is missing a definition for this function
+T.h:27: *****  ERROR at 'f': The code file is missing a definition for this function
+T.h:30: *****  ERROR at 'ptrToBool': The code file is missing a definition for this function
+T.h:31: *****  ERROR at 'notDefined': The code file is missing a definition for this function
+T.h:32: *****  ERROR at 'helper2': The code file is missing a definition for this function
+T.k:14: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.k:16: *****  ERROR at 'A': This name is already defined within this package
+T.h:6:              at 'A': Here is the other item with the same name
+T.k:39: *****  ERROR at 'C': There must not be multiple behaviors for any class
+T.k:31:              at 'C': Here is another behavior for this class
+T.k:43: *****  ERROR at 'Nope': There is no corresponding class with this name
+T.k:45: *****  ERROR at 'I': The name used here must match the name of a class
+T.h:37:              at 'I': Here is another item with the same name which is not a class
+T.h:52: *****  ERROR at 'a': A field with this name already exists in this class
+T.h:51:              at 'a': Here is the other field
+T.h:53: *****  ERROR at 'posInf': This field happens to have the same name as that of a built-in primitive function; please select a different name
+T.h:54: *****  ERROR at 'negZero': This field happens to have the same name as that of a built-in primitive function; please select a different name
+T.h:64: *****  ERROR at 'a': A field with this name already exists in this class
+T.h:52:              at 'a': Here is the other field
+T.k:34: *****  ERROR at 'm': Another method with the same selector already exists in this class
+T.k:32:              at 'm': Here is the other method
+T.h:57: *****  ERROR at 'm': A method prototype with this selector already exists in this class
+T.h:56:              at 'm': Here is the other method prototype
+T.h:58: *****  ERROR at 'n': There is no method for this method prototype
+T.h:59: *****  ERROR at 'iNotZero': There is no method for this method prototype
+T.k:36: *****  ERROR at 'extra': There is no method prototype for this method
+T.h:40: *****  ERROR at 'm': A message with this selector already exists in this interface
+T.h:39:              at 'm': Here is the other message
+U.h:5: *****  ERROR at 'other': The name you have chosen for this parameter is already in use at this point; please choose a different name
+U.h:12:              at 'other': Here is something else with the same name
+U.h:5: *****  ERROR at 'other': The name you have chosen for this parameter is already in use at this point; please choose a different name
+U.h:12:              at 'other': Here is something else with the same name
+U.h:5: *****  ERROR at 'other': The name you have chosen for this parameter is already in use at this point; please choose a different name
+U.h:12:              at 'other': Here is something else with the same name
+T.h:52: *****  ERROR at 'a': The name you have chosen for this field is already in use at this point; please choose a different name
+T.h:51:              at 'a': Here is something else with the same name
+T.h:53: *****  ERROR at 'posInf': The name you have chosen for this field is already in use at this point; please choose a different name
+T.h:23:              at 'posInf': Here is something else with the same name
+U.h:5: *****  ERROR at 'other': The name you have chosen for this parameter is already in use at this point; please choose a different name
+U.h:12:              at 'other': Here is something else with the same name
+T.h:52: *****  ERROR at 'a': The name you have chosen for this field is already in use at this point; please choose a different name
+T.h:51:              at 'a': Here is something else with the same name
+T.h:53: *****  ERROR at 'posInf': The name you have chosen for this field is already in use at this point; please choose a different name
+T.h:23:              at 'posInf': Here is something else with the same name
+T.h:64: *****  ERROR at 'a': The name you have chosen for this field is already in use at this point; please choose a different name
+T.h:51:              at 'a': Here is something else with the same name
+U.h:5: *****  ERROR at 'other': The name you have chosen for this parameter is already in use at this point; please choose a different name
+U.h:12:              at 'other': Here is something else with the same name
+
+**********  66 errors detected!  **********

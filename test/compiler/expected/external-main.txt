@@ -1,0 +1,3 @@
+T.h:3: *****  ERROR at 'main': The 'main' function must not be 'external'
+
+**********  1 error detected!  **********
