@@ -96,6 +96,7 @@ function createStub() {
     SnippetString: record("value"),
     RelativePattern: record("baseUri", "pattern"),
     Location: record("uri", "range"),
+    TextEdit: { replace: (range, newText) => ({ range, newText }) },
     Diagnostic: record("range", "message", "severity"),
     DiagnosticRelatedInformation: record("location", "message"),
     Hover: record("contents", "range"),

@@ -8,6 +8,7 @@ import {
   SPECIAL_TYPES,
 } from "../constants/kplStatements";
 import { FunctionProto } from "../parsers/kpl/compiler/ast";
+import { keywords } from "../parsers/kpl/compiler/lexer";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { completionsAt } from "../parsers/kpl/completion";
 import { Named, signatureOf } from "../parsers/kpl/program";
@@ -25,6 +26,9 @@ const COMPLETION_KINDS = new Map<Op, vscode.CompletionItemKind>([
   [Op.CONST_DECL, vscode.CompletionItemKind.Constant],
   [Op.ERROR_DECL, vscode.CompletionItemKind.Event],
 ]);
+
+/** What a type can start with, besides a name. */
+const TYPE_KEYWORDS = ["ptr", "array", "record", "function"];
 
 export class KPLCompletionProvider implements vscode.CompletionItemProvider {
   constructor(private readonly service: KplLanguageService) {}
@@ -46,6 +50,7 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       this.addBlockCompletions(items);
       this.addTypeCompletions(items, false);
       this.addSpecialStatementCompletions(items);
+      this.addOtherKeywords(items);
       return items;
     }
 
@@ -71,10 +76,12 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       }
     } else if (context === "type") {
       this.addTypeCompletions(items, true);
+      this.addOtherKeywords(items, TYPE_KEYWORDS);
     } else if (context === "any") {
       this.addBlockCompletions(items);
       this.addTypeCompletions(items, false);
       this.addSpecialStatementCompletions(items);
+      this.addOtherKeywords(items);
     }
     return items;
   }
@@ -168,6 +175,22 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       );
       completion.insertText = new vscode.SnippetString(statement.snippet);
       completion.sortText = `3-${statement.keyword}`;
+      items.push(completion);
+    }
+  }
+
+  /** The keywords that are not offered yet, such as "return". */
+  private addOtherKeywords(
+    items: vscode.CompletionItem[],
+    words = keywords
+  ): void {
+    const offered = new Set(items.map(({ label }) => label));
+    for (const keyword of words.filter((word) => !offered.has(word))) {
+      const completion = new vscode.CompletionItem(
+        keyword,
+        vscode.CompletionItemKind.Keyword
+      );
+      completion.sortText = `3-${keyword}`;
       items.push(completion);
     }
   }

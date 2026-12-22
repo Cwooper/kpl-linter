@@ -79,6 +79,10 @@
     "configurationDefaults": {
       "[blitz-asm]": {
         "editor.tabSize": 8
+      },
+      "[kpl]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
       }
     }
   },

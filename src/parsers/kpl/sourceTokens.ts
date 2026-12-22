@@ -32,24 +32,57 @@ export const OPENERS = new Map(
   [...ENDS.values()].map(({ end, opener }) => [end, opener])
 );
 
-const CLOSERS = new Set([...ENDS.values()].map(({ end }) => end));
-
 /** Before "function" when it is a type and has no "endFunction". */
 const BEFORE_FUNCTION_TYPE = new Set([Op.TO, Op.OF, Op.COLON, Op.RETURNS]);
+
+/** What cannot be inside of a routine, besides the next one. */
+const AFTER_ROUTINES = new Set([Op.BEHAVIOR, Op.END_BEHAVIOR, Op.END_CODE]);
 
 export interface Block {
   /** Such as the "if". */
   readonly token: Token;
   /** Such as "endIf". */
   readonly closer: string;
+  /** The place of "token" in the file's tokens. */
+  readonly at: number;
+  /** The block around it. */
+  readonly outer: Block | undefined;
 }
 
-/** The tokens of one file, for looking around an error. */
+/** A function or method, but not a closure. */
+export interface Routine {
+  /** The place of the "function" or "method". */
+  readonly start: number;
+  /** The place of what ends it, or else of what cannot be inside of it. */
+  readonly end: number;
+}
+
+export interface Comment {
+  readonly start: number;
+  /** Without the white space at the end of the line, for a "--" comment. */
+  readonly end: number;
+}
+
+/**
+ * The tokens of one file, and what lies around and between them.  This makes
+ * sense of files with errors as well, unlike the parser.
+ */
 export class SourceTokens {
   readonly tokens: readonly Token[];
+  /** The innermost open block before each token and the end of the file. */
+  private blocks: (Block | undefined)[] | undefined;
 
-  /** "text" has one character per byte, as the compiler counts them. */
-  constructor(readonly file: string, readonly text: string) {
+  /**
+   * "text" is ASCII.  A caller replaces any other characters so that the
+   * offsets are the ones it needs: in bytes, or as in the editor.
+   * "functionTypes" are the offsets of the words "function" that are types; it
+   * takes a parser to know them all.
+   */
+  constructor(
+    readonly file: string,
+    readonly text: string,
+    private readonly functionTypes?: ReadonlySet<number>
+  ) {
     this.tokens = tokenize(file, text);
   }
 
@@ -97,38 +130,66 @@ export class SourceTokens {
 
   /** The blocks that are open before a token, the innermost last. */
   openBlocks(before: number): Block[] {
-    const open: (Block & { end: Op })[] = [];
-    const closeDownTo = (type: Op) => {
-      while (open.length && open[open.length - 1].token.type !== type) {
-        open.pop();
-      }
-    };
-    for (let i = 0; i < before; i++) {
-      const token = this.tokens[i];
-      const block = ENDS.get(token.type);
-      if (block) {
-        if (token.type === Op.FUNCTION) {
-          if (BEFORE_FUNCTION_TYPE.has(this.type(i - 1))) {
-            continue;
-          } else if (this.isNamedFunction(i)) {
-            open.length = 0; // It cannot be inside of anything.
-          }
-        } else if (token.type === Op.METHOD) {
-          closeDownTo(Op.BEHAVIOR);
-        } else if ([Op.CLASS, Op.INTERFACE, Op.BEHAVIOR].includes(token.type)) {
-          open.length = 0;
-        }
-        open.push({ token, closer: block.closer, end: block.end });
-      } else if (CLOSERS.has(token.type)) {
-        for (let n = open.length - 1; n >= 0; n--) {
-          if (open[n].end === token.type) {
-            open.length = n;
-            break;
-          }
-        }
-      }
+    const open: Block[] = [];
+    for (let b = this.innermostBlock(before); b; b = b.outer) {
+      open.push(b);
     }
-    return open;
+    return open.reverse();
+  }
+
+  /** The last of "openBlocks". */
+  innermostBlock(before: number): Block | undefined {
+    this.blocks ??= this.findBlocks();
+    return this.blocks[Math.min(before, this.tokens.length)];
+  }
+
+  private findBlocks(): (Block | undefined)[] {
+    const blocks: (Block | undefined)[] = [undefined];
+    let open: Block | undefined;
+    /** How many blocks each token would end, to not look for one in vain. */
+    const waiting = new Map<Op | undefined, number>();
+    const count = (block: Block, by: 1 | -1) => {
+      const end = ENDS.get(block.token.type)?.end;
+      waiting.set(end, (waiting.get(end) ?? 0) + by);
+      return end;
+    };
+    this.tokens.forEach((token, at) => {
+      const { type } = token;
+      const ends = ENDS.get(type);
+      if (ends && !this.isFunctionType(at)) {
+        if (
+          this.isNamedFunction(at) ||
+          [Op.CLASS, Op.INTERFACE, Op.BEHAVIOR].includes(type)
+        ) {
+          open = undefined; // It cannot be inside of anything.
+          waiting.clear();
+        } else if (type === Op.METHOD) {
+          while (open && open.token.type !== Op.BEHAVIOR) {
+            count(open, -1);
+            open = open.outer;
+          }
+        }
+        open = { token, closer: ends.closer, at, outer: open };
+        count(open, 1);
+      } else if (waiting.get(type)) {
+        let ended: Op | undefined;
+        while (open && ended !== type) {
+          ended = count(open, -1);
+          open = open.outer;
+        }
+      }
+      blocks.push(open);
+    });
+    return blocks;
+  }
+
+  /** Whether the word "function" is a type and has no "endFunction". */
+  isFunctionType(i: number): boolean {
+    return (
+      this.type(i) === Op.FUNCTION &&
+      (this.functionTypes?.has(this.tokens[i].start) ??
+        BEFORE_FUNCTION_TYPE.has(this.type(i - 1)))
+    );
   }
 
   /** Whether a block has a part such as "else" before a token. */
@@ -148,6 +209,82 @@ export class SourceTokens {
       this.type(i + 1) === Op.ID &&
       this.startsLine(i)
     );
+  }
+
+  /**
+   * Whether a token starts a function or method, and not a closure.  The name
+   * may be a keyword by mistake.
+   */
+  startsRoutine(i: number): boolean {
+    return (
+      this.type(i) === Op.METHOD ||
+      (this.type(i) === Op.FUNCTION && /^\w/.test(this.textAt(i + 1)))
+    );
+  }
+
+  /**
+   * The routine that a token is in.  The end may be the "endFunction" of a
+   * closure that the token is in as well.
+   */
+  routineAt(i: number): Routine | undefined {
+    let start = i;
+    while (start >= 0 && !this.startsRoutine(start)) {
+      start--;
+    }
+    if (start < 0) {
+      return undefined;
+    }
+    const closer = ENDS.get(this.type(start))?.end;
+    let end = i + 1;
+    while (
+      end < this.tokens.length &&
+      this.type(end) !== closer &&
+      !this.startsRoutine(end) &&
+      !AFTER_ROUTINES.has(this.type(end))
+    ) {
+      end++;
+    }
+    return { start, end };
+  }
+
+  /** The comments between a token, or the end of the file, and the one before. */
+  commentsBefore(i: number): Comment[] {
+    const comments: Comment[] = [];
+    const end = this.tokens[i]?.start ?? this.text.length;
+    let at = this.tokens[i - 1]?.end ?? 0;
+    while (at < end) {
+      const start = at;
+      if (this.text.startsWith("--", at)) {
+        const lineEnd = this.text.indexOf("\n", at);
+        at = lineEnd < 0 ? end : lineEnd;
+        const { length } = this.text.slice(start, at).trimEnd();
+        comments.push({ start, end: start + length });
+      } else if (this.text.startsWith("/*", at)) {
+        at = this.endOfBlockComment(at);
+        comments.push({ start, end: at });
+      } else {
+        at++;
+      }
+    }
+    return comments;
+  }
+
+  /** They nest. */
+  private endOfBlockComment(start: number): number {
+    let depth = 0;
+    let at = start;
+    do {
+      if (this.text.startsWith("/*", at)) {
+        depth++;
+        at += 2;
+      } else if (this.text.startsWith("*/", at)) {
+        depth--;
+        at += 2;
+      } else {
+        at++;
+      }
+    } while (depth > 0 && at < this.text.length);
+    return at;
   }
 }
 

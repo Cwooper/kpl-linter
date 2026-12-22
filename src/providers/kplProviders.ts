@@ -1,5 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { formatKpl } from "../formatters/kplFormatter";
+import { FormatOptions } from "../formatters/kplLayout";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import {
   definitionAt,
@@ -100,5 +102,45 @@ export class KplOutlineProvider implements vscode.DocumentSymbolProvider {
     };
     const file = path.basename(document.uri.fsPath);
     return outlineOf(analysis, file).map(toSymbol);
+  }
+}
+
+/**
+ * From the settings, and not from the options that VS Code passes along: those
+ * are what "editor.detectIndentation" guesses from each file, so the files of
+ * one package would come out with levels of 2, 3, and 6 spaces.
+ */
+function formatOptionsFor(document: vscode.TextDocument): FormatOptions {
+  const editor = vscode.workspace.getConfiguration("editor", document);
+  // Settings come as they were written, such as "4" for 4.  These are the
+  // rules that VS Code has for them.
+  const widthOf = (name: string) => {
+    const width = Math.trunc(Number(editor.get(name)));
+    return width ? Math.min(Math.max(width, 1), 100) : undefined;
+  };
+  const insertSpaces = editor.get<boolean | string>("insertSpaces", true);
+  return {
+    // The first is "tabSize" by default.
+    tabSize: widthOf("indentSize") ?? widthOf("tabSize") ?? 2,
+    insertSpaces: insertSpaces !== "false" && !!insertSpaces,
+  };
+}
+
+export class KplFormattingProvider
+  implements vscode.DocumentFormattingEditProvider
+{
+  provideDocumentFormattingEdits(
+    document: vscode.TextDocument
+  ): vscode.TextEdit[] {
+    return formatKpl(document.getText(), formatOptionsFor(document)).map(
+      ({ start, end, text }) =>
+        vscode.TextEdit.replace(
+          new vscode.Range(
+            document.positionAt(start),
+            document.positionAt(end)
+          ),
+          text
+        )
+    );
   }
 }

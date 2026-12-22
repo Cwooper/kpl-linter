@@ -10,6 +10,7 @@ import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
 import { KplLanguageService } from "./providers/kplLanguageService";
 import {
   KplDefinitionProvider,
+  KplFormattingProvider,
   KplHoverProvider,
   KplOutlineProvider,
 } from "./providers/kplProviders";
@@ -31,6 +32,10 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerDocumentSymbolProvider(
       "kpl",
       new KplOutlineProvider(kpl)
+    ),
+    vscode.languages.registerDocumentFormattingEditProvider(
+      "kpl",
+      new KplFormattingProvider()
     )
   );
 
