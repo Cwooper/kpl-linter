@@ -10,6 +10,8 @@ const { diagnosticsOf } = require(`${KPL}/diagnostics`);
 const { definitionAt, hoverAt, outlineOf } = require(`${KPL}/features`);
 const { SourceText } = require(`${KPL}/sourceText`);
 const { closestName } = require(`${KPL}/spelling`);
+const { allCases } = require("./compiler/cases");
+const { mutateCase } = require("./compiler/mutate");
 
 const ZOO = {};
 for (const name of fs.readdirSync(path.join(__dirname, "fixtures"))) {
@@ -102,6 +104,111 @@ test("a missing end refers back to what it should end", () => {
   const [{ span, message }] = missing.related;
   assert.equal(message, "The 'if' statement starts here");
   assert.equal(files["Zoo.k"].slice(span.start, span.end), "if");
+});
+
+test("one mistake is one error, at the place the compiler names first", () => {
+  const cases = [
+    // Without the end of a routine, the rest of the file makes no sense.
+    ["Zoo.k", "return sum\n    endFunction", "return sum", "behavior"],
+    ["Zoo.k", "return self\n      endMethod", "return self", "method"],
+    ["Zoo.k", "endWhile", "endwhile", "endwhile"],
+    ["Zoo.k", "endIf", "end if", "end"],
+    ["Zoo.k", "endIf", "endWhile", "endWhile"],
+    ["Zoo.k", "while first", "whlie first", "whlie"],
+    ["Zoo.k", "total > MAX_ANIMALS", "total = MAX_ANIMALS", "="],
+    ["Zoo.k", "total: int", "total int", "total"],
+    ["Zoo.k", ") returns int", ") returs int", "returs"],
+    ["Zoo.k", "init (n: int)", "init n: int)", "init"],
+    ["Zoo.h", "\n  functions\n", "\n", "("],
+    // Past an error in an expression, its type is not known.
+    ["Zoo.k", "first.legs", "first.lges", "lges"],
+    ["Zoo.k", "cages [0]", "cagse [0]", "cagse"],
+    ["Zoo.k", "[MAX_ANIMALS]", "[MAX_ANIMLAS]", "MAX_ANIMLAS"],
+    // The declaration is misspelled, or a parameter has the wrong type.
+    ["Zoo.k", "sum: int = 0", "smu: int = 0", "sum"],
+    ["Zoo.k", "method feed", "method fede", "fede"],
+    ["Zoo.k", "init (n: int)", "init (n: bool)", "n"],
+    ["Zoo.h", "      feed ()\n", "", "feed"],
+  ];
+  for (const [file, from, to, at] of cases) {
+    const files = edited(file, from, to);
+    const found = errors(files).map(([text]) => text);
+    assert.deepEqual(found, [at], `${from} -> ${to}`);
+  }
+});
+
+test("a name that is wrong again in a function is part of the first error", () => {
+  const files = edited("Zoo.k", "sum: int = 0", "legCount: int = 0");
+  files["Zoo.k"] = files["Zoo.k"].replace("legs = n", "legs = sum");
+  const undefinedNames = diagnosticsOf(analyze(files)).filter(
+    ({ span }) => files["Zoo.k"].slice(span.start, span.end) === "sum"
+  );
+  // Another function is another mistake.
+  assert.equal(undefinedNames.length, 2);
+  assert.equal(undefinedNames[0].related.length, 2);
+  assert.equal(undefinedNames[1].related.length, 0);
+});
+
+test("separate mistakes are all shown", () => {
+  const cases = [
+    // In two functions: one that is taken for the end of the other's block,
+    // one that is before a missing end, and one after it.
+    [
+      ["endIf\n", "\n"],
+      ["endWhile\n", "\n"],
+      ["endFunction", "endFunction"],
+    ],
+    [
+      ["a = a.init", "a = = a.init"],
+      ["endWhile\n", "\n"],
+      ["=", "endFunction"],
+    ],
+    [
+      ["throw ZooFull (total)", "throw"],
+      ["legs = n", "legs n"],
+      ["endIf", "legs"],
+    ],
+    // In one function.
+    [
+      ["a = a.init", "a a.init"],
+      ["endIf\n", "\n"],
+      ["a", "endFunction"],
+    ],
+    [
+      ["sum = sum +", "sum = sum + +) "],
+      ["return sum", "return"],
+      [")", "endFunction"],
+    ],
+    [
+      ["countLegs (a)", "countLegs ()"],
+      ["throw ZooFull (total)", "smu = 1"],
+      ["countLegs", "smu"],
+    ],
+  ];
+  for (const [[from, to], [from2, to2], expected] of cases) {
+    const files = edited("Zoo.k", from, to);
+    files["Zoo.k"] = files["Zoo.k"].replace(from2, to2);
+    const found = errors(files).map(([text]) => text);
+    assert.deepEqual(found.sort(), expected.sort(), `${to}, ${to2}`);
+  }
+});
+
+test("a program with errors never looks correct", () => {
+  for (const testCase of allCases().filter(({ files }) => files["T.k"])) {
+    for (let seed = 0; seed < 8; seed++) {
+      const { files, unsafe } = mutateCase(testCase, seed);
+      const analysis = new Analysis({
+        packageName: "T",
+        unsafe,
+        readFile: (name) => files[name],
+      });
+      assert.equal(
+        diagnosticsOf(analysis).length > 0,
+        analysis.state.reports.length > 0,
+        `${testCase.name}, seed ${seed}`
+      );
+    }
+  }
 });
 
 test("a syntax error does not hide errors in other functions", () => {

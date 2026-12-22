@@ -1,0 +1,206 @@
+import type { Analysis } from "./analysis";
+import { keywords, initScanner, Token } from "./compiler/lexer";
+import { parseCode, parseHeader } from "./compiler/parser";
+import { CompilerStopped } from "./compiler/reporting";
+import { resetState } from "./compiler/state";
+import { Op } from "./compiler/symbols";
+import { SourceTokens, sourceTokens } from "./sourceTokens";
+import { closestName } from "./spelling";
+
+/** After this many mistakes in one file, the rest of the errors can wait. */
+const MAX_MISTAKES = 10;
+
+interface Repair {
+  /** The text with one mistake undone. */
+  readonly text: string;
+  /** The offset in the original file for one in "text". */
+  readonly origin: (offset: number) => number;
+  /** Where the parser finds the next mistake; undefined if there is none. */
+  readonly next: Token | undefined;
+}
+
+/**
+ * Which syntax errors in a file are mistakes, and not the result of an earlier
+ * one, as the offsets of their tokens.
+ *
+ * The first error always is one.  To find the next, this undoes the first with
+ * a small change to the text, whichever lets the parser get furthest, and
+ * parses again.  "last" is the last error that is in question.
+ */
+export function syntaxMistakes(
+  analysis: Analysis,
+  file: string,
+  last: number
+): Set<number> {
+  const { text } = sourceTokens(analysis, file);
+  const mistakes = new Set<number>();
+  let current = repaired(file, text, (offset) => offset);
+  let line = -1;
+  while (current.next && mistakes.size < MAX_MISTAKES) {
+    const at = current.origin(current.next.start);
+    // Of two errors on a line, the second can wait until the first is gone.
+    const lineOfAt = text.lastIndexOf("\n", at - 1);
+    if (lineOfAt !== line) {
+      mistakes.add(at);
+    }
+    line = lineOfAt;
+    const better = at < last ? repair(file, current, last) : undefined;
+    if (!better) {
+      break;
+    }
+    current = better;
+  }
+  return mistakes;
+}
+
+function repaired(
+  file: string,
+  text: string,
+  origin: (offset: number) => number
+): Repair {
+  return { text, origin, next: firstSyntaxError(file, text) };
+}
+
+function firstSyntaxError(file: string, text: string): Token | undefined {
+  const state = resetState();
+  state.maxErrors = 1;
+  try {
+    if (initScanner(file, text)) {
+      file.endsWith(".h") ? parseHeader() : parseCode();
+    }
+  } catch (e) {
+    if (!(e instanceof CompilerStopped) && !(e instanceof RangeError)) {
+      throw e;
+    }
+  }
+  return state.reports.find(({ kind }) => kind === "syntax")?.token;
+}
+
+/** The best way to undo the next mistake, or undefined if nothing helps. */
+function repair(
+  file: string,
+  current: Repair,
+  last: number
+): Repair | undefined {
+  const { text, origin, next } = current;
+  const error = next as Token;
+  const reach = (r: Repair) => (r.next ? r.origin(r.next.start) : Infinity);
+  let best: Repair | undefined;
+  const line = text.indexOf("\n", error.start);
+  for (const { start, end, by, likely } of changes(
+    new SourceTokens(file, text),
+    error
+  )) {
+    const change = by.length - (end - start);
+    const attempt = repaired(
+      file,
+      text.slice(0, start) + by + text.slice(end),
+      (offset) =>
+        origin(offset < start ? offset : Math.max(start, offset - change))
+    );
+    if (
+      reach(attempt) > Math.max(origin(error.start), best ? reach(best) : -1)
+    ) {
+      best = attempt;
+      const nextLine = line < 0 ? Infinity : origin(line);
+      if (reach(best) > (likely ? nextLine : last)) {
+        break;
+      }
+    }
+  }
+  return best;
+}
+
+interface Change {
+  readonly start: number;
+  readonly end: number;
+  readonly by: string;
+  /** Good enough if the parser gets past the line; others compete. */
+  readonly likely?: boolean;
+}
+
+/** Tokens that the parser stops at, and what was most likely meant. */
+const MEANT = new Map([
+  ["return", "returns"],
+  ["=", "=="],
+  [";", ""],
+  ["{", ""],
+  ["}", ""],
+]);
+
+/** Tokens that people leave out in front of another one. */
+const INSERT_BEFORE = [
+  ...[":", ")", "]", ",", "=", "of", "to", "(", "()", ".", "}", ";"],
+  ...["x", "int", ": int", "x:", "x: int", "= 1", "+", "endRecord"],
+];
+
+/** The same, at the start of a line. */
+const INSERT_AT_LINE_START = [
+  ...["if", "while", "for", "switch", "do", "try", "var", "method"],
+  ...["function", "fields", "methods", "superclass Object", "endFunction"],
+];
+
+/** Ways to undo the mistake that caused an error, the most likely first. */
+function* changes(source: SourceTokens, error: Token): Iterable<Change> {
+  const at = source.indexOf(error);
+  const { tokens, text } = source;
+  const replace = (from: number, to: number, by: string): Change => ({
+    start: tokens[from]?.start ?? text.length,
+    end: tokens[to]?.end ?? text.length,
+    by: ` ${by} `,
+  });
+  const insert = (i: number, by: string): Change => {
+    const start = tokens[i]?.start ?? text.length;
+    return { start, end: start, by: ` ${by} ` };
+  };
+  const lines = [...new Set([at, at - 1].map((i) => source.lineStart(i)))];
+
+  const meant = MEANT.get(source.textAt(at));
+  if (meant !== undefined) {
+    yield { ...replace(at, at, meant), likely: true };
+  }
+  for (let i = at + 1; i > at - 8; i--) {
+    if (/^end$/i.test(source.textAt(i)) && !source.startsLine(i + 1)) {
+      yield replace(i, i + 1, `end${capitalized(source.textAt(i + 1))}`);
+    }
+    for (const keyword of closeKeywords(source, i)) {
+      yield replace(i, i, keyword);
+    }
+  }
+  if (source.textAt(at) === "==") {
+    yield replace(at, at, "=");
+  }
+  const closer = source.openBlocks(at).pop()?.closer;
+  if (closer) {
+    yield insert(at, closer);
+    yield insert(source.lineStart(at), closer);
+    yield replace(at, at, closer);
+  }
+  for (const i of [at, at - 1, at + 1, at - 2]) {
+    if (tokens[i]) {
+      yield replace(i, i, "");
+    }
+  }
+  for (const by of INSERT_BEFORE) {
+    yield insert(at, by);
+    yield insert(at + 1, by);
+  }
+  for (const line of lines) {
+    for (const by of INSERT_AT_LINE_START) {
+      yield insert(line, by);
+    }
+    yield replace(line, source.lineEnd(line), "");
+  }
+}
+
+/** The keywords that a name may be a misspelling of. */
+function closeKeywords(source: SourceTokens, i: number): string[] {
+  const word = source.textAt(i);
+  return source.type(i) === Op.ID && word.length > 1
+    ? keywords.filter((k) => closestName(word, [k]))
+    : [];
+}
+
+function capitalized(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}

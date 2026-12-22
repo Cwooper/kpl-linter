@@ -10,6 +10,7 @@ import {
 import { Report } from "./compiler/reporting";
 import type { CompilerState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
+import { Problem, withoutFollowOns } from "./followOn";
 import { expressionType, membersOf, typeNames, variableNames } from "./program";
 import { closestName } from "./spelling";
 
@@ -39,17 +40,15 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   const { state } = analysis;
   const root = analysis.options.packageName;
   const printed = state.stoppedAt ?? state.reports.length;
-  const drafts: Draft[] = [];
-  let current: Draft | undefined;
+  const problems: Problem[] = [];
+  let problem: Problem | undefined;
 
   state.reports.forEach((report, i) => {
     if (isFollowUp(report)) {
-      if (current) {
-        addFollowUp(current, report, analysis);
-      }
+      problem?.details.push(report);
       return;
     }
-    current = undefined;
+    problem = undefined;
     if (i >= printed && !isHeldBack(report, analysis)) {
       return;
     }
@@ -57,11 +56,20 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
     if (!span) {
       return;
     }
-    const previous = drafts[drafts.length - 1];
+    const previous = problems[problems.length - 1];
     if (previous && isSameCharacter(previous, span, report)) {
       return;
     }
-    current = {
+    problem = { report, details: [], span, repeats: [] };
+    problems.push(problem);
+  });
+
+  const drafts: Draft[] = [];
+  for (const { report, details, span, repeats } of withoutFollowOns(
+    problems,
+    analysis
+  )) {
+    const current: Draft = {
       span,
       message: messageOf(report, span, analysis),
       severity: "error",
@@ -78,8 +86,15 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       const message = "The compiler reports this here, at the constant";
       current.related.push({ span: constant, message });
     }
+    for (const detail of details) {
+      addFollowUp(current, detail, analysis);
+    }
+    for (const repeat of repeats) {
+      const message = `'${report.token.value}' is also used here`;
+      current.related.push({ span: repeat, message });
+    }
     drafts.push(current);
-  });
+  }
 
   for (const file of analysis.fileNames) {
     if (analysis.source(file)?.hasCarriageReturns) {
@@ -214,7 +229,11 @@ function spanOfReport(report: Report, analysis: Analysis): Span | undefined {
 }
 
 /** The compiler reports each byte of a character that is not ASCII. */
-function isSameCharacter(previous: Draft, span: Span, report: Report): boolean {
+function isSameCharacter(
+  previous: Problem,
+  span: Span,
+  report: Report
+): boolean {
   return ILLEGAL_BYTE.test(report.message) && sameSpan(previous.span, span);
 }
 

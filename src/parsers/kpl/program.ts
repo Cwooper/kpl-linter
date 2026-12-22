@@ -176,6 +176,37 @@ export function routineAt(
   return found;
 }
 
+/** The routine that a token is in. */
+export function routineOf(
+  token: Token,
+  state: CompilerState
+): MethOrFunction | undefined {
+  return routineAt(state, extractFileIndex(token), token.start);
+}
+
+/** The node that the parser made at a token. */
+export function nodeAt(
+  token: Token,
+  op: Op,
+  state: CompilerState
+): AstNode | undefined {
+  return state.parsedNodes.find((n) => n.op === op && n.tokn === token);
+}
+
+/** The class that declares a method. */
+export function classOf(
+  proto: MethodProto,
+  state: CompilerState
+): ClassDef | undefined {
+  return state.parsedNodes.find((node) => {
+    let p = node.op === Op.CLASS_DEF ? (node as ClassDef).methodProtos : null;
+    while (p && p !== proto) {
+      p = p.next;
+    }
+    return !!p;
+  }) as ClassDef | undefined;
+}
+
 /** Parameters, variables, and for a method the fields and type parameters. */
 export function localNames(routine: MethOrFunction): Named[] {
   const names = [...fieldsOf(routine.parmList), ...fieldsOf(routine.locals)];
@@ -192,14 +223,18 @@ export function localNames(routine: MethOrFunction): Named[] {
 }
 
 /** Empty if the file ends before the name. */
-function selectorOf({ selector }: MethodProto | Method): string {
+function selectorOf({ selector }: MethodProto | Method | SendExpr): string {
   return ((selector as string | null) ?? "").replace("_prefix_", "");
 }
 
-/** Empty for a closure, and if the file ends before the name. */
+/** Empty for a node without a name, and if the file ends before the name. */
 export function nameOf(node: AstNode): string {
-  if (node.op === Op.METHOD || node.op === Op.METHOD_PROTO) {
-    return selectorOf(node as MethodProto | Method);
+  if (
+    node.op === Op.METHOD ||
+    node.op === Op.METHOD_PROTO ||
+    node.op === Op.SEND_EXPR
+  ) {
+    return selectorOf(node as MethodProto | Method | SendExpr);
   } else if (node.op === Op.HEADER) {
     return (node as unknown as { packageName: string }).packageName;
   }
@@ -303,7 +338,9 @@ function methodSignature(node: MethodProto | Method): string {
   }
   const fix =
     kind === Op.INFIX ? "infix " : kind === Op.PREFIX ? "prefix " : "";
-  return `method ${fix}${nameOf(node)} ${parameters(parmList)}${returns(retType)}`;
+  return `method ${fix}${nameOf(node)} ${parameters(parmList)}${returns(
+    retType
+  )}`;
 }
 
 function parameters(first: Parameter): string {
