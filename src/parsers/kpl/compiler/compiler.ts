@@ -48,8 +48,6 @@ export interface CompileOptions {
   packageName: string;
   /** The compiler's "-unsafe" option. */
   unsafe: boolean;
-  /** Extension of the code file.  The original compiler used "c". */
-  codeExtension?: string;
   /**
    * Check what could be parsed even where the compiler stops, so that names
    * and types are known in a file with syntax errors.  See "stoppedAt".
@@ -131,7 +129,7 @@ function parsePackages(options: CompileOptions): void {
     return parsed ? result : (g.partial as T);
   };
 
-  const codeFileName = `${packageName}.${options.codeExtension ?? "k"}`;
+  const codeFileName = `${packageName}.k`;
   if (initScanner(codeFileName, readFile(codeFileName))) {
     g.code = parseFile(parseCode);
   }

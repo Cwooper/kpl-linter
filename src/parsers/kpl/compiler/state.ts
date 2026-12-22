@@ -59,7 +59,6 @@ export class CompilerState {
   changed = false;
   currentClass: ast.ClassDef = NULL;
   currentHeader: ast.Header = NULL;
-  currentFunOrMeth: ast.MethOrFunction = NULL;
   /** How deep a walk over types is, to stop on recursive types. */
   recursionCounter = 0;
   /** The chain of every offset used so far: 4, 8, 12, ... */
@@ -89,13 +88,7 @@ export class CompilerState {
   basicTypeOfNullType: ast.TypeOfNullType = NULL;
   basicAnyType: ast.AnyType = NULL;
   basicCharArrayPtrType: ast.PtrType = NULL;
-  basicVoidPtrType: ast.PtrType = NULL;
   basicAnyPtrType: ast.PtrType = NULL;
-  constantIntZero: ast.IntConst = NULL;
-  constantIntOne: ast.IntConst = NULL;
-  constantIntMinusOne: ast.IntConst = NULL;
-  constantFalse: ast.BoolConst = NULL;
-  constantTrue: ast.BoolConst = NULL;
 }
 
 export let g = new CompilerState();
@@ -135,16 +128,6 @@ function initializeConstants(): void {
   at(Op.PTR);
   g.basicCharArrayPtrType = new ast.PtrType();
   g.basicCharArrayPtrType.baseType = arrayType;
-  g.basicVoidPtrType = new ast.PtrType();
-  g.basicVoidPtrType.baseType = g.basicVoidType;
   g.basicAnyPtrType = new ast.PtrType();
   g.basicAnyPtrType.baseType = g.basicAnyType;
-
-  g.constantIntZero = new ast.IntConst();
-  g.constantIntOne = new ast.IntConst();
-  g.constantIntOne.ivalue = 1;
-  g.constantIntMinusOne = new ast.IntConst();
-  g.constantIntMinusOne.ivalue = -1;
-  g.constantFalse = new ast.BoolConst(0);
-  g.constantTrue = new ast.BoolConst(1);
 }
