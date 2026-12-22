@@ -110,8 +110,13 @@ function createStub() {
         const collection = new Map();
         collections[name] = collection;
         return {
-          set: (uri, list) => collection.set(path.basename(uri.fsPath), list),
-          clear: () => collection.clear(),
+          set(first, second) {
+            const entries = Array.isArray(first) ? first : [[first, second]];
+            for (const [{ fsPath }, list] of entries) {
+              const name = path.basename(fsPath);
+              list ? collection.set(name, list) : collection.delete(name);
+            }
+          },
           dispose() {},
         };
       },
