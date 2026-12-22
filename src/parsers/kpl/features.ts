@@ -88,6 +88,12 @@ function commentOf(node: AstNode, analysis: Analysis): string {
   }
   const lines = text.split(/\r?\n/);
   const line = text.slice(0, span.start).split("\n").length - 1;
+  // What is above a line is about the names that start it, as in "x, y: int",
+  // and not about a parameter further on.
+  const startOfLine = text.lastIndexOf("\n", span.start - 1) + 1;
+  if (!/^[\s\w,]*$/.test(text.slice(startOfLine, span.start))) {
+    return "";
+  }
   const isComment = (i: number) => /^\s*--/.test(lines[i] ?? "");
 
   let first = line;

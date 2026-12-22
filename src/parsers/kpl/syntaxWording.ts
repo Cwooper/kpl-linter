@@ -7,7 +7,7 @@ import { misspelledKeyword } from "./syntaxMistakes";
 
 export interface Wording {
   readonly message: string;
-  /** What is still open, such as the "if" of a expected "endIf". */
+  /** What is still open, such as the "if" of an expected "endIf". */
   readonly open?: Token;
 }
 

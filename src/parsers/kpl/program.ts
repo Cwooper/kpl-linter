@@ -2,6 +2,7 @@ import {
   Abstract,
   AstNode,
   BoolConst,
+  Catch,
   CharConst,
   ClassDef,
   ConstDecl,
@@ -26,7 +27,8 @@ import {
   Uses,
   VarDecl,
 } from "./compiler/ast";
-import { extractFileIndex, Token } from "./compiler/lexer";
+import { extractFileIndex, Token, tokenize } from "./compiler/lexer";
+import type { Mapping } from "./compiler/mapping";
 import {
   escapeChar,
   escapeString,
@@ -115,18 +117,23 @@ const TYPE_OPS = new Set([Op.CLASS_DEF, Op.INTERFACE, Op.TYPE_DEF]);
 
 /** Everything visible in the whole package, by name. */
 export function packageNames(state: CompilerState): Named[] {
-  const names = new Map<string, AstNode>();
-  const header = state.mainHeader;
-  for (const node of header?.packageMapping?.values() ?? []) {
-    names.set(nameOf(node), node);
-  }
-  return [...names].map(([name, node]) => ({ name, node }));
+  return namesOf(state.mainHeader?.packageMapping);
 }
 
 export function errorNames(state: CompilerState): Named[] {
+  return namesOf(state.mainHeader?.errorMapping);
+}
+
+/** By key, which is not the name in the declaration after a "renaming". */
+function namesOf(
+  mapping: Mapping<string, AstNode> | null | undefined
+): Named[] {
   const names: Named[] = [];
-  for (const node of state.mainHeader?.errorMapping?.values() ?? []) {
-    names.push({ name: node.id, node });
+  if (!mapping) {
+    return names;
+  }
+  for (let node = mapping.getFirst(); node; node = mapping.getNext()) {
+    names.push({ name: mapping.getItsKey() ?? "", node });
   }
   return names;
 }
@@ -156,8 +163,11 @@ export function* variableNames(
   token: Token
 ): Iterable<string> {
   yield* ["null", "self", "true", "false"];
-  const routine = routineOf(token, state);
-  for (const { name } of routine ? localNames(routine) : []) {
+  for (const { name } of localNames(
+    state,
+    extractFileIndex(token),
+    token.start
+  )) {
     yield name;
   }
   for (const named of packageNames(state)) {
@@ -219,19 +229,77 @@ export function classOf(
   }) as ClassDef | undefined;
 }
 
-/** Parameters, variables, and for a method the fields and type parameters. */
-export function localNames(routine: MethOrFunction): Named[] {
-  const names = [...fieldsOf(routine.parmList), ...fieldsOf(routine.locals)];
-  if (routine.op === Op.METHOD) {
-    const cl = (routine as Method).myClass;
-    if (cl) {
-      names.push(...fieldsOf(cl.fields));
-      for (let parm = cl.typeParms; parm; parm = parm.next) {
-        names.push({ name: parm.id, node: parm });
-      }
+/**
+ * What is visible at a byte offset but not in the whole package: parameters,
+ * variables, and in a method the fields and type parameters.
+ */
+export function localNames(
+  state: CompilerState,
+  file: number,
+  offset: number
+): Named[] {
+  const routine = routineAt(state, file, offset);
+  if (!routine) {
+    return [];
+  }
+  const names = [
+    ...catchParameters(state, routine, offset),
+    ...fieldsOf(routine.parmList),
+    ...fieldsOf(routine.locals),
+  ];
+  const cl = routine.op === Op.METHOD ? (routine as Method).myClass : null;
+  return cl
+    ? [...names, ...fieldsOf(cl.fields), ...typeParmsOf(cl.typeParms)]
+    : names;
+}
+
+/** The parameters of each "catch" in a routine that is open at an offset. */
+function catchParameters(
+  state: CompilerState,
+  routine: MethOrFunction,
+  offset: number
+): Named[] {
+  const file = extractFileIndex(routine.tokn);
+  const { start } = routine.tokn;
+  const catches = new Map<number, Catch>();
+  for (const node of state.parsedNodes) {
+    const { tokn } = node;
+    if (
+      node.op === Op.CATCH &&
+      extractFileIndex(tokn) === file &&
+      start < tokn.start &&
+      tokn.start <= offset
+    ) {
+      catches.set(tokn.start - start, node as Catch);
     }
   }
-  return names;
+  if (!catches.size) {
+    return [];
+  }
+  // The nodes do not say where the last "catch" of a "try" ends.
+  const text = state.files[file].bytes
+    .slice(start, offset)
+    .replace(/[\x80-\xff]/g, " "); // As in sourceTokens.
+  const open: Named[][] = [];
+  tokenize("", text).forEach(({ type }, i, tokens) => {
+    if (type === Op.TRY) {
+      open.push([]);
+    } else if (type === Op.END_TRY) {
+      open.pop();
+    } else if (type === Op.CATCH && open.length) {
+      const { parmList } = catches.get(tokens[i + 1]?.start) ?? {};
+      open[open.length - 1] = parmList ? fieldsOf(parmList) : [];
+    }
+  });
+  return open.flat();
+}
+
+export function typeParmsOf(first: TypeParm): Named[] {
+  const parms: Named[] = [];
+  for (let parm = first; parm; parm = parm.next) {
+    parms.push({ name: parm.id, node: parm });
+  }
+  return parms;
 }
 
 /** Empty if the file ends before the name. */
@@ -362,10 +430,7 @@ function parameters(first: Parameter): string {
 }
 
 function typeParameters(first: TypeParm): string {
-  const parms: string[] = [];
-  for (let parm = first; parm; parm = parm.next) {
-    parms.push(signatureOf(parm));
-  }
+  const parms = typeParmsOf(first).map(({ node }) => signatureOf(node));
   return parms.length ? ` [${parms.join(", ")}]` : "";
 }
 

@@ -97,7 +97,7 @@ export class Analysis {
     });
   }
 
-  /** Every file the result depends on, including any that are missing. */
+  /** Whether the result depends on this file, which may be missing. */
   dependsOn(name: string): boolean {
     return this.wanted.has(name);
   }
@@ -137,7 +137,10 @@ export class Analysis {
 
   nameAt(file: string, offset: number): NameAt | undefined {
     const names = this.namesIn(file);
-    return names.find(({ span }) => span.start <= offset && offset <= span.end);
+    return (
+      names.find(({ span }) => span.start <= offset && offset < span.end) ??
+      names.find(({ span }) => span.end === offset)
+    );
   }
 
   private findNames(): Map<string, NameAt[]> {
