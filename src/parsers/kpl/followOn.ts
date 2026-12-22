@@ -93,6 +93,7 @@ const CONSEQUENCES = [
 
 /** What the compiler says next at a token that it has reported already. */
 const SAID_NEXT = [
+  CHAR_WITHOUT_QUOTE,
   UNDEFINED,
   UNUSED,
   NOT_UNDERSTOOD,

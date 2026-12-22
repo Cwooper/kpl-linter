@@ -803,6 +803,49 @@ test("a string that is never closed is marked to the end of its line", () => {
   assert.equal(text, '"x');
 });
 
+test("a string that is never closed is found however long the file is", () => {
+  const rest = "\t\t\tsum = sum + 1\n".repeat(400);
+  const files = edited("Zoo.k", "a at: 1 put: 'x'", 'a at: 1 put: "x');
+  files["Zoo.k"] = files["Zoo.k"].replace("return sum", `${rest}return sum`);
+  assert.deepEqual(errors(files)[0], ['"x', "This string has no closing '\"'"]);
+});
+
+test("a wrong escape is one error, whatever follows it", () => {
+  for (const wrong of ["'\\u00e9'", "'\\qab'", "'\\q'"]) {
+    const found = errors(edited("Zoo.k", "'x'", wrong));
+    assert.equal(found.length, 1, wrong);
+    assert.match(found[0][1], /^This escape does not exist/, wrong);
+  }
+});
+
+test("a mistake in the heading of a method gives no error in the header", () => {
+  for (const to of ["put (food: char)", "put( (food: char)"]) {
+    const found = errors(edited("Zoo.k", "put: (food: char)", to));
+    assert.deepEqual(
+      found.map(([text]) => text),
+      [":"],
+      to
+    );
+  }
+});
+
+test("a hint in a header goes by the new name of what is renamed", () => {
+  const files = edited("Zoo.h", "uses Base", "uses Base renaming Cat to Tiger");
+  files["Base.h"] = ZOO["Base.h"].replace(
+    /endHeader/,
+    "type Cat = int\nendHeader"
+  );
+  const hintFor = (type) => {
+    const header = files["Zoo.h"].replace("number: int", `number: ${type}`);
+    return errors({ ...files, "Zoo.h": header })[0].slice(1);
+  };
+  assert.deepEqual(hintFor("Tigr"), [
+    "There is no type 'Tigr'",
+    "Did you mean 'Tiger'?",
+  ]);
+  assert.deepEqual(hintFor("Catt"), ["There is no type 'Catt'"]);
+});
+
 test("CRLF line endings are one error, and positions stay right", () => {
   const files = edited("Zoo.k", "legs = n\n", "legs = m\n");
   files["Zoo.k"] = files["Zoo.k"].replace(/\n/g, "\r\n");

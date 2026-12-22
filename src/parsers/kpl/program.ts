@@ -125,7 +125,7 @@ export function errorNames(state: CompilerState): Named[] {
 }
 
 /** By key, which is not the name in the declaration after a "renaming". */
-function namesOf(
+export function namesOf(
   mapping: Mapping<string, AstNode> | null | undefined
 ): Named[] {
   const names: Named[] = [];

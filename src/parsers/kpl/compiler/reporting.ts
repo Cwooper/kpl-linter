@@ -116,7 +116,8 @@ export function lexicalError(
 ): void {
   g.errorsDetected++;
   g.lexicalErrors++;
-  if (g.lexicalErrors > g.maxLexicalErrors) {
+  const isBadCharacter = /^Illegal character/.test(message);
+  if (isBadCharacter && g.lexicalErrors > g.maxLexicalErrors) {
     return;
   }
   const file = g.files[g.files.length - 1].name;

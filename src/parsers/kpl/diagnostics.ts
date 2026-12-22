@@ -34,8 +34,8 @@ interface Draft extends KplDiagnostic {
 }
 
 const UNUSED = /^This variable was never used/;
-const REPEATED =
-  /^(Illegal character 0x[89a-f][0-9a-f] (in string )?ignored|Expecting closing quote in character constant)$/;
+const ILLEGAL_BYTE =
+  /^Illegal character 0x[89a-f][0-9a-f] (in string )?ignored$/;
 const ILLEGAL_IN_STRING = /^Illegal character \S+ in string ignored$/;
 
 /**
@@ -73,7 +73,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       return;
     }
     const previous = problems[problems.length - 1];
-    if (previous && isSameConstant(previous, span, report)) {
+    if (previous && isSameCharacter(previous, span, report)) {
       return;
     }
     if (ILLEGAL_IN_STRING.test(report.message)) {
@@ -254,8 +254,7 @@ function findDamagedRoutines(analysis: Analysis): Routine[] | undefined {
       routines.find(({ body }) => contains(body, span));
     if (
       !routine ||
-      (span.start === routine.body.start &&
-        !isInStatement(report, span, analysis)) ||
+      isAboutHeading(report, span, routine.body, analysis) ||
       swallowsAnother(routine.body, analysis)
     ) {
       return undefined;
@@ -306,16 +305,25 @@ function endOf(
 }
 
 /**
- * Whether an error at the first token of a body is about the body.  On the
- * line of the name, a word can be a result type without its "returns".
+ * Whether an error in what the parser takes for the body is about the heading.
+ * On the line of the name, a word can be a result type without its "returns",
+ * or the rest of a heading that was read wrong.
  */
-function isInStatement(report: Report, span: Span, analysis: Analysis) {
+function isAboutHeading(
+  report: Report,
+  span: Span,
+  body: Span,
+  analysis: Analysis
+): boolean {
   const text = analysis.source(span.file)?.text ?? "";
-  const lineStart = text.lastIndexOf("\n", span.start - 1) + 1;
+  const lineStart = text.lastIndexOf("\n", body.start - 1) + 1;
+  const isOnLineOfName = /\S/.test(text.slice(lineStart, body.start));
+  if (span.start > body.start) {
+    return isOnLineOfName && !text.slice(body.start, span.start).includes("\n");
+  }
   return (
-    IN_A_STATEMENT.test(report.message) &&
-    (/^\s*$/.test(text.slice(lineStart, span.start)) ||
-      /^[;{]/.test(text.slice(span.start)))
+    !IN_A_STATEMENT.test(report.message) ||
+    (isOnLineOfName && !/^[;{]/.test(text.slice(span.start)))
   );
 }
 
@@ -348,16 +356,13 @@ function spanOfReport(report: Report, analysis: Analysis): Span | undefined {
   return undefined;
 }
 
-/**
- * The compiler reports each byte of a character that is not ASCII, and that a
- * quote is missing even if it is only because of a wrong escape.
- */
-function isSameConstant(
+/** The compiler reports each byte of a character that is not ASCII. */
+function isSameCharacter(
   previous: Problem,
   span: Span,
   report: Report
 ): boolean {
-  return REPEATED.test(report.message) && sameSpan(previous.span, span);
+  return ILLEGAL_BYTE.test(report.message) && sameSpan(previous.span, span);
 }
 
 function wordingOf(

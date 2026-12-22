@@ -25,6 +25,7 @@ import {
   membersOf,
   Named,
   nameOf,
+  namesOf,
   nodeAt,
   routineOf,
   typeName,
@@ -917,9 +918,9 @@ export function asSeenFrom(file: string, state: CompilerState): CompilerState {
     tokn.tokenPos === 0 || fileOf(tokn, state).endsWith(".h");
   const visible = <T extends AstNode>(all: Mapping<string, T> | null) => {
     const names = new Mapping<string, T>(NULL);
-    for (const node of all?.values() ?? []) {
+    for (const { name, node } of namesOf(all)) {
       if (isVisible(node)) {
-        names.enter(nameOf(node), node);
+        names.enter(name, node as T);
       }
     }
     return names;
