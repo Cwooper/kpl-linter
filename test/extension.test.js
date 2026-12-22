@@ -454,12 +454,18 @@ test("Blitz assembly is formatted with the settings as well", () => {
   editor.configure("editor.indentSize", "tabSize");
   editor.configure("editor.tabSize", 8);
   editor.configure("editor.insertSpaces", false);
-  assert.deepEqual(edits(), [
-    [1, 0, 1, 2, "\t"],
-    [1, 5, 1, 7, "\t"],
-    [1, 10, 1, 11, ""],
-  ]);
+  for (const indentSize of ["tabSize", 4]) {
+    editor.configure("editor.indentSize", indentSize);
+    // The width of a tab is 8 in both cases.
+    assert.deepEqual(edits(), [
+      [1, 0, 1, 2, "\t"],
+      [1, 5, 1, 7, "\t"],
+      [1, 10, 1, 11, ""],
+    ]);
+  }
   editor.configure("editor.insertSpaces", true);
+  assert.deepEqual(edits()[0], [0, 0, 0, 1, " ".repeat(4)]);
+  editor.configure("editor.indentSize", "tabSize");
   assert.deepEqual(edits()[0], [0, 0, 0, 1, " ".repeat(8)]);
   editor.close(source);
 });

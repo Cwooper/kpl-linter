@@ -15,10 +15,15 @@ function formatOptionsFor(document: vscode.TextDocument): FormatOptions {
     const width = Math.trunc(Number(editor.get(name)));
     return width ? Math.min(Math.max(width, 1), 100) : undefined;
   };
-  const insertSpaces = editor.get<boolean | string>("insertSpaces", false);
+  const setting = editor.get<boolean | string>("insertSpaces", false);
+  const insertSpaces = setting !== "false" && !!setting;
   return {
-    tabSize: widthOf("indentSize") ?? widthOf("tabSize") ?? DEFAULT_TAB_SIZE,
-    insertSpaces: insertSpaces !== "false" && !!insertSpaces,
+    // With tabs, only "tabSize" says how wide one looks.
+    tabSize:
+      (insertSpaces ? widthOf("indentSize") : undefined) ??
+      widthOf("tabSize") ??
+      DEFAULT_TAB_SIZE,
+    insertSpaces,
   };
 }
 
