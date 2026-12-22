@@ -136,19 +136,15 @@ import {
 } from "./ast";
 import { Token } from "./lexer";
 
-// nextTokenIsID (msg)
-//
-// This routine checks to see if the next token is an ID, and returns true
-// or false.  If not, it also prints a message.  If an ID happens to occur
-// in the next couple of tokens, it advances to it and returns true.
-//
+/**
+ * Whether the token is an ID.  If not, this reports it, and skips the token if
+ * the next one is an ID.
+ */
 export function nextTokenIsID(msg: string): boolean {
   if (tokenType() === Op.ID) {
     return true;
   } else {
     syntaxError(msg);
-    // See if the desired token happens to occur really soon;
-    // If so, scan the extra tokens.
     if (token2Type() === Op.ID) {
       scan();
       checkTokenSkipping(1);
@@ -165,12 +161,7 @@ export function nextTokenIsID(msg: string): boolean {
   }
 }
 
-// mustHaveID (msg)
-//
-// This routine checks to see if the next token is an ID.  If not, it
-// prints the message.  In any case, it returns a valid String.  It
-// may scan zero tokens, if there is an error.
-//
+/** The name, or a made-up one after an error, which may scan no tokens. */
 export function mustHaveID(msg: string): string {
   if (nextTokenIsID(msg)) {
     const retVal = g.token.value as string;
@@ -181,17 +172,13 @@ export function mustHaveID(msg: string): string {
   }
 }
 
-// mustHave (tok, msg)
-//
-// The next token must be 'tok'.  If so, scan it.  If not, print a syntax
-// error.
-//
-// THIS ROUTINE MAY NOT SCAN ANY TOKENS!!!  Therefore, the caller MUST ensure that
-// the parser will scan at least one token in any loop calling this routine.
-//
-// "opener" is not in the C++: it is the node that the missing token should end,
-// for a syntax error to refer back to.
-//
+/**
+ * Scans this token, or reports that it is missing.  It may then scan no tokens,
+ * so a loop that calls this must scan at least one itself.
+ *
+ * "opener" is not in the C++: it is the node that the missing token should end,
+ * for a syntax error to refer back to.
+ */
 export function mustHave(
   tok: number,
   msg: string,
@@ -201,8 +188,6 @@ export function mustHave(
     scan();
   } else {
     syntaxError(msg, opener);
-    // See if the desired token happens to occur really soon;
-    // If so, scan the extra tokens and get it.
     if (token2Type() === tok) {
       scan();
       scan();
@@ -218,11 +203,6 @@ export function mustHave(
   }
 }
 
-// scanToFollowType ()
-//
-// This routine scans until we hit a token that can follow a Type.  It may
-// scan zero tokens.
-//
 export function scanToFollowType(): void {
   let count: number = 0;
   while (tokenType() !== Op.EOF && !inFollowType()) {
@@ -233,10 +213,6 @@ export function scanToFollowType(): void {
   return;
 }
 
-// inFirstStmt () --> bool
-//
-// Return true if the next token could be the first token in a Statement or StmtList.
-//
 export function inFirstStmt(): boolean {
   switch (tokenType()) {
     case Op.IF:
@@ -249,7 +225,7 @@ export function inFirstStmt(): boolean {
     case Op.SWITCH:
     case Op.TRY:
     case Op.THROW:
-    // These are from FIRST(EXPR)...
+    // FIRST(Expr)
     case Op.TRUE:
     case Op.FALSE:
     case Op.NULL_KEYWORD:
@@ -274,10 +250,6 @@ export function inFirstStmt(): boolean {
   }
 }
 
-// inFollowStmt () --> bool
-//
-// Return true if the next token could follow a Statement or StmtList.
-//
 export function inFollowStmt(): boolean {
   switch (tokenType()) {
     case Op.ELSE_IF:
@@ -295,7 +267,7 @@ export function inFollowStmt(): boolean {
     case Op.SEMI_COLON:
     case Op.R_PAREN:
     case Op.UNTIL:
-    // These are from FIRST(STMT)...
+    // FIRST(Stmt)
     case Op.IF:
     case Op.WHILE:
     case Op.DO:
@@ -306,7 +278,7 @@ export function inFollowStmt(): boolean {
     case Op.SWITCH:
     case Op.TRY:
     case Op.THROW:
-    // These are from FIRST(EXPR)...
+    // FIRST(Expr)
     case Op.TRUE:
     case Op.FALSE:
     case Op.NULL_KEYWORD:
@@ -331,10 +303,6 @@ export function inFollowStmt(): boolean {
   }
 }
 
-// inFirstExpr (tok) --> bool
-//
-// Return true if the given token could be the first token in an Expression.
-//
 export function inFirstExpr(tok: Token): boolean {
   switch (tok.type) {
     case Op.TRUE:
@@ -361,13 +329,8 @@ export function inFirstExpr(tok: Token): boolean {
   }
 }
 
-// inFollowExpr () --> bool
-//
-// Return true if the next token could follow an Expression.
-//
 export function inFollowExpr(): boolean {
   switch (tokenType()) {
-    //  case R_PAREN:
     case Op.COMMA:
     case Op.EQUAL:
     case Op.COLON:
@@ -388,13 +351,12 @@ export function inFollowExpr(): boolean {
     case Op.ENUM:
     case Op.TYPE:
     case Op.FUNCTIONS:
-    //  case FUNCTION:      // listed below
     case Op.INTERFACE:
     case Op.CLASS:
     case Op.END_HEADER:
     case Op.END_CODE:
     case Op.BEHAVIOR:
-    // These are from FOLLOW(STMT)...
+    // FOLLOW(Stmt)
     case Op.ELSE_IF:
     case Op.ELSE:
     case Op.END_IF:
@@ -410,7 +372,7 @@ export function inFollowExpr(): boolean {
     case Op.SEMI_COLON:
     case Op.R_PAREN:
     case Op.UNTIL:
-    // These are from FIRST(STMT)...
+    // FIRST(Stmt)
     case Op.IF:
     case Op.WHILE:
     case Op.DO:
@@ -421,7 +383,7 @@ export function inFollowExpr(): boolean {
     case Op.SWITCH:
     case Op.TRY:
     case Op.THROW:
-    // These are from FIRST(EXPR)...
+    // FIRST(Expr)
     case Op.TRUE:
     case Op.FALSE:
     case Op.NULL_KEYWORD:
@@ -446,10 +408,6 @@ export function inFollowExpr(): boolean {
   }
 }
 
-// inFirstType (tok) --> bool
-//
-// Return true if the given token could be the first token in a Type.
-//
 export function inFirstType(tok: Token): boolean {
   switch (tok.type) {
     case Op.CHAR:
@@ -470,27 +428,15 @@ export function inFirstType(tok: Token): boolean {
   }
 }
 
-// inFollowType () --> bool
-//
-// Return true if the next token could follow a Type.
-//
-// [I'm not 100% sure that this set is correct, but since it is only used for
-// an intelligent recovery from syntax errors, it should be adequate.]
-//
+/**
+ * This set may not be quite right, but it is only used to recover from errors.
+ */
 export function inFollowType(): boolean {
   switch (tokenType()) {
-    //  case COMMA:
-    //  case R_BRACK:
-    //  case ID:
-    //  case VAR:
-    //  case END_FUNCTION:
-    //  case R_PAREN:
     case Op.END_RECORD:
-    //  case EQUAL:
     case Op.EXTERNAL:
     case Op.END_CLASS:
-    // These are from FOLLOW(EXPR)...
-    //  case R_PAREN:
+    // FOLLOW(Expr)
     case Op.COMMA:
     case Op.EQUAL:
     case Op.COLON:
@@ -511,13 +457,12 @@ export function inFollowType(): boolean {
     case Op.ENUM:
     case Op.TYPE:
     case Op.FUNCTIONS:
-    //  case FUNCTION:      // listed below
     case Op.INTERFACE:
     case Op.CLASS:
     case Op.END_HEADER:
     case Op.END_CODE:
     case Op.BEHAVIOR:
-    // These are from FOLLOW(STMT)...
+    // FOLLOW(Stmt)
     case Op.ELSE_IF:
     case Op.ELSE:
     case Op.END_IF:
@@ -533,7 +478,7 @@ export function inFollowType(): boolean {
     case Op.SEMI_COLON:
     case Op.R_PAREN:
     case Op.UNTIL:
-    // These are from FIRST(STMT)...
+    // FIRST(Stmt)
     case Op.IF:
     case Op.WHILE:
     case Op.DO:
@@ -544,7 +489,7 @@ export function inFollowType(): boolean {
     case Op.SWITCH:
     case Op.TRY:
     case Op.THROW:
-    // These are from FIRST(EXPR)...
+    // FIRST(Expr)
     case Op.TRUE:
     case Op.FALSE:
     case Op.NULL_KEYWORD:
@@ -569,10 +514,6 @@ export function inFollowType(): boolean {
   }
 }
 
-// inHeaderSet () --> bool
-//
-// Return true if the next token could be something in a header file, or it is EOF.
-//
 export function inHeaderSet(): boolean {
   switch (tokenType()) {
     case Op.CONST:
@@ -591,10 +532,6 @@ export function inHeaderSet(): boolean {
   }
 }
 
-// inCodeSet () --> bool
-//
-// Return true if the next token could be something in a code file, or it is EOF.
-//
 export function inCodeSet(): boolean {
   switch (tokenType()) {
     case Op.CONST:
@@ -614,11 +551,6 @@ export function inCodeSet(): boolean {
   }
 }
 
-// appendStmtLists (stmtList1, stmtList2) --> stmtList
-//
-// This routine is passed 2 lists of statements.  It appends them and returns
-// the result.  Either input list may be NULL.
-//
 export function appendStmtLists(
   stmtList1: Statement,
   stmtList2: Statement
@@ -631,21 +563,13 @@ export function appendStmtLists(
   return stmtList1;
 }
 
-// parseStmtList (enclosingStmtForBreak,
-//                enclosingStmtForContinue,
-//                enclosingMethOrFunction,
-//                endsWithSemiColon)
-//
-// This routine parses zero or more consequtive statements and returns
-// a pointer to a statement list, possibly NULL.  This routine may scan
-// ZERO tokens.
-//
-// Normally statements are not followed by semi-colons, but it one case they
-// are.  (E.g., 'FOR (stmtList; expr; stmtList) stmtList END_FOR')  It is a common
-// mistake (from C/Java) to terminate a statement with a semi-colon.  The
-// 'endsWithSemiColon' is true only in the 'FOR' case; it is used to print an
-// appropriate error and continue otherwise.
-//
+/**
+ *     { Stmt }
+ *
+ * May scan no tokens.  "endsWithSemiColon" is set for the lists in
+ * "for (StmtList; Expr; StmtList)".  A semicolon after a statement elsewhere is
+ * a common mistake, which is reported and skipped.
+ */
 export function parseStmtList(
   enclosingStmtForBreak: Statement,
   enclosingStmtForContinue: Statement,
@@ -706,23 +630,13 @@ export function parseStmtList(
   }
 }
 
-// parseStmt (enclosingStmtForBreak, enclosingStmtForContinue, enclosingMethOrFunction)
-//
-// This routine parses a single statement and returns a pointer to it.
-// It is assumed that we know that the next token is really the first token
-// of a statement.  If it runs into problems, it may return NULL.
-//
-// The 'enclosingStmtForBreak' points to the innermost FOR, WHILE, DO,
-// or SWITCH statement, containing the statement we are parsing.  The
-// 'enclosingStmtForContinue' points to the innermost FOR, WHILE, or DO
-// statement, containing the statement we are parsing.  The purpose of these
-// is to allow us to associate a BREAK or CONTINUE statement with the
-// statement it refers to.
-//
-// The 'enclosingMethOrFunction' points to the lexically surrounding function or
-// method.  This is needed when we parse a RETURN statement: we need to know whether
-// or not to pick up an expression.
-//
+/**
+ * The token must be in FIRST(Stmt).  May return NULL after an error.
+ *
+ * "enclosingStmtForBreak" is the innermost FOR, WHILE, DO, or SWITCH, and
+ * "enclosingStmtForContinue" the innermost FOR, WHILE, or DO.  A RETURN has an
+ * expression only if "enclosingMethOrFunction" returns a value.
+ */
 export function parseStmt(
   enclosingStmtForBreak: Statement,
   enclosingStmtForContinue: Statement,
@@ -790,8 +704,8 @@ export function parseStmt(
     return doStmt;
   } else if (tokenType() === Op.FOR && token2Type() === Op.L_PAREN) {
     const whileStmt = new WhileStmt();
-    scan(); // FOR
-    scan(); // '('
+    scan();
+    scan();
     const initStmts: Statement = parseStmtList(
       whileStmt,
       whileStmt,
@@ -908,7 +822,7 @@ export function parseStmt(
     );
     let lastCatch: Catch = NULL;
     while (tokenType() === Op.CATCH) {
-      scan(); // CATCH
+      scan();
       const cat = new Catch();
       if (lastCatch === NULL) {
         tryStmt.catchList = cat;
@@ -946,7 +860,6 @@ export function parseStmt(
       breakStmt = NULL;
     } else {
       breakStmt.enclosingStmt = enclosingStmtForBreak;
-      // Set "containsAnyBreaks" in WHILE, FOR, or DO.
       switch (enclosingStmtForBreak.op) {
         case Op.WHILE_STMT: {
           const whileStmt = breakStmt.enclosingStmt as WhileStmt;
@@ -972,7 +885,7 @@ export function parseStmt(
           programLogicError("Unkown op in fallsThru, breakStmt");
       }
     }
-    scan(); // BREAK
+    scan();
     return breakStmt;
   } else if (tokenType() === Op.CONTINUE) {
     let continueStmt = new ContinueStmt();
@@ -981,7 +894,6 @@ export function parseStmt(
       syntaxError("This CONTINUE is not within a WHILE, DO, or FOR statement");
       continueStmt = NULL;
     } else {
-      // Set "containsAnyContinues" in WHILE, FOR, or DO
       switch (enclosingStmtForContinue.op) {
         case Op.WHILE_STMT: {
           const whileStmt = continueStmt.enclosingStmt as WhileStmt;
@@ -1002,7 +914,7 @@ export function parseStmt(
           programLogicError("Unkown op in fallsThru, continue stmt");
       }
     }
-    scan(); // CONTINUE
+    scan();
     return continueStmt;
   } else if (tokenType() === Op.RETURN) {
     const returnStmt = new ReturnStmt();
@@ -1016,11 +928,11 @@ export function parseStmt(
     returnStmt.enclosingMethOrFunction = enclosingMethOrFunction;
     return returnStmt;
   } else if (tokenType() === Op.THROW) {
-    scan(); // THROW
+    scan();
     const throwStmt = new ThrowStmt();
     throwStmt.id = mustHaveID("Expecting ID after 'throw'");
     if (tokenType() === Op.L_PAREN) {
-      scan(); // L_PAREN
+      scan();
       throwStmt.argList = parseArgList();
     } else {
       syntaxError("Expecting '( arglist )' after ID");
@@ -1028,12 +940,12 @@ export function parseStmt(
     return throwStmt;
   } else if (tokenType() === Op.FREE) {
     const freeStmt = new FreeStmt();
-    scan(); // FREE
+    scan();
     freeStmt.expr = parseExpr("Expecting an expression after 'free'");
     return freeStmt;
   } else if (tokenType() === Op.DEBUG) {
     const debugStmt = new DebugStmt();
-    scan(); // DEBUG
+    scan();
     return debugStmt;
   } else if (inFirstExpr(g.token)) {
     const expr1: Expression = parseExpr(
@@ -1077,10 +989,6 @@ export function parseStmt(
   }
 }
 
-// gotVoidType (type)
-//
-// Returns true iff this type is 'void'.
-//
 export function gotVoidType(type: Type): boolean {
   if (type === NULL) {
     programLogicError("Type is NULL within gotVoidType()");
@@ -1088,16 +996,13 @@ export function gotVoidType(type: Type): boolean {
   return type.op === Op.VOID_TYPE;
 }
 
-// parseParmList ()
-//
-// This routine parses a ParmList and returns a pointer to linked list of
-// Parameter nodes (or NULL).
-//   ParmList --> '(' ')'
-//            --> '(' Decl { , Decl } ')'
-//   Decl     --> ID { , ID } : Type
-//
-// If syntax errors, this routine may scan ZERO tokens.
-//
+/**
+ *     ParmList --> '(' ')'
+ *              --> '(' Decl { , Decl } ')'
+ *     Decl     --> ID { , ID } : Type
+ *
+ * May scan no tokens after an error.
+ */
 export function parseParmList(): Parameter {
   let last: Parameter;
 
@@ -1108,14 +1013,13 @@ export function parseParmList(): Parameter {
     syntaxError("Expecting '(' in parameter list");
     return NULL;
   }
-  scan(); // L_PAREN
+  scan();
   while (tokenType() === Op.ID) {
-    // Pick up a list of ID's
     let idListFirst: Parameter = (idListLast = NULL);
     while (tokenType() === Op.ID) {
       const parm = new Parameter();
       parm.id = g.token.value as string;
-      scan(); // ID
+      scan();
       if (idListFirst === NULL) {
         idListFirst = parm;
       } else {
@@ -1125,14 +1029,12 @@ export function parseParmList(): Parameter {
       if (tokenType() !== Op.COMMA) {
         break;
       }
-      scan(); // COMMA
+      scan();
     }
-    // Pick up a type
     mustHave(Op.COLON, "Expecting ':' in 'parameterID: Type'");
     const type: Type = parseType(
       "Expecting a type after ':' in 'parameterID: Type'"
     );
-    // Now run through the ID's.  Add in the type and add to the growing parm list.
     while (idListFirst) {
       idListFirst.type = type;
       if (first === NULL) {
@@ -1144,7 +1046,6 @@ export function parseParmList(): Parameter {
       idListFirst = idListFirst.next as Parameter;
     }
     last.next = NULL;
-    // Check for COMMA or R_PAREN
     if (tokenType() === Op.COMMA) {
       scan();
     } else if (tokenType() === Op.R_PAREN) {
@@ -1158,28 +1059,23 @@ export function parseParmList(): Parameter {
   return first;
 }
 
-// parseFunction (expectingID)
-//
-// This routine parses a Function and returns a pointer to a Function node.
-//
+/** A closure if "expectingID" is 0. */
 export function parseFunction(expectingID: number): FunctionDef {
   const fun = new FunctionDef();
   if (tokenType() !== Op.FUNCTION) {
     programLogicError("Already checked for 'function' keyword");
   }
-  scan(); // FUNCTION
+  scan();
   if (expectingID) {
-    // Normal function defn.
     if (tokenType() === Op.ID) {
       fun.tokn = g.token;
       fun.id = g.token.value as string;
-      scan(); // ID
+      scan();
     } else {
       syntaxError("Expecting ID after 'function'");
       fun.id = "<missingIdSyntaxError>";
     }
   } else {
-    // Closure
     if (tokenType() === Op.ID) {
       syntaxError("Not expecting ID after 'function' in closure");
       scan();
@@ -1213,12 +1109,10 @@ export function parseFunction(expectingID: number): FunctionDef {
   return fun;
 }
 
-// parseFunctionProtos ()
-//
-// This routine parses this syntax rule:
-//    FunctionProtos --> functions { [ external ] FunProto }+
-//    FunProto       --> ID ParmList [ returns Type ]
-//
+/**
+ *     FunctionProtos --> functions { [ external ] FunProto }+
+ *     FunProto       --> ID ParmList [ returns Type ]
+ */
 export function parseFunctionProtos(): FunctionProto {
   let last: FunctionProto;
 
@@ -1226,7 +1120,7 @@ export function parseFunctionProtos(): FunctionProto {
   if (tokenType() !== Op.FUNCTIONS) {
     programLogicError("Already checked for 'functions' keyword");
   }
-  scan(); // FUNCTIONS
+  scan();
   while (tokenType() === Op.ID || tokenType() === Op.EXTERNAL) {
     const funProto = new FunctionProto();
     if (tokenType() === Op.EXTERNAL) {
@@ -1236,7 +1130,7 @@ export function parseFunctionProtos(): FunctionProto {
     if (tokenType() === Op.ID) {
       funProto.tokn = g.token;
       funProto.id = g.token.value as string;
-      scan(); // ID
+      scan();
     } else {
       syntaxError("Expecting ID after 'external'");
       funProto.id = "<missingIdSyntaxError>";
@@ -1265,15 +1159,11 @@ export function parseFunctionProtos(): FunctionProto {
   return first;
 }
 
-// parseMethod ()
-//
-// This routine parses a Method and returns a pointer to a Method node.
-//
 export function parseMethod(): Method {
   if (tokenType() !== Op.METHOD) {
     programLogicError("Already checked for 'method' keyword");
   }
-  scan(); // METHOD
+  scan();
   const meth = new Method();
   const methodProto: MethodProto = parseMethodProto();
   meth.positionAt(methodProto);
@@ -1303,21 +1193,18 @@ export function parseMethod(): Method {
   return meth;
 }
 
-// parseMethodProto ()
-//
-// This routine parses this syntax rule:
-//    MethProto  --> ID ParmList [ returns Type ]
-//               --> infix OPERATOR '(' ID : Type ')' returns Type
-//               --> prefix OPERATOR '(' ')' returns Type
-//               --> { ID : '(' ID : Type ')' }+ [ returns Type ]
-//
-// It may scan ZERO tokens if syntax errors.
+/**
+ *     MethProto --> ID ParmList [ returns Type ]
+ *               --> infix OPERATOR '(' ID : Type ')' returns Type
+ *               --> prefix OPERATOR '(' ')' returns Type
+ *               --> { ID : '(' ID : Type ')' }+ [ returns Type ]
+ *
+ * May scan no tokens after an error.
+ */
 
-//
 export function parseMethodProto(): MethodProto {
   let methodProto: MethodProto;
 
-  // Parse a INFIX method prototype...
   if (tokenType() === Op.INFIX) {
     scan();
     methodProto = new MethodProto();
@@ -1327,7 +1214,7 @@ export function parseMethodProto(): MethodProto {
       methodProto.selector = "<missingSelectorSyntaxError>";
     } else {
       methodProto.selector = g.token.value as string;
-      scan(); // OPERATOR
+      scan();
     }
     methodProto.parmList = parseParmList();
     if (methodProto.parmList === NULL) {
@@ -1345,8 +1232,6 @@ export function parseMethodProto(): MethodProto {
       syntaxError("Expecting 'returns Type' for infix method prototype");
       methodProto.retType = new VoidType();
     }
-
-    // Parse a PREFIX method prototype...
   } else if (tokenType() === Op.PREFIX) {
     scan();
     methodProto = new MethodProto();
@@ -1356,7 +1241,7 @@ export function parseMethodProto(): MethodProto {
       methodProto.selector = "<missingSelectorSyntaxError>";
     } else {
       methodProto.selector = ("_prefix_" + g.token.value) as string;
-      scan(); // OPERATOR
+      scan();
     }
     mustHave(
       Op.L_PAREN,
@@ -1376,13 +1261,11 @@ export function parseMethodProto(): MethodProto {
       syntaxError("Expecting 'returns Type' for prefix method prototype");
       methodProto.retType = new VoidType();
     }
-
-    // Parse a NORMAL method prototype...
   } else if (tokenType() === Op.ID && token2Type() === Op.L_PAREN) {
     methodProto = new MethodProto();
     methodProto.selector = g.token.value as string;
     methodProto.kind = Op.NORMAL;
-    scan(); // ID
+    scan();
     methodProto.parmList = parseParmList();
     if (tokenType() === Op.RETURNS) {
       scan();
@@ -1397,14 +1280,12 @@ export function parseMethodProto(): MethodProto {
     } else {
       methodProto.retType = new VoidType();
     }
-
-    // Parse a KEYWORD method prototype...
   } else if (tokenType() === Op.ID && token2Type() === Op.COLON) {
     methodProto = new MethodProto();
     methodProto.kind = Op.KEYWORD;
     let newSelector: string = (g.token.value as string) + ":";
-    scan(); // ID
-    scan(); // COLON
+    scan();
+    scan();
     mustHave(Op.L_PAREN, "Expecting '(ID: Type)' in keyword method prototype");
     let parm = new Parameter();
     parm.id = mustHaveID("Expecting ID in '(ID: Type)'");
@@ -1413,14 +1294,13 @@ export function parseMethodProto(): MethodProto {
     mustHave(Op.R_PAREN, "Expecting ')' in '(ID: Type)'");
     methodProto.parmList = parm;
     let lastParm: Parameter = parm;
-    // Each iteration of this loop parses "ID: (ID: Type)"...
     for (;;) {
       if (tokenType() !== Op.ID || token2Type() !== Op.COLON) {
         break;
       }
       newSelector = ((newSelector + g.token.value) as string) + ":";
-      scan(); // ID
-      scan(); // COLON
+      scan();
+      scan();
       mustHave(
         Op.L_PAREN,
         "Expecting '(ID: Type)' in keyword method prototype"
@@ -1434,7 +1314,6 @@ export function parseMethodProto(): MethodProto {
       lastParm = parm;
     }
     methodProto.selector = newSelector;
-    // Parse "returns Type"...
     if (tokenType() === Op.RETURNS) {
       scan();
       methodProto.retType = parseType("Expecting return type after RETURNS");
@@ -1448,8 +1327,6 @@ export function parseMethodProto(): MethodProto {
     } else {
       methodProto.retType = new VoidType();
     }
-
-    // Deal with syntax errors...
   } else if (tokenType() === Op.ID) {
     methodProto = new MethodProto();
     syntaxError("Expecting ParmList or ': (ID:Type)' in Method Prototype");
@@ -1467,33 +1344,25 @@ export function parseMethodProto(): MethodProto {
   return methodProto;
 }
 
-// parseHeader ()
-//
-// This routine parses:
-//    HeaderFile   --> header ID
-//                       Uses
-//                       { Const |
-//                         Errors |
-//                         VarDecls |
-//                         Enum |
-//                         TypeDef |
-//                         FunctionProtos |
-//                         Interface |
-//                         Class }
-//                     endHeader
-//
+/**
+ *     HeaderFile --> header ID
+ *                      Uses
+ *                      { Const | Errors | VarDecls | Enum | TypeDef |
+ *                        FunctionProtos | Interface | Class }
+ *                    endHeader
+ */
 export function parseHeader(): Header {
   if (tokenType() !== Op.HEADER) {
     syntaxError("Expecting 'header' at beginning of header file");
     return NULL;
   }
-  scan(); // HEADER
+  scan();
   const header = new Header();
   g.partial = header;
 
   if (tokenType() === Op.ID) {
     header.packageName = g.token.value as string;
-    scan(); // ID
+    scan();
   } else {
     syntaxError("Expecting package name after 'header'");
     header.packageName = "<missingPackageName>";
@@ -1636,34 +1505,25 @@ export function parseHeader(): Header {
   }
 }
 
-// parseCode ()
-//
-// This routine parses:
-//    CodeFile     --> code ID
-//                       { Const |
-//                         Errors |
-//                         VarDecls |
-//                         Enum |
-//                         TypeDef |
-//                         Function |
-//                         Interface |
-//                         Class |
-//                         Behavior }
-//                     endCode
-//
+/**
+ *     CodeFile --> code ID
+ *                    { Const | Errors | VarDecls | Enum | TypeDef |
+ *                      Function | Interface | Class | Behavior }
+ *                  endCode
+ */
 export function parseCode(): Code {
   if (tokenType() !== Op.CODE) {
     syntaxError("Expecting 'code' at beginning of code file");
     return NULL;
   }
-  scan(); // CODE
+  scan();
 
   const code = new Code();
   g.partial = code;
 
   if (tokenType() === Op.ID) {
     code.packageName = g.token.value as string;
-    scan(); // ID
+    scan();
   } else {
     syntaxError("Expecting package name after 'code'");
     code.packageName = "<missingPackageName>";
@@ -1737,7 +1597,7 @@ export function parseCode(): Code {
         break;
       }
       case Op.FUNCTION: {
-        const fun: FunctionDef = parseFunction(1); //  Expecting ID = 1
+        const fun: FunctionDef = parseFunction(1); // expectingID = 1
         if (code.functions === NULL) {
           code.functions = fun;
         } else {
@@ -1813,20 +1673,14 @@ export function parseCode(): Code {
   }
 }
 
-// parseBehavior ()
-//
-// This routine parses:
-//    Behavior     --> behavior ID
-//                       { Method }
-//                     endBehavior
-//
+/** Behavior --> behavior ID { Method } endBehavior */
 export function parseBehavior(): Behavior {
   let lastMeth: Method = NULL;
 
   if (tokenType() !== Op.BEHAVIOR) {
     programLogicError("Already checked for behavior keyword");
   }
-  scan(); // BEHAVIOR
+  scan();
   const behavior = new Behavior();
   behavior.id = mustHaveID("Expecting name of class after 'behavior' keyword");
   for (;;) {
@@ -1866,14 +1720,10 @@ export function parseBehavior(): Behavior {
   }
 }
 
-// parseUses ()
-//
-// This routine parses the following:
-//
-//    Uses         --> [ uses OtherPackage { , OtherPackage } ]
-//
-//    OtherPackage --> ID ID [ renaming Rename { , Rename } ]
-//
+/**
+ *     Uses         --> [ uses OtherPackage { , OtherPackage } ]
+ *     OtherPackage --> ( ID | STRING ) [ renaming Rename { , Rename } ]
+ */
 export function parseUses(): Uses {
   let last: Uses;
 
@@ -1881,14 +1731,13 @@ export function parseUses(): Uses {
     return NULL;
   }
   let first: Uses = (last = NULL);
-  scan(); // USES
+  scan();
 
-  //  Each iteration of this loop picks up another OtherPackage...
   for (;;) {
     const uses = new Uses();
     if (tokenType() === Op.ID || tokenType() === Op.STRING_CONST) {
       uses.id = g.token.value as string;
-      scan(); // ID or STRING_CONST
+      scan();
     } else {
       syntaxError("Expecting next package name in 'uses' clause");
       uses.id = "<missingIdSyntaxError>";
@@ -1901,9 +1750,8 @@ export function parseUses(): Uses {
     last = uses;
     uses.renamings = parseRenamings();
 
-    // See if we have more and scan the comma
     if (tokenType() === Op.COMMA) {
-      scan(); // COMMA
+      scan();
     } else if (tokenType() === Op.ID) {
       syntaxError("Expecting COMMA before next package name");
     } else {
@@ -1913,28 +1761,23 @@ export function parseUses(): Uses {
   return first;
 }
 
-// parseRenamings ()
-//
-// This routine parses the following:
-//
-//                 --> ID [ renaming Rename { , Rename } ]
-//
-//    Rename       --> ID to ID
-//
+/**
+ *     [ renaming Rename { , Rename } ]
+ *     Rename --> ID to ID
+ */
 export function parseRenamings(): Renaming {
   let lastRenaming: Renaming;
 
   if (tokenType() !== Op.RENAMING) {
     return NULL;
   }
-  scan(); // RENAMING
-  // Each iteration of this loop picks up another Renaming...
+  scan();
   let firstRenaming: Renaming = (lastRenaming = NULL);
   for (;;) {
     const renaming = new Renaming();
     if (tokenType() === Op.ID) {
       renaming.from = g.token.value as string;
-      scan(); // from-ID
+      scan();
       mustHave(Op.TO, "Expecting 'to' in Renaming 'xxx to yyy'");
       renaming.to = mustHaveID("Expecting ID2 in Renaming 'ID1 to ID2'");
     } else {
@@ -1953,12 +1796,11 @@ export function parseRenamings(): Renaming {
       firstRenaming = renaming;
     }
     lastRenaming = renaming;
-    // See if we have more renamings
     if (
       tokenType() === Op.COMMA &&
       (token3Type() === Op.COLON || token3Type() === Op.TO)
     ) {
-      scan(); // COMMA
+      scan();
     } else if (token2Type() === Op.TO || token2Type() === Op.COLON) {
       syntaxError("Expecting COMMA before next renaming clause");
     } else {
@@ -1968,25 +1810,21 @@ export function parseRenamings(): Renaming {
   return firstRenaming;
 }
 
-// parseInterface ()
-//
-// This routine parses the following:
-//    Interface    --> interface ID [ TypeParms ]
-//                       [ extends TypeInstanceList ]
-//                       [ messages { MethProto }+ ]
-//                     endInterface
+/**
+ *     Interface --> interface ID [ TypeParms ]
+ *                     [ extends TypeInstanceList ]
+ *                     [ messages { MethProto }+ ]
+ *                   endInterface
+ */
 
-//
 export function parseInterface(): Interface {
   if (tokenType() !== Op.INTERFACE) {
     programLogicError("Already checked for INTERFACE keyword");
   }
-  scan(); // INTERFACE
+  scan();
   const inter = new Interface();
   inter.id = mustHaveID("Expecting interface name after 'interface'");
-  // Pick up TypeParms...
   inter.typeParms = parseTypeParms();
-  // Pick up 'extends' clause...
   if (tokenType() === Op.EXTENDS) {
     scan();
     let lastTypeArg: TypeArg = NULL;
@@ -2007,7 +1845,6 @@ export function parseInterface(): Interface {
       scan();
     }
   }
-  // Pick up 'messages' clause...
   if (tokenType() === Op.MESSAGES || tokenType() === Op.METHODS) {
     if (tokenType() === Op.METHODS) {
       syntaxError("Expecting 'messages', not 'methods'");
@@ -2050,28 +1887,24 @@ export function parseInterface(): Interface {
   return inter;
 }
 
-// parseTypeParms ()
-//
-// This routine parses...
-//                 --> [ TypeParms ]
-//    TypeParms    --> '[' ID : Type { , ID : Type } ']'
-//
-// It returns a pointer to linked list of TypeParms (or NULL).
-//
+/**
+ *     [ TypeParms ]
+ *     TypeParms --> '[' ID : Type { , ID : Type } ']'
+ */
 export function parseTypeParms(): TypeParm {
   let last: TypeParm;
 
   if (tokenType() !== Op.L_BRACK) {
     return NULL;
   }
-  scan(); // L_BRACK
+  scan();
   let newParm = new TypeParm();
   newParm.id = mustHaveID("Expecting 'ID: Type' after '['");
   mustHave(Op.COLON, "Expecting ':' in 'ID: Type'");
   newParm.type = parseType("Expecting type after ':' in 'ID: Type'");
   const first: TypeParm = (last = newParm);
   while (tokenType() === Op.COMMA) {
-    scan(); // COMMA
+    scan();
     newParm = new TypeParm();
     newParm.id = mustHaveID("Expecting 'ID: Type' after '['");
     mustHave(Op.COLON, "Expecting ':' in 'ID: Type'");
@@ -2080,35 +1913,33 @@ export function parseTypeParms(): TypeParm {
     last = newParm;
   }
   if (tokenType() === Op.R_BRACK) {
-    scan(); // R_BRACK
+    scan();
   } else {
     syntaxError("Expecting ',' or ']' in type parameter list");
     if (token2Type() === Op.R_BRACK) {
-      scan(); // Junk
-      scan(); // R_BRACK
+      scan(); // junk
+      scan();
     }
   }
   return first;
 }
 
-// parseClass ()
-//
-// This routine parses the following:
-//    Class        --> class ID [ TypeParms ]
-//                       [ implements TypeInstanceList ]
-//                         superclass TypeInstance
-//                       [ fields { Decl }+ ]
-//                       [ methods { MethProto }+ ]
-//                     endClass
+/**
+ *     Class --> class ID [ TypeParms ]
+ *                 [ implements TypeInstanceList ]
+ *                 superclass TypeInstance
+ *                 [ fields { Decl }+ ]
+ *                 [ methods { MethProto }+ ]
+ *               endClass
+ */
 
-//
 export function parseClass(): ClassDef {
   let gotObject: number;
 
   if (tokenType() !== Op.CLASS) {
     programLogicError("Already checked for CLASS keyword");
   }
-  scan(); // CLASS
+  scan();
   const cl = new ClassDef();
   cl.id = mustHaveID("Expecting class name after 'class'");
   if (cl.id === stringObject) {
@@ -2116,13 +1947,11 @@ export function parseClass(): ClassDef {
   } else {
     gotObject = 0;
   }
-  // Pick up TypeParms...
   cl.typeParms = parseTypeParms();
   if (gotObject && cl.typeParms) {
     syntaxError("Not expecting typeParms in class Object");
   }
 
-  // Pick up 'implements' clause...
   while (
     tokenType() !== Op.IMPLEMENTS &&
     tokenType() !== Op.SUPER_CLASS &&
@@ -2158,7 +1987,6 @@ export function parseClass(): ClassDef {
     }
   }
 
-  // Pick up the superclass clause...
   while (
     tokenType() !== Op.SUPER_CLASS &&
     tokenType() !== Op.FIELDS &&
@@ -2186,14 +2014,12 @@ export function parseClass(): ClassDef {
     }
   }
 
-  // Check for common errors...
   if (tokenType() === Op.IMPLEMENTS) {
     syntaxError(
       "The 'implements' clause should come before the 'superclass' clause"
     );
   }
 
-  // Pick up 'fields' clause...
   while (
     tokenType() !== Op.FIELDS &&
     tokenType() !== Op.MESSAGES &&
@@ -2211,7 +2037,6 @@ export function parseClass(): ClassDef {
     cl.fields = parseClassFields();
   }
 
-  // Pick up 'methods' clause...
   while (
     tokenType() !== Op.METHODS &&
     tokenType() !== Op.MESSAGES &&
@@ -2269,15 +2094,12 @@ export function parseClass(): ClassDef {
   return cl;
 }
 
-// parseType (errorMsg)
-//
-// This routine parses a Type and returns a pointer to a Type node.  If problems,
-// it prints the 'msg' and returns a pointer to a VoidType.
-//
-// If syntax errors occur, IT MAY SCAN ZERO TOKENS.
-//
+/**
+ * After an error this reports "errorMsg", may scan no tokens, and returns a
+ * VoidType.
+ */
 export function parseType(errorMsg: string): Type {
-  // If the current token is wrong, try just skipping it.
+  // If the current token is wrong, try skipping it.
   if (!inFirstType(g.token) && inFirstType(g.token2)) {
     syntaxError(errorMsg);
     scan();
@@ -2338,12 +2160,12 @@ export function parseType(errorMsg: string): Type {
 
     case Op.ARRAY: {
       const tokenForPos: Token = g.token;
-      scan(); // ARRAY
+      scan();
       if (tokenType() === Op.L_BRACK) {
         scan();
         return parseArrayType(tokenForPos);
       } else {
-        // In the old syntax "[*]" was not optional; now it is optional...
+        // The "[*]" was required in an older version of the language.
 
         const arrayType = new ArrayType();
         arrayType.positionAtToken(tokenForPos);
@@ -2386,13 +2208,11 @@ export function parseType(errorMsg: string): Type {
   return new VoidType();
 }
 
-// parseRecordFieldList ()
-//
-// This routine parses
-//    { Decl }+ endRecord
-// and returns a pointer to linked list of RecordFields.  If problems, it
-// may return NULL.  It may scan zero tokens.
-//
+/**
+ *     { Decl }+ endRecord
+ *
+ * May scan no tokens after an error, and may then return NULL.
+ */
 export function parseRecordFieldList(): RecordField {
   let last: RecordField;
 
@@ -2400,12 +2220,11 @@ export function parseRecordFieldList(): RecordField {
 
   let first: RecordField = (last = NULL);
   while (tokenType() === Op.ID) {
-    // Pick up a list of ID's
     let idListFirst: RecordField = (idListLast = NULL);
     while (tokenType() === Op.ID) {
       const field = new RecordField();
       field.id = g.token.value as string;
-      scan(); // ID
+      scan();
       if (idListFirst === NULL) {
         idListFirst = field;
       } else {
@@ -2415,12 +2234,10 @@ export function parseRecordFieldList(): RecordField {
       if (tokenType() !== Op.COMMA) {
         break;
       }
-      scan(); // COMMA
+      scan();
     }
-    // Pick up a type
     mustHave(Op.COLON, "Expecting ':' in 'fieldID: Type'");
     const type: Type = parseType("Expecting type after ':' in 'fieldID: Type'");
-    // Now run through the ID's.  Add in the type and add to the growing field list.
     while (idListFirst) {
       idListFirst.type = type;
       if (first === NULL) {
@@ -2440,15 +2257,10 @@ export function parseRecordFieldList(): RecordField {
   return first;
 }
 
-// parseFunctionType ()
-//
-// This routine parses
-//    function '(' [ Type { , Type } ] ')' [ returns Type ]
-// and returns a FunctionType.  It will scan at least one token.
-//
+/** function '(' [ Type { , Type } ] ')' [ returns Type ] */
 export function parseFunctionType(): FunctionType {
   const functionType = new FunctionType();
-  scan(); // FUNCTION keyword
+  scan();
   mustHave(
     Op.L_PAREN,
     "Expecting '(Type, Type, ...)' after 'function' in function type"
@@ -2480,14 +2292,12 @@ export function parseFunctionType(): FunctionType {
   if (tokenType() === Op.RETURNS) {
     scan();
     functionType.retType = parseType("Expecting return type after RETURNS");
-    // A common error is to use 'return' instead of 'returns', but we
-    // cannot do a special check for this error.  Consider
-    //      if x isKindOf ptr to function (int)
-    //        return 123
-    //      else
-    //        return 456
-    //      endIf
-    // } else if ((token.type == RETURN) &&
+    // Using "return" for "returns" is a common mistake, but it cannot be
+    // reported here, since this is correct:
+    //
+    //   if x isKindOf ptr to function (int)
+    //     return 123
+    //   endIf
     if (gotVoidType(functionType.retType)) {
       syntaxError("Do not say 'returns void'; just leave it out");
     }
@@ -2497,17 +2307,16 @@ export function parseFunctionType(): FunctionType {
   return functionType;
 }
 
-// parseNamedType (errorMsg)
-//
-// This routine parses
-//    ID [ '[' Type { , Type } ']' ]
-// and returns a NamedType.  It may scan zero tokens, if there are errors.
-//
+/**
+ *     ID [ '[' Type { , Type } ']' ]
+ *
+ * May scan no tokens after an error.
+ */
 export function parseNamedType(errorMsg: string): NamedType {
   const namedType = new NamedType();
   namedType.id = mustHaveID(errorMsg);
   if (tokenType() === Op.L_BRACK) {
-    scan(); // L_BRACK
+    scan();
     let last: TypeArg = NULL;
     for (;;) {
       const typeArg = new TypeArg();
@@ -2523,28 +2332,25 @@ export function parseNamedType(errorMsg: string): NamedType {
       if (tokenType() !== Op.COMMA) {
         break;
       }
-      scan(); // COMMA
+      scan();
     }
     mustHave(Op.R_BRACK, "Expecting ',' or ']' in parameter type list");
   }
   return namedType;
 }
 
-// parseArrayType (tokenForPos)
-//
-// This routine parses according to this syntax:
-//    ( '*' | Expr ) { , ( '*' | Expr ) } ']' of Type
-// and returns an ArrayType.  It calls itself recursively; Each invocation
-// will pick up one sizeExpression and will allocate one ArrayType node.
-//
-// It positions the ArrayType node on the "tokenForPos".
-//
+/**
+ *     ( '*' | Expr ) { , ( '*' | Expr ) } ']' of Type
+ *
+ * Calls itself for each further size, so "array [2, 3] of int" is an array of
+ * arrays.  The nodes are positioned at "tokenForPos".
+ */
 export function parseArrayType(tokenForPos: Token): ArrayType {
   const arrayType = new ArrayType();
   arrayType.positionAtToken(tokenForPos);
   arrayType.baseType = new VoidType();
   if (tokenType() === Op.OPERATOR && g.token.value === stringStar) {
-    scan(); // implicitly set arrayType->sizeExpr to NULL
+    scan(); // "sizeExpr" stays NULL.
   } else if (inFirstExpr(g.token)) {
     arrayType.sizeExpr = parseExpr("Expecting a size expression");
   } else {
@@ -2578,16 +2384,13 @@ export function parseArrayType(tokenForPos: Token): ArrayType {
   }
 }
 
-// parseExpr (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr  -->  Expr1
-//
-// This routine never returns NULL, even if there are parsing errors.
-// This routine may scan ZERO tokens.
-//
+/**
+ *     Expr --> Expr1
+ *
+ * Never returns NULL, but may scan no tokens after an error.
+ */
 export function parseExpr(errorMsg: string): Expression {
-  // If the current token is wrong, try just skipping it.
+  // If the current token is wrong, try skipping it.
   if (!inFirstExpr(g.token) && inFirstExpr(g.token2)) {
     syntaxError(errorMsg);
     scan();
@@ -2596,45 +2399,20 @@ export function parseExpr(errorMsg: string): Expression {
   return parseExpr1(errorMsg);
 }
 
-// parseExpr0 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr  -->  Expr2
-//
-// It has basically the same behavior as "parseExpr", except that keyword messages
-// (which are handled in parseExpr1) are not recognized unless they are in
-// parentheses.  This routine is used in parsing VarDecls (instead of parseExpr),
-// since we have a problem with keyword expressions being confused with additional
-// declarations.
-//
-// Consider
-//    var  x: T = a at: b
-// and
-//    var x: T = a
-//        y: T ...
-// In each case, we have:
-//    VAR ID : Type = ID ID : ...
-// Since it is impossible to distinguish these two rather different interpretations,
-// we needed to do something.  The following changes to the grammar were
-// considered and ruled out.
-//     (1)   var x: T = a at: b;
-//               y: T = ...;
-//     (2)   var x: T = a at: b,
-//               y: T = ...
-//     (3)   var x: T = a at: b
-//               y: T = ...
-//           endVar
-//     (4)   var x: T = a at: b
-//               y: T = ...
-//           do...
-// By using parseExpr0, the user will be required to insert something (namely,
-// parentheses) only for this particular problem case:
-//     var x: T = a + 1
-//         y: T = (a at: b)
-//         z: T = c
-//
+/**
+ *     Expr0 --> Expr2
+ *
+ * Used for the initial values of variables.  It leaves out keyword messages
+ * unless they are in parentheses, because an ID and ':' after the value could
+ * also be the next declaration:
+ *
+ *     var x: T = a at: b
+ *
+ *     var x: T = a
+ *         y: T
+ */
 export function parseExpr0(errorMsg: string): Expression {
-  // If the current token is wrong, try just skipping it.
+  // If the current token is wrong, try skipping it.
   if (!inFirstExpr(g.token) && inFirstExpr(g.token2)) {
     syntaxError(errorMsg);
     scan();
@@ -2643,16 +2421,11 @@ export function parseExpr0(errorMsg: string): Expression {
   return parseExpr2(errorMsg);
 }
 
-// parseExpr1 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr1  -->  Expr2 { ID ':' Expr2 }*            // SendExpr
-// For example:
-//    x at: y put: z
-//
-// This routine builds up a string such as "at:put:" and (by calling "lookupAndAdd")
-// enters it in the string table as an ID.
-//
+/**
+ *     Expr1 --> Expr2 { ID ':' Expr2 }
+ *
+ * For example, "x at: y put: z", which has the selector "at:put:".
+ */
 export function parseExpr1(errorMsg: string): Expression {
   const a: Expression = parseExpr2(errorMsg);
   if (tokenType() !== Op.ID || token2Type() !== Op.COLON) {
@@ -2661,8 +2434,8 @@ export function parseExpr1(errorMsg: string): Expression {
   const sendExpr = new SendExpr();
   let newSelector: string = (g.token.value as string) + ":";
   sendExpr.kind = Op.KEYWORD;
-  scan(); // ID
-  scan(); // COLON
+  scan();
+  scan();
   sendExpr.receiver = a;
   let arg = new Argument();
   arg.expr = parseExpr2("Expecting first argument expression after ':'");
@@ -2675,19 +2448,19 @@ export function parseExpr1(errorMsg: string): Expression {
     }
     newSelector = ((newSelector + g.token.value) as string) + ":";
     arg = new Argument();
-    scan(); // ID
-    scan(); // COLON
+    scan();
+    scan();
     arg.expr = parseExpr2("Expecting next argument expression after ':'");
     lastArg.next = arg;
     lastArg = arg;
   }
 }
 
-// parseExpr2 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr2  -->  Expr3 { OPERATOR Expr3 }            // SendExpr (INFIX)
-//
+/**
+ *     Expr2 --> Expr3 { OPERATOR Expr3 }
+ *
+ * For the operators that the rules below do not have.
+ */
 export function parseExpr2(errorMsg: string): Expression {
   let a: Expression = parseExpr3(errorMsg);
   for (;;) {
@@ -2728,11 +2501,7 @@ export function parseExpr2(errorMsg: string): Expression {
   }
 }
 
-// parseExpr3 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr3  -->  Expr5 { '||' Expr5 }        // SendExpr (INFIX)
-//
+/** Expr3 --> Expr5 { '||' Expr5 } */
 export function parseExpr3(errorMsg: string): Expression {
   let a: Expression = parseExpr5(errorMsg);
   for (;;) {
@@ -2752,11 +2521,7 @@ export function parseExpr3(errorMsg: string): Expression {
   }
 }
 
-// parseExpr5 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr5  -->  Expr6 { '&&' Expr6 }           // SendExpr (INFIX)
-//
+/** Expr5 --> Expr6 { '&&' Expr6 } */
 export function parseExpr5(errorMsg: string): Expression {
   let a: Expression = parseExpr6(errorMsg);
   for (;;) {
@@ -2776,11 +2541,7 @@ export function parseExpr5(errorMsg: string): Expression {
   }
 }
 
-// parseExpr6 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr6  -->  Expr7 { '|' Expr7 }           // SendExpr (INFIX)
-//
+/** Expr6 --> Expr7 { '|' Expr7 } */
 export function parseExpr6(errorMsg: string): Expression {
   let a: Expression = parseExpr7(errorMsg);
   for (;;) {
@@ -2800,11 +2561,7 @@ export function parseExpr6(errorMsg: string): Expression {
   }
 }
 
-// parseExpr7 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr7  -->  Expr8 { '^' Expr8 }           // SendExpr (INFIX)
-//
+/** Expr7 --> Expr8 { '^' Expr8 } */
 export function parseExpr7(errorMsg: string): Expression {
   let a: Expression = parseExpr8(errorMsg);
   for (;;) {
@@ -2824,11 +2581,7 @@ export function parseExpr7(errorMsg: string): Expression {
   }
 }
 
-// parseExpr8 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr8  -->  Expr9 { '&' Expr9 }           // SendExpr (INFIX)
-//
+/** Expr8 --> Expr9 { '&' Expr9 } */
 export function parseExpr8(errorMsg: string): Expression {
   let a: Expression = parseExpr9(errorMsg);
   for (;;) {
@@ -2848,14 +2601,7 @@ export function parseExpr8(errorMsg: string): Expression {
   }
 }
 
-// parseExpr9 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr9  -->  Expr10 {
-//                           '==' Expr10            // SendExpr (INFIX)
-//                           '!=' Expr10            // SendExpr (INFIX)
-//                                       }
-//
+/** Expr9 --> Expr10 { ( '==' | '!=' ) Expr10 } */
 export function parseExpr9(errorMsg: string): Expression {
   let a: Expression = parseExpr10(errorMsg);
   for (;;) {
@@ -2878,16 +2624,7 @@ export function parseExpr9(errorMsg: string): Expression {
   }
 }
 
-// parseExpr10 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr10  -->  Expr11 {
-//                           '<' Expr11            // SendExpr (INFIX)
-//                           '<=' Expr11            // SendExpr (INFIX)
-//                           '>' Expr11            // SendExpr (INFIX)
-//                           '>=' Expr11            // SendExpr (INFIX)
-//                                       }
-//
+/** Expr10 --> Expr11 { ( '<' | '<=' | '>' | '>=' ) Expr11 } */
 export function parseExpr10(errorMsg: string): Expression {
   let a: Expression = parseExpr11(errorMsg);
   for (;;) {
@@ -2913,15 +2650,7 @@ export function parseExpr10(errorMsg: string): Expression {
   }
 }
 
-// parseExpr11 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr11  -->  Expr12 {
-//                           '<<' Expr12            // SendExpr (INFIX)
-//                           '>>' Expr12            // SendExpr (INFIX)
-//                           '>>>' Expr12            // SendExpr (INFIX)
-//                                       }
-//
+/** Expr11 --> Expr12 { ( '<<' | '>>' | '>>>' ) Expr12 } */
 export function parseExpr11(errorMsg: string): Expression {
   let a: Expression = parseExpr12(errorMsg);
   for (;;) {
@@ -2946,14 +2675,7 @@ export function parseExpr11(errorMsg: string): Expression {
   }
 }
 
-// parseExpr12 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr12  -->  Expr13 {
-//                           '+' Expr13            // SendExpr (INFIX)
-//                           '-' Expr13            // SendExpr (INFIX)
-//                                       }
-//
+/** Expr12 --> Expr13 { ( '+' | '-' ) Expr13 } */
 export function parseExpr12(errorMsg: string): Expression {
   let a: Expression = parseExpr13(errorMsg);
   for (;;) {
@@ -2976,65 +2698,24 @@ export function parseExpr12(errorMsg: string): Expression {
   }
 }
 
-// parseExpr13 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr13  -->  Expr15 {
-//                           '*' Expr15            // SendExpr (INFIX)
-//                           '/' Expr15            // SendExpr (INFIX)
-//                           '%' Expr15            // SendExpr (INFIX)
-//                                       }
-//
-// There is an ambiguity in the grammer.  Consider:
-//   expr -->  expr '*' expr
-// Any opertor, such as '*', may be interpreted as infix or prefix.
-// Here are two examples, that *might* look legal.
-//   x = 123 * p.foo()
-//
-//   x = 123
-//   *p.foo()
-//
-// However, the last stmt is not actually legal since it would be interpreted as:
-//   *(p.foo())
-// since prefix binds more loosely than message-send-dot.  This violates the
-// syntax of the language (prefix expressions always returns values, so they cannot
-// be used at the statement level).  If you want the other interpretation, you would
-// have to add parentheses anyway, so it would look like this:
-//   x = 123
-//   (*p).foo()
-// This would preclude the interpretation of * as a binary operator.
-//
-// This applies to all operator symbols, such as +, -, and *.  However, there is a
-// second use of "*" that causes parsing problems.  Consider this sequence of tokens:
-//   x = 123 * p ...
-// This could have two interpretations, as shown by these examples:
-//   x = 123
-//   *p = 456       -- prefix operator (deref is OK for lhs of assignment)
-// or
-//   x = 123 * p    -- binary operator
-//
-// Since "p" could be an arbitrary expression, we must distinguish the cases here in
-// this routine before parsing "p".  We do this with the following (non-CFG)
-// restrictions:
-//
-//   (1) If a "*" is preceded by a newline, it is assumed to be a prefix operator
-//   (2) If a "*" occurs on the same line as the previous token, we assume it is
-//       an infix operator.
-//
-// In the rare case when you want two such statements on the same line, you would have
-// to use parentheses to force the desired interpretation.  For example:
-//   x = 123   (*p) = 456
-// If you have long infix expressions which must be spread over several lines, do it
-// like this:
-//   x = aaaaaa *
-//         bbbbbb *
-//         cccccc
-//
+/**
+ *     Expr13 --> Expr15 { ( '*' | '/' | '%' ) Expr15 }
+ *
+ * Statements have no separator, so a "*" could continue an expression or begin
+ * the next statement:
+ *
+ *     x = 123 * p
+ *
+ *     x = 123
+ *     *p = 456
+ *
+ * It is taken as infix only if it is on the same line as the token before it.
+ * The other operators have no such problem, since no statement can begin with
+ * them.
+ */
 export function parseExpr13(errorMsg: string): Expression {
   let a: Expression = parseExpr15(errorMsg);
   for (;;) {
-    // If this token is "*" and it is on the same line as the last token,
-    // or we have "/" or "%"...
     if (
       tokenType() === Op.OPERATOR &&
       ((g.token.value === stringStar &&
@@ -3057,12 +2738,10 @@ export function parseExpr13(errorMsg: string): Expression {
   }
 }
 
-// parseExpr15 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr15  -->  OPERATOR Expr15       // PREFIX
-//            -->  Expr16
-//
+/**
+ *     Expr15 --> OPERATOR Expr15
+ *            --> Expr16
+ */
 export function parseExpr15(errorMsg: string): Expression {
   switch (tokenType()) {
     case Op.OPERATOR: {
@@ -3078,50 +2757,48 @@ export function parseExpr15(errorMsg: string): Expression {
   }
 }
 
-// parseExpr16 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr16  -->  Expr17 { '.' ID ArgList               // SendExpr
-//                        | '.' ID                       // FieldAccess
-//                        | 'asPtrTo' Type
-//                        | 'asInteger'
-//                        | 'arraySize'
-//                        | 'isInstanceOf' Type
-//                        | 'isKindOf' Type
-//                        | '[' Expr { ',' Expr } ']'     // ArrayAccess
-//                       }
-//
+/**
+ *     Expr16 --> Expr17 { '.' ID ArgList
+ *                       | '.' ID
+ *                       | asPtrTo Type
+ *                       | asInteger
+ *                       | arraySize
+ *                       | isInstanceOf Type
+ *                       | isKindOf Type
+ *                       | '[' Expr { , Expr } ']' }
+ *
+ * The '(' of an ArgList must be on the same line as the ID; see "parseExpr17".
+ */
 export function parseExpr16(errorMsg: string): Expression {
   let a: Expression = parseExpr17(errorMsg);
   for (;;) {
     switch (tokenType()) {
       case Op.PERIOD:
         if (token2Type() === Op.ID) {
-          // If we have ". ID (" and the ID and "(" are on the same line...
           if (
             token3Type() === Op.L_PAREN &&
             extractLineNumber(g.token2) === extractLineNumber(g.token3)
           ) {
-            scan(); // PERIOD
+            scan();
             const sendExpr = new SendExpr();
             sendExpr.receiver = a;
             sendExpr.kind = Op.NORMAL;
             sendExpr.selector = g.token.value as string;
-            scan(); // ID
-            scan(); // L_PAREN
+            scan();
+            scan();
             sendExpr.argList = parseArgList();
             a = sendExpr;
           } else {
-            scan(); // PERIOD
+            scan();
             const fieldAccess = new FieldAccess();
             fieldAccess.id = g.token.value as string;
-            scan(); // ID
+            scan();
             fieldAccess.expr = a;
             a = fieldAccess;
           }
         } else {
           syntaxError("Expecting field ID or message selector after '.'");
-          scan(); // PERIOD
+          scan();
         }
         break;
 
@@ -3172,7 +2849,7 @@ export function parseExpr16(errorMsg: string): Expression {
 
       case Op.L_BRACK: {
         const tok: Token = g.token;
-        scan(); // L_BRACK
+        scan();
         a = parseArrayAccess(tok, a);
         break;
       }
@@ -3183,64 +2860,27 @@ export function parseExpr16(errorMsg: string): Expression {
   }
 }
 
-// parseExpr17 (errorMsg)
-//
-// This routine parses the grammar rule:
-//    Expr17  -->  '(' Expr ')'
-//            -->  'null'
-//            -->  'true'
-//            -->  'false'
-//            -->  'self'
-//            -->  'super'
-//            -->  INTEGER
-//            -->  DOUBLE
-//            -->  CHAR
-//            -->  STRING
-//            -->  Closure
-//            -->  ID                   // Variable
-//            -->  ID ArgList           // Call Expr
-//            -->  'new' Constructor
-//            -->  'alloc' Constructor
-//            -->  'sizeOf' Type
-//
-//
-// There is an ambiguity in the grammar.  Consider this sequence of tokens:
-//     x = f ( ...
-// This could have two interpretations, as suggested by these examples:
-//     x = f (123)      -- function call
-// and
-//     x = f
-//     (p.foo).bar()    -- next stmt begins with a '('
-//
-// Unfortunately, when we get an ID followed by a '(', we can't tell whether we are
-// looking at a function call or some other expression.  We differentiate these
-// two cases by making the following (non-CFG) rules:
-//   (1) For a function call, the '(' must appear on the same line as the function name
-//   (2) Otherwise, we interpret it as a separate expression.
-// If you really must have 2 statements on the same line, but you do not wish the
-// interpretation as a function call, you must insert an extra set of parens, e.g.,
-//     x = (f)     (p.foo).bar()
-// If you really must have a function call that is spread over several lines,
-// do it like this:
-//     x = f (a,
-//            b,
-//            g (x,
-//               y,
-//               z),
-//            c)
-// or like this if you can't get 'f' and 'a' on one line and want to really spread
-// it out:
-//     x = ffffffffff (
-//            a,
-//            b,
-//            ggggggggg (
-//              x,
-//              y,
-//              z
-//            ),
-//            c
-//         )
-//
+/**
+ *     Expr17 --> '(' Expr ')'
+ *            --> null | true | false | self | super
+ *            --> INTEGER | DOUBLE | CHAR | STRING
+ *            --> Closure
+ *            --> ID
+ *            --> ID ArgList
+ *            --> new Constructor
+ *            --> alloc Constructor
+ *            --> sizeOf Type
+ *
+ * Statements have no separator, so a '(' after an ID could begin the arguments
+ * of a call or the next statement:
+ *
+ *     x = f (123)
+ *
+ *     x = f
+ *     (p.foo).bar()
+ *
+ * It is taken as a call only if the '(' is on the same line as the ID.
+ */
 export function parseExpr17(errorMsg: string): Expression {
   switch (tokenType()) {
     case Op.INT_CONST: {
@@ -3324,20 +2964,17 @@ export function parseExpr17(errorMsg: string): Expression {
     }
 
     case Op.ID:
-      // If we have "ID (" and they are on the same line...
       if (
         token2Type() === Op.L_PAREN &&
         extractLineNumber(g.token) === extractLineNumber(g.token2)
       ) {
-        // Call Expression
         const callExpr = new CallExpr();
         callExpr.id = g.token.value as string;
-        scan(); // ID
-        scan(); // L_PAREN
+        scan();
+        scan();
         callExpr.argList = parseArgList();
         return callExpr;
       } else {
-        // Simple variable
         const varExpr = new VariableExpr();
         varExpr.id = g.token.value as string;
         scan();
@@ -3345,9 +2982,8 @@ export function parseExpr17(errorMsg: string): Expression {
       }
 
     case Op.FUNCTION: {
-      // Closure expression
       const closureExpr = new ClosureExpr();
-      closureExpr.function = parseFunction(0); // Expecting ID = False
+      closureExpr.function = parseFunction(0); // expectingID = 0
       return closureExpr;
     }
 
@@ -3362,17 +2998,13 @@ export function parseExpr17(errorMsg: string): Expression {
   }
 }
 
-// parseArrayAccess (tokenForPos, soFar)
-//
-// This routine parses according to this syntax:
-//    Expr { , Expr } ']'
-// and returns an ArrayAccess.  It calls itself recursively; Each invocation
-// will pick up one Expression and will allocate one ArrayAccess node.
-//
-// 'soFar' is whatever expression we have parsed so far, e.g., 'a[1,2'.
-//
-// It positions the ArrayAccess node on the "tokenForPos".
-//
+/**
+ *     Expr { , Expr } ']'
+ *
+ * Calls itself for each further index.  "soFar" is what is being indexed, such
+ * as "a[1,2" for the 3 in "a[1,2,3]".  The nodes are positioned at
+ * "tokenForPos".
+ */
 export function parseArrayAccess(
   tokenForPos: Token,
   soFar: Expression
@@ -3389,7 +3021,7 @@ export function parseArrayAccess(
     return parseArrayAccess(tokenForPos, arrayAccess);
   } else {
     syntaxError("Expecting ']' or ',' in 'arr [...]'");
-    // Scan until we hit either FIRST-EXPR or , or ]
+    // Skip to FIRST(Expr), ',' or ']'.
     let count: number = 0;
     for (;;) {
       if (tokenType() === Op.EOF) {
@@ -3413,16 +3045,12 @@ export function parseArrayAccess(
   }
 }
 
-// parseArgList ()
-//
-// Parse a comma separated list of expressions, followed by the closing ')'.
-//     ArgList --> Expr ',' Expr ',' ... ',' Expr ')'
-//             --> ')'
-// This routine builds and returns a linked-list of Argument nodes.
-// If no arguments are present, then it returns NULL.
-//
-// If there are syntax errors, this routine may scan ZERO tokens.
-//
+/**
+ *     ArgList --> Expr { , Expr } ')'
+ *             --> ')'
+ *
+ * May scan no tokens after an error.
+ */
 export function parseArgList(): Argument {
   let last: Argument;
   if (tokenType() === Op.R_PAREN) {
@@ -3433,52 +3061,35 @@ export function parseArgList(): Argument {
   newArg.expr = parseExpr("Expecting an argument or ')' here");
   const first: Argument = (last = newArg);
   while (tokenType() === Op.COMMA) {
-    scan(); // COMMA
+    scan();
     newArg = new Argument();
     newArg.expr = parseExpr("Expecting the next argument after comma");
     last.next = newArg;
     last = newArg;
   }
   if (tokenType() === Op.R_PAREN) {
-    scan(); // R_PAREN
+    scan();
   } else {
     syntaxError("Expecting ',' or ')' in ArgList");
     if (token2Type() === Op.R_PAREN) {
-      scan(); // Junk
-      scan(); // R_PAREN
+      scan(); // junk
+      scan();
     }
   }
   return first;
 }
 
-// parseConstructor ()
-//
-// Parse the following syntax rules:
-//
-// Expr            --> NEW Constructor
-//                 --> ALLOC Constructor
-//
-// Constructor     --> Type ( ClassRecordInit | ArrayInit | <none> )
-//
-// ClassRecordInit --> '{'     ID = Expr
-//                         { , ID = Expr }   '}'  ]
-// ArrayInit       --> '{'    [ Expr 'of' ] Expr
-//                        { , [ Expr 'of' ] Expr }   '}'
-//
-// This routine builds a Constructor node.  A constructor can be used to create/
-// initialize either:
-//    a class instance     Person { name = "harry", age = 46 }
-//    a record instance    Node { val = 5, next = p }
-//    an array             array of int { 100 of -1, 100 of -2}
-//
-// It could be that there is no initialization list, for example:
-//    MyType
-// (Note that we never have an empty list like "MyType { }"...)
-// This routine makes no attempt to check that the sort of initialization in any
-// way matches the type; this will be done during semantic checking.
-//
-// Even if errors, this routine will not return NULL.
-//
+/**
+ *     Expr            --> new Constructor
+ *                     --> alloc Constructor
+ *     Constructor     --> Type [ ClassRecordInit | ArrayInit ]
+ *     ClassRecordInit --> '{' ID = Expr { , ID = Expr } '}'
+ *     ArrayInit       --> '{' [ Expr of ] Expr { , [ Expr of ] Expr } '}'
+ *
+ * For example, "Person { name = "harry", age = 46 }" or
+ * "array of int { 100 of -1, 100 of -2 }".  Whether the values suit the type is
+ * checked later.  Never returns NULL.
+ */
 export function parseConstructor(): Constructor {
   let lastFieldInit: FieldInit;
 
@@ -3496,16 +3107,15 @@ export function parseConstructor(): Constructor {
   }
   scan();
 
-  // If we have a Class/Record initialization list...
   if (tokenType() === Op.ID && token2Type() === Op.EQUAL) {
     let fieldInit = new FieldInit();
     fieldInit.id = g.token.value as string;
-    scan(); // ID
-    scan(); // EQUAL
+    scan();
+    scan();
     fieldInit.expr = parseExpr("Expecting an initial value after '='");
     const firstFieldInit: FieldInit = (lastFieldInit = fieldInit);
     while (tokenType() === Op.COMMA) {
-      scan(); // COMMA
+      scan();
       fieldInit = new FieldInit();
       fieldInit.id = mustHaveID(
         "Expecting ID after ',' in class/record constructor initialization list"
@@ -3532,14 +3142,12 @@ export function parseConstructor(): Constructor {
     );
     constructor.fieldInits = firstFieldInit;
     return constructor;
-
-    // If we have an Array initialization list...
   } else {
     if (tokenType() === Op.R_BRACE) {
       syntaxError(
         "Empty list in constructor is not allowed; just omit the '{}' entirely"
       );
-      scan(); // R_BRACE
+      scan();
       return constructor;
     }
     let countValue = new CountValue();
@@ -3555,7 +3163,7 @@ export function parseConstructor(): Constructor {
     }
     const firstCountValue: CountValue = (lastCountValue = countValue);
     while (tokenType() === Op.COMMA) {
-      scan(); // COMMA
+      scan();
       countValue = new CountValue();
       countValue.value = parseExpr(
         "Expecting next expression after ',' in array constructor initialization list"
@@ -3585,17 +3193,13 @@ export function parseConstructor(): Constructor {
   }
 }
 
-// parseLocalVarDecls ()
-//
-// This routine parses the following syntax:
-//     VarDecls --> [ 'var' { VarDecl }+ ]
-//     VarDecl  --> Decl [ '=' Expr0 ]
-//     Decl     --> ID { ',' ID } ':' Type
-//
-// It returns a linked list of Locals.
-//
-// NOTE: THIS ROUTINE IS VERY SIMILAR TO parseGlobalVarDecls.
-//
+/**
+ *     VarDecls --> [ var { VarDecl }+ ]
+ *     VarDecl  --> Decl [ = Expr0 ]
+ *     Decl     --> ID { , ID } : Type
+ *
+ * "parseGlobalVarDecls" is very similar.
+ */
 export function parseLocalVarDecls(): Local {
   let last: Local;
 
@@ -3605,9 +3209,8 @@ export function parseLocalVarDecls(): Local {
     return NULL;
   }
   let first: Local = (last = NULL);
-  scan(); // VAR
+  scan();
   do {
-    // Pick up a list of ID's
     let idListFirst: Local = (idListLast = NULL);
     do {
       const local = new Local();
@@ -3621,8 +3224,8 @@ export function parseLocalVarDecls(): Local {
       if (tokenType() !== Op.COMMA) {
         break;
       }
-      scan(); // COMMA
-      // Check for common errors (i.e., use of keyword as a name)...
+      scan();
+      // A keyword used as a name.
       if (tokenType() !== Op.ID) {
         syntaxError("Expecting next local variable name ID after COMMA");
         scan();
@@ -3633,32 +3236,25 @@ export function parseLocalVarDecls(): Local {
         }
       }
     } while (tokenType() === Op.ID);
-    // Pick up a type
     mustHave(Op.COLON, "Expecting ': Type' in variable decl");
     const type: Type = parseType("Expecting Type after ':' in variable decl");
-    // See if we have an initializing expression
     let init: Expression = NULL;
     if (tokenType() === Op.EQUAL) {
-      scan(); // EQUAL
+      scan();
       init = parseExpr0("Expecting initializing expression after '='");
     }
-    // Now run through the ID's.  "idListFirst" points to the next one to examine.
     while (idListFirst) {
-      // Add in a ptr to the (shared) type.
       idListFirst.type = type;
-      // Add "idListFirst" to the end of the main list.
       if (first === NULL) {
         first = idListFirst;
       } else {
         last.next = idListFirst;
       }
       last = idListFirst;
-      // Move to the next id in the secondary list.
       idListFirst = idListFirst.next as Local;
-      // Add in an initializing expression if there is one.
       if (init) {
         last.initExpr = init;
-        // We will treat "x,y,z: int = 123" as "x=123  y=x  z=y"
+        // "x,y,z: int = 123" becomes "x=123 y=x z=y".
         const varExpr = new VariableExpr();
         varExpr.positionAt(init);
         varExpr.id = last.id;
@@ -3666,10 +3262,7 @@ export function parseLocalVarDecls(): Local {
       }
     }
     last.next = NULL;
-    // Continue looping if we have...
-    //      ID :
-    //      ID ,
-    // Anything else (like a lone ID) might be an expression or stmt...
+    // A lone ID may begin a statement.
   } while (
     tokenType() === Op.ID &&
     (token2Type() === Op.COMMA || token2Type() === Op.COLON)
@@ -3677,17 +3270,7 @@ export function parseLocalVarDecls(): Local {
   return first;
 }
 
-// parseGlobalVarDecls ()
-//
-// This routine parses the following syntax:
-//     VarDecls --> [ 'var' { VarDecl }+ ]
-//     VarDecl  --> Decl [ '=' Expr0 ]
-//     Decl     --> ID { ',' ID } ':' Type
-//
-// It returns a linked list of Globals.
-//
-// NOTE: THIS ROUTINE IS VERY SIMILAR TO parseLocalVarDecls.
-//
+/** The same syntax as for "parseLocalVarDecls", which is very similar. */
 export function parseGlobalVarDecls(): Global {
   let last: Global;
 
@@ -3697,10 +3280,9 @@ export function parseGlobalVarDecls(): Global {
     programLogicError("Already checked for 'var' keyword");
   }
   let first: Global = (last = NULL);
-  scan(); // VAR
+  scan();
   for (;;) {
     const firstToken = g.token;
-    // Pick up a list of ID's
     let idListFirst: Global = (idListLast = NULL);
     do {
       const global = new Global();
@@ -3714,8 +3296,8 @@ export function parseGlobalVarDecls(): Global {
       if (tokenType() !== Op.COMMA) {
         break;
       }
-      scan(); // COMMA
-      // Check for common errors (i.e., use of keyword as a name)...
+      scan();
+      // A keyword used as a name.
       if (tokenType() !== Op.ID) {
         syntaxError("Expecting next global variable name ID after COMMA");
         scan();
@@ -3726,32 +3308,25 @@ export function parseGlobalVarDecls(): Global {
         }
       }
     } while (tokenType() === Op.ID);
-    // Pick up a type
     mustHave(Op.COLON, "Expecting ': Type' in variable decl");
     const type: Type = parseType("Expecting Type after ':' in variable decl");
-    // See if we have an initializing expression
     let init: Expression = NULL;
     if (tokenType() === Op.EQUAL) {
-      scan(); // EQUAL
+      scan();
       init = parseExpr0("Expecting initializing expression after '='");
     }
-    // Now run through the ID's.  "idListFirst" points to the next one to examine.
     while (idListFirst) {
-      // Add in a ptr to the (shared) type.
       idListFirst.type = type;
-      // Add "idListFirst" to the end of the main list.
       if (first === NULL) {
         first = idListFirst;
       } else {
         last.next = idListFirst;
       }
       last = idListFirst;
-      // Move to the next id in the secondary list.
       idListFirst = idListFirst.next as Global;
-      // Add in an initializing expression if there is one.
       if (init) {
         last.initExpr = init;
-        // We will treat "x,y,z: int = 123" as "x=123  y=x  z=y"
+        // "x,y,z: int = 123" becomes "x=123 y=x z=y".
         const varExpr = new VariableExpr();
         varExpr.positionAt(init);
         varExpr.id = last.id;
@@ -3759,10 +3334,7 @@ export function parseGlobalVarDecls(): Global {
       }
     }
     last.next = NULL;
-    // Continue looping if we have...
-    //      ID
-    //      xxx ,      (E.g., using a keyword as a var name)
-    //      xxx :
+    // The token may also be a keyword used as a name.
     if (
       tokenType() !== Op.ID &&
       token2Type() !== Op.COMMA &&
@@ -3778,13 +3350,7 @@ export function parseGlobalVarDecls(): Global {
   return first;
 }
 
-// parseClassFields ()
-//
-// This routine parses the following syntax:
-//     { ID { ',' ID } ':' Type }+
-//
-// It returns a linked list of ClassFields.
-//
+/** { ID { , ID } : Type }+ */
 export function parseClassFields(): ClassField {
   let last: ClassField;
 
@@ -3793,7 +3359,6 @@ export function parseClassFields(): ClassField {
   let first: ClassField = (last = NULL);
   for (;;) {
     const firstToken = g.token;
-    // Pick up a list of ID's
     let idListFirst: ClassField = (idListLast = NULL);
     do {
       const field = new ClassField();
@@ -3807,8 +3372,8 @@ export function parseClassFields(): ClassField {
       if (tokenType() !== Op.COMMA) {
         break;
       }
-      scan(); // COMMA
-      // Check for common errors (i.e., use of keyword as a name)...
+      scan();
+      // A keyword used as a name.
       if (tokenType() !== Op.ID) {
         syntaxError("Expecting next field name ID after COMMA");
         scan();
@@ -3819,7 +3384,6 @@ export function parseClassFields(): ClassField {
         }
       }
     } while (tokenType() === Op.ID);
-    // Pick up a type
     mustHave(Op.COLON, "Expecting ': Type' in field decl");
     const type: Type = parseType("Expecting Type after ':' in field decl");
     if (tokenType() === Op.EQUAL) {
@@ -3829,25 +3393,18 @@ export function parseClassFields(): ClassField {
       scan();
       parseExpr("Problems after '=' in field declaration");
     }
-    // Now run through the ID's.  "idListFirst" points to the next one to examine.
     while (idListFirst) {
-      // Add in a ptr to the (shared) type.
       idListFirst.type = type;
-      // Add "idListFirst" to the end of the main list.
       if (first === NULL) {
         first = idListFirst;
       } else {
         last.next = idListFirst;
       }
       last = idListFirst;
-      // Move to the next id in the secondary list.
       idListFirst = idListFirst.next as ClassField;
     }
     last.next = NULL;
-    // Continue looping if we have...
-    //      ID
-    //      xxx ,      (E.g., using a keyword as a var name)
-    //      xxx :
+    // The token may also be a keyword used as a name.
     if (
       tokenType() !== Op.ID &&
       token2Type() !== Op.COMMA &&
@@ -3863,13 +3420,7 @@ export function parseClassFields(): ClassField {
   return first;
 }
 
-// parseErrorDecls ()
-//
-// This routine parses the following syntax:
-//     Errors --> 'errors' { ID ParmList }+
-//
-// It returns a linked list of ConstDecls.
-//
+/** Errors --> errors { ID ParmList }+ */
 export function parseErrorDecls(): ErrorDecl {
   let last: ErrorDecl;
 
@@ -3877,7 +3428,7 @@ export function parseErrorDecls(): ErrorDecl {
     programLogicError("Already checked for 'errors' keyword");
   }
   let first: ErrorDecl = (last = NULL);
-  scan(); // ERRORS
+  scan();
   if (tokenType() !== Op.ID) {
     syntaxError("Expecting ID after 'errors'");
     return NULL;
@@ -3885,7 +3436,7 @@ export function parseErrorDecls(): ErrorDecl {
   while (tokenType() === Op.ID) {
     const errorDecl = new ErrorDecl();
     errorDecl.id = g.token.value as string;
-    scan(); // ID
+    scan();
     errorDecl.parmList = parseParmList();
     if (first === NULL) {
       first = errorDecl;
@@ -3897,13 +3448,7 @@ export function parseErrorDecls(): ErrorDecl {
   return first;
 }
 
-// parseConstDecls ()
-//
-// This routine parses the following syntax:
-//     Const --> 'const' { ID = Expr }+
-//
-// It returns a linked list of ConstDecls.
-//
+/** Const --> const { ID = Expr }+ */
 export function parseConstDecls(): ConstDecl {
   let last: ConstDecl;
 
@@ -3911,7 +3456,7 @@ export function parseConstDecls(): ConstDecl {
     programLogicError("Already checked for 'const' keyword");
   }
   let first: ConstDecl = (last = NULL);
-  scan(); // CONST
+  scan();
   if (tokenType() !== Op.ID) {
     syntaxError("Expecting ID after 'const'");
     return NULL;
@@ -3919,27 +3464,20 @@ export function parseConstDecls(): ConstDecl {
   while (tokenType() === Op.ID) {
     const constDecl = new ConstDecl();
     constDecl.id = g.token.value as string;
-    scan(); // ID
+    scan();
     if (first === NULL) {
       first = constDecl;
     } else {
       last.next = constDecl;
     }
     last = constDecl;
-    // Pick up the Expression
     mustHave(Op.EQUAL, "Expecting '= Expr' in const decl");
     constDecl.expr = parseExpr("In constant initializing expression");
   }
   return first;
 }
 
-// parseEnums ()
-//
-// This routine parses the following syntax:
-//     Enum --> 'enum' ID [ = Expr ] { , ID }
-//
-// It returns a linked list of ConstDecls.
-//
+/** Enum --> enum ID [ = Expr ] { , ID } */
 export function parseEnums(): ConstDecl {
   let last: ConstDecl;
 
@@ -3949,11 +3487,11 @@ export function parseEnums(): ConstDecl {
     programLogicError("Already checked for 'enum' keyword");
   }
   let first: ConstDecl = (last = NULL);
-  scan(); // ENUM
+  scan();
   let constDecl = new ConstDecl();
   constDecl.id = mustHaveID("Expecting ID after 'ENUM'");
 
-  // If there is an expression, pick it up; Else the default is "= 1".
+  // Without an expression the first value is 1.
   let counter: number = 1;
   if (tokenType() === Op.EQUAL) {
     scan();
@@ -3968,10 +3506,9 @@ export function parseEnums(): ConstDecl {
   }
   first = last = constDecl;
   while (tokenType() === Op.COMMA) {
-    scan(); // COMMA
+    scan();
     constDecl = new ConstDecl();
     constDecl.id = mustHaveID("Expecting next ID in 'enum ID, ID, ...'");
-    // There should not be "= Expr" here...
     if (tokenType() === Op.EQUAL) {
       syntaxError(
         "An initial expression is only allowed for the first 'enum ID'"
@@ -3981,7 +3518,7 @@ export function parseEnums(): ConstDecl {
     }
     last.next = constDecl;
     last = constDecl;
-    // If we had an initializing expression, then create "firstID + N"...
+    // The value is "firstID + N", since the expression may not be known yet.
     if (gotInitializer) {
       const varExpr = new VariableExpr();
       varExpr.positionAt(constDecl);
@@ -4001,7 +3538,6 @@ export function parseEnums(): ConstDecl {
       constDecl.expr = sendExpr;
       counter++;
     } else {
-      // Else, if no initial expression, then create an integerConst...
       counter++;
       const intConst = new IntConst();
       intConst.positionAt(constDecl);
@@ -4012,13 +3548,7 @@ export function parseEnums(): ConstDecl {
   return first;
 }
 
-// parseTypeDefs ()
-//
-// This routine parses the following syntax:
-//     TypeDef --> 'type' { ID = Type }+
-//
-// It returns a linked list of TypeDefs.
-//
+/** TypeDef --> type { ID = Type }+ */
 export function parseTypeDefs(): TypeDef {
   let last: TypeDef;
 
@@ -4026,7 +3556,7 @@ export function parseTypeDefs(): TypeDef {
     programLogicError("Already checked for 'type' keyword");
   }
   let first: TypeDef = (last = NULL);
-  scan(); // TYPE
+  scan();
   if (tokenType() !== Op.ID) {
     syntaxError("Expecting ID after 'type'");
     return NULL;
@@ -4034,14 +3564,13 @@ export function parseTypeDefs(): TypeDef {
   while (tokenType() === Op.ID) {
     const typeDef = new TypeDef();
     typeDef.id = g.token.value as string;
-    scan(); // ID
+    scan();
     if (first === NULL) {
       first = typeDef;
     } else {
       last.next = typeDef;
     }
     last = typeDef;
-    // Pick up the Type
     mustHave(Op.EQUAL, "Expecting '= Type' in type definition");
     typeDef.type = parseType("Expecting Type after '=' in type definition");
   }

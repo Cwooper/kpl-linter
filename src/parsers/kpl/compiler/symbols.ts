@@ -268,9 +268,9 @@ export enum Op {
 }
 
 /**
- * The C++ NULL.  Any pointer in the C++ may be NULL and the port keeps that:
- * a field documented "may be NULL" holds null although its type does not say
- * so, which keeps the ported code comparable with its source line by line.
+ * The C++ NULL. Its type is "any" because every pointer in the C++ may be NULL
+ * and the port keeps that: whatever its type says, a field may hold NULL, for
+ * an empty list, for something optional that is absent, or after an error.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const NULL: any = null;

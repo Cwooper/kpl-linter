@@ -127,25 +127,11 @@ import {
 } from "./typeQueries";
 import { typesEqual, isSubType, assignable } from "./typeRelations";
 
-// checkTypes (node) --> type
-//
-// This routine walks the entire Abstract Syntax Tree, visiting every node.
-// For each expression, it computes the type of the expression and returns it.
-// For other sorts of nodes, it simply returns NULL.
-//
-// If errors occur, it returns NULL.
-//
-// It catches the following errors:
-//        ...
-//
-// This routine also checks that each Function matches its FunctionProto, making
-// sure that the parameters have the same names and types.
-//         The parm names on a Function do not match those in the FunctionProto
-//         There are a different number of parms in Function and FunctionProto
-//         The parm/return types do not match in Function and FunctionProto
-//
-// This routine also identifies primitive operations.
-//
+/**
+ * Checks a node and all below it, notes which operators and functions are built
+ * in, and inserts conversions and dereferences.  Returns the type of an
+ * expression; for other nodes, and after an error, NULL.
+ */
 export function checkTypes(node: AstNode): Type {
   const type = checkNode(node);
   if (node !== NULL) {
@@ -167,7 +153,6 @@ function checkNode(node: AstNode): Type {
 
   switch (node.op) {
     case Op.HEADER: {
-      // in checkTypes
       const header = node as Header;
       checkTypes(header.uses);
       checkTypes(header.consts);
@@ -175,7 +160,8 @@ function checkNode(node: AstNode): Type {
       checkTypes(header.globals);
       checkTypes(header.typeDefs);
       checkTypes(header.functionProtos);
-      t = checkTypes(header.closures); // do clos before funs, so debug printing works
+      // Before the functions, as in the C++: this sets the order of the errors.
+      t = checkTypes(header.closures);
       checkTypes(header.functions);
       checkTypes(header.interfaces);
       checkTypes(header.classes);
@@ -183,7 +169,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.USES: {
-      // in checkTypes
       const uses = node as Uses;
       checkTypes(uses.renamings);
       checkTypes(uses.next);
@@ -191,14 +176,12 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.RENAMING: {
-      // in checkTypes
       const renaming = node as Renaming;
       checkTypes(renaming.next);
       return NULL;
     }
 
     case Op.INTERFACE: {
-      // in checkTypes
       const inter = node as Interface;
       checkTypes(inter.typeParms);
       checkTypes(inter.extends);
@@ -208,16 +191,14 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.CLASS_DEF: {
-      // in checkTypes
       const cl = node as ClassDef;
       g.currentClass = cl;
-      // Create a subtree to represent the type of "self"...
+      // The type of "self", such as "List [T]".
       const nType = new NamedType();
       nType.positionAt(cl);
       nType.id = cl.id;
       nType.myDef = cl;
       let typeArgList: TypeArg = NULL;
-      // Build a list of parameters...
       for (
         let typeParm: TypeParm = cl.typeParms;
         typeParm;
@@ -233,7 +214,6 @@ function checkNode(node: AstNode): Type {
         typeArg.next = typeArgList;
         typeArgList = typeArg;
       }
-      // Reverse the list...
       let typeArg: TypeArg = typeArgList;
       while (typeArg) {
         const nextTypeArg: TypeArg = typeArg.next;
@@ -257,16 +237,13 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.TYPE_DEF: {
-      // in checkTypes
       const typeDef = node as TypeDef;
       checkTypes(typeDef.type);
-      // The following check is not really necessary; it is more of a warning...
       checkTypes(typeDef.next);
       return NULL;
     }
 
     case Op.CONST_DECL: {
-      // in checkTypes
       const constDecl = node as ConstDecl;
       t = checkTypes(constDecl.expr);
       if (constDecl.expr) {
@@ -289,7 +266,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.ERROR_DECL: {
-      // in checkTypes
       const errorDecl = node as ErrorDecl;
       checkTypes(errorDecl.parmList);
       checkTypes(errorDecl.next);
@@ -297,10 +273,8 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.FUNCTION_PROTO: {
-      // in checkTypes
       const functionProto = node as FunctionProto;
 
-      // Check that the main function is not external and not private...
       if (functionProto.id === stringMain) {
         if (functionProto.isPrivate) {
           error(
@@ -325,10 +299,8 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.FUNCTION: {
-      // in checkTypes
       const fun = node as FunctionDef;
 
-      // If this is a "main" function...
       if (fun.id === stringMain) {
         if (fun.parmList !== NULL) {
           error(fun, "The 'main' function must not have any parameters");
@@ -338,11 +310,9 @@ function checkNode(node: AstNode): Type {
         }
       }
 
-      // Run through the prototype and make sure that the parameter names and types
-      // match exactly...
+      // The parameters must have the same names and types as in the prototype.
       const functionProto: FunctionProto = fun.myProto;
       if (functionProto !== NULL) {
-        // Make sure each parameter type matches...
         let protoParm: Parameter = functionProto.parmList;
         let funParm: Parameter = fun.parmList;
         for (;;) {
@@ -370,7 +340,6 @@ function checkNode(node: AstNode): Type {
               protoParm.type
             );
           }
-          // Make sure that the parameters have the same names...
           if (protoParm.id !== funParm.id) {
             error(
               funParm,
@@ -386,7 +355,6 @@ function checkNode(node: AstNode): Type {
           funParm = funParm.next as Parameter;
         }
 
-        // Make sure the return types match...
         if (!typesEqual(fun.retType, functionProto.retType)) {
           error(
             fun,
@@ -411,13 +379,10 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.METHOD_PROTO: {
-      // in checkTypes
       const methodProto = node as MethodProto;
 
-      // Check to see if this selector could override a built-in operator.
-      // For example, overriding "+" makes "ptrToObj + xxx" ambiguous.  However,
-      // some methods are okay.  For example, we can have a method for "*" since
-      // "ptrToObj * x" would otherwise be illegal...
+      // An operator that is built in for pointers cannot be defined for objects:
+      // with a "+", "ptrToObj + x" would be ambiguous.  Others, such as "*", can.
       if (methodProto.kind === Op.PREFIX) {
         switch (primitiveSymbolOf(methodProto.selector)) {
           case Op.UNARY_STAR:
@@ -492,7 +457,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.METHOD: {
-      // in checkTypes
       const meth = node as Method;
 
       checkTypes(meth.parmList);
@@ -506,9 +470,7 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.TYPE_PARM: {
-      // in checkTypes
       const typeParm = node as TypeParm;
-      // Make sure that the constraint type is not a basic type...
       if (
         isCharType(typeParm.type) ||
         isIntType(typeParm.type) ||
@@ -529,36 +491,34 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.TYPE_ARG: {
-      // in checkTypes
       const typeArg = node as TypeArg;
       checkTypes(typeArg.type);
       checkTypes(typeArg.next);
       return NULL;
     }
 
-    case Op.CHAR_TYPE: // in checkTypes
+    case Op.CHAR_TYPE:
       return NULL;
 
-    case Op.INT_TYPE: // in checkTypes
+    case Op.INT_TYPE:
       return NULL;
 
-    case Op.DOUBLE_TYPE: // in checkTypes
+    case Op.DOUBLE_TYPE:
       return NULL;
 
-    case Op.BOOL_TYPE: // in checkTypes
+    case Op.BOOL_TYPE:
       return NULL;
 
-    case Op.VOID_TYPE: // in checkTypes
+    case Op.VOID_TYPE:
       return NULL;
 
-    case Op.TYPE_OF_NULL_TYPE: // in checkTypes
+    case Op.TYPE_OF_NULL_TYPE:
       return NULL;
 
-    case Op.ANY_TYPE: // in checkTypes
+    case Op.ANY_TYPE:
       return NULL;
 
     case Op.PTR_TYPE: {
-      // in checkTypes
       const pType = node as PtrType;
       t = checkTypes(pType.baseType);
       if (pType.baseType && pType.baseType.op === Op.VOID_TYPE && g.safe) {
@@ -571,7 +531,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.ARRAY_TYPE: {
-      // in checkTypes
       const aType = node as ArrayType;
       t = checkTypes(aType.sizeExpr);
       if (t && !isIntType(t)) {
@@ -588,14 +547,12 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.RECORD_TYPE: {
-      // in checkTypes
       const rType = node as RecordType;
       checkTypes(rType.fields);
       return NULL;
     }
 
     case Op.FUNCTION_TYPE: {
-      // in checkTypes
       const fType = node as FunctionType;
       checkTypes(fType.parmTypes);
       t = checkTypes(fType.retType);
@@ -604,7 +561,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.NAMED_TYPE: {
-      // in checkTypes
       const nType = node as NamedType;
       t = checkTypes(nType.typeArgs);
       if (nType.myDef !== NULL) {
@@ -653,10 +609,7 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.IF_STMT: {
-      // in checkTypes
       const ifStmt = node as IfStmt;
-      // t = checkTypes (ifStmt->expr);    // This is done in checkAssignment
-      // Make sure the conditional expression has type boolean...
       ifStmt.expr = checkAssignment(
         ifStmt.expr,
         g.basicBoolType,
@@ -670,7 +623,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.ASSIGN_STMT: {
-      // in checkTypes
       const assignStmt = node as AssignStmt;
       const t2: Type = checkTypes(assignStmt.lvalue);
       if (!isLValue(assignStmt.lvalue)) {
@@ -680,8 +632,6 @@ function checkNode(node: AstNode): Type {
         );
       }
       assignStmt.sizeInBytes = sizeInBytesOfWhole(t2, node, 0); // wantPrinting = 0
-      // t = checkTypes (assignStmt->expr);    // This is done in checkAssignment
-      // Make sure the RHS expression has the right type...
       assignStmt.expr = checkAssignment(
         assignStmt.expr,
         t2,
@@ -693,7 +643,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.CALL_STMT: {
-      // in checkTypes
       const callStmt = node as CallStmt;
       t = checkTypes(callStmt.expr);
       if (!isVoidType(t)) {
@@ -708,7 +657,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.SEND_STMT: {
-      // in checkTypes
       const sendStmt = node as SendStmt;
       t = checkTypes(sendStmt.expr);
       if (!isVoidType(t)) {
@@ -723,10 +671,7 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.WHILE_STMT: {
-      // in checkTypes
       const whileStmt = node as WhileStmt;
-      // t = checkTypes (whileStmt->expr);  // Done in checkAssignment below...
-      // Make sure the conditional expression has type boolean...
       whileStmt.expr = checkAssignment(
         whileStmt.expr,
         g.basicBoolType,
@@ -739,11 +684,8 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.DO_STMT: {
-      // in checkTypes
       const doStmt = node as DoStmt;
       t = checkTypes(doStmt.stmts);
-      // t = checkTypes (doStmt->expr);  // Done in checkAssignment below...
-      // Make sure the conditional expression has type boolean...
       doStmt.expr = checkAssignment(
         doStmt.expr,
         g.basicBoolType,
@@ -755,23 +697,19 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.BREAK_STMT: {
-      // in checkTypes
       const breakStmt = node as BreakStmt;
       checkTypes(breakStmt.next);
       return NULL;
     }
 
     case Op.CONTINUE_STMT: {
-      // in checkTypes
       const continueStmt = node as ContinueStmt;
       checkTypes(continueStmt.next);
       return NULL;
     }
 
     case Op.RETURN_STMT: {
-      // in checkTypes
       const returnStmt = node as ReturnStmt;
-      // t = checkTypes (returnStmt->expr);   // Checked below in checkAssignment...
       if (returnStmt.enclosingMethOrFunction) {
         if (returnStmt.enclosingMethOrFunction.op === Op.METHOD) {
           const meth = returnStmt.enclosingMethOrFunction as Method;
@@ -784,7 +722,6 @@ function checkNode(node: AstNode): Type {
         }
         if (isVoidType(resultType)) {
           if (returnStmt.expr) {
-            // If problems, resultType will be NULL; isVoid will return true...
             error(
               returnStmt.expr,
               "This method/function does not return a value, yet one is provided in this RETURN statement"
@@ -792,7 +729,6 @@ function checkNode(node: AstNode): Type {
           }
         } else {
           if (returnStmt.expr) {
-            // Make sure the return expression is compatible with the resultType...
             returnStmt.expr = checkAssignment(
               returnStmt.expr,
               resultType,
@@ -814,7 +750,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.FOR_STMT: {
-      // in checkTypes
       const forStmt = node as ForStmt;
       const t2: Type = checkTypes(forStmt.lvalue);
       if (isPtrType(t2)) {
@@ -852,7 +787,6 @@ function checkNode(node: AstNode): Type {
           NULL
         );
       }
-      // t = checkTypes (forStmt->expr3);  // Checked below in checkAssignment
       forStmt.expr3 = checkAssignment(
         forStmt.expr3,
         g.basicIntType,
@@ -872,7 +806,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.SWITCH_STMT: {
-      // in checkTypes
       const switchStmt = node as SwitchStmt;
       switchStmt.expr = checkAssignment(
         switchStmt.expr,
@@ -880,7 +813,6 @@ function checkNode(node: AstNode): Type {
         "The expression in this SWITCH statement must have type 'int'",
         NULL
       );
-      // Run through the case clauses and process them...
       let numberOfCases: number = 0;
       for (let cas: Case = switchStmt.caseList; cas !== NULL; cas = cas.next) {
         numberOfCases = numberOfCases + 1;
@@ -908,7 +840,6 @@ function checkNode(node: AstNode): Type {
         t = checkTypes(cas.stmts);
       }
 
-      // Next, check to make sure we have no duplicate values.
       const caseByValue = new Map<number, Case>();
       for (let cas: Case = switchStmt.caseList; cas; cas = cas.next) {
         const other = caseByValue.get(cas.ivalue);
@@ -929,11 +860,9 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.TRY_STMT: {
-      // in checkTypes
       const tryStmt = node as TryStmt;
       checkTypes(tryStmt.stmts);
       t = checkTypes(tryStmt.catchList);
-      // Run thru the catch clauses and make sure each is different...
       const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         NULL
       );
@@ -960,9 +889,7 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.THROW_STMT: {
-      // in checkTypes
       const throwStmt = node as ThrowStmt;
-      // t = checkTypes (throwStmt->argList);  // Done within checkArgList...
       if (throwStmt.myDef) {
         checkArgList(
           throwStmt.argList,
@@ -976,7 +903,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.FREE_STMT: {
-      // in checkTypes
       const freeStmt = node as FreeStmt;
       t = checkTypes(freeStmt.expr);
       if (!isPtrType(t)) {
@@ -996,23 +922,19 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.DEBUG_STMT: {
-      // in checkTypes
       const debugStmt = node as DebugStmt;
       checkTypes(debugStmt.next);
       return NULL;
     }
 
-    case Op.CASE: // in checkTypes
+    case Op.CASE:
       programLogicError("This is handled in SWITCH_STMT");
       return NULL;
 
     case Op.CATCH: {
-      // in checkTypes
       const cat = node as Catch;
       t = checkTypes(cat.parmList);
-      // Take a look at the errorDecl...
       if (cat.myDef) {
-        // Make sure each parm type matches according to contra-variance...
         let protoParm: Parameter = cat.myDef.parmList;
         let subParm: Parameter = cat.parmList;
         for (;;) {
@@ -1045,9 +967,8 @@ function checkNode(node: AstNode): Type {
         }
       }
       t = checkTypes(cat.stmts);
-      // At this point the "offset"s have been assigned sequentially; these
-      // args will be pushed using these offsets during a throw.  Go through
-      // the parms and copy all offsets into the "throwSideOffset"s.
+      // These offsets are where a throw puts the arguments.  The parameters get
+      // other ones as variables of the function.
       for (
         let parm: Parameter = cat.parmList;
         parm;
@@ -1061,12 +982,8 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.GLOBAL: {
-      // in checkTypes
       const global = node as Global;
       const t2: Type = checkTypes(global.type);
-      // t = checkTypes (global->initExpr);    // done in checkAssignment
-      // First, check the expression to make sure it is static...
-      // Make sure the initializing expression (if any) has the correct type...
       if (global.initExpr) {
         global.initExpr = checkAssignment(
           global.initExpr,
@@ -1082,12 +999,9 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.LOCAL: {
-      // in checkTypes
       const local = node as Local;
       t = checkTypes(local.type);
       local.sizeInBytes = sizeInBytesOfWhole(local.type, local, 1);
-      // t2 = checkTypes (local->initExpr);    // done in checkAssignment
-      // Make sure the initializing expression (if any) has the correct type...
       if (local.initExpr) {
         local.initExpr = checkAssignment(
           local.initExpr,
@@ -1101,7 +1015,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.PARAMETER: {
-      // in checkTypes
       const parm = node as Parameter;
       t = checkTypes(parm.type);
       parm.sizeInBytes = sizeInBytesOfWhole(parm.type, parm, 1);
@@ -1110,7 +1023,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.CLASS_FIELD: {
-      // in checkTypes
       const classField = node as ClassField;
       checkTypes(classField.type);
       checkTypes(classField.next);
@@ -1118,42 +1030,36 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.RECORD_FIELD: {
-      // in checkTypes
       const recordField = node as RecordField;
       checkTypes(recordField.type);
       checkTypes(recordField.next);
       return NULL;
     }
 
-    case Op.INT_CONST: // in checkTypes
+    case Op.INT_CONST:
       return g.basicIntType;
 
     case Op.DOUBLE_CONST: {
-      // in checkTypes
       return g.basicDoubleType;
     }
 
-    case Op.CHAR_CONST: // in checkTypes
+    case Op.CHAR_CONST:
       return g.basicCharType;
 
-    case Op.STRING_CONST: // in checkTypes
+    case Op.STRING_CONST:
       return g.basicCharArrayPtrType;
 
-    case Op.BOOL_CONST: // in checkTypes
+    case Op.BOOL_CONST:
       return g.basicBoolType;
 
-    case Op.NULL_CONST: // in checkTypes
+    case Op.NULL_CONST:
       return g.basicTypeOfNullType;
 
     case Op.CALL_EXPR: {
-      // in checkTypes
       const callExpr = node as CallExpr;
 
-      // Identify primitive functions, and check their types...
       switch (primitiveSymbolOf(callExpr.id)) {
-        // Check for primitive functions...
-
-        case Op.INT_TO_DOUBLE: // in checkTypes for CALL_EXPR...
+        case Op.INT_TO_DOUBLE:
           if (argCount(callExpr.argList) === 1) {
             callExpr.argList.expr = checkAssignment(
               callExpr.argList.expr,
@@ -1170,7 +1076,7 @@ function checkNode(node: AstNode): Type {
           }
           return g.basicDoubleType;
 
-        case Op.DOUBLE_TO_INT: // in checkTypes for CALL_EXPR...
+        case Op.DOUBLE_TO_INT:
           if (argCount(callExpr.argList) === 1) {
             callExpr.argList.expr = checkAssignment(
               callExpr.argList.expr,
@@ -1187,7 +1093,7 @@ function checkNode(node: AstNode): Type {
           }
           return g.basicIntType;
 
-        case Op.INT_TO_CHAR: // in checkTypes for CALL_EXPR...
+        case Op.INT_TO_CHAR:
           if (argCount(callExpr.argList) === 1) {
             callExpr.argList.expr = checkAssignment(
               callExpr.argList.expr,
@@ -1204,7 +1110,7 @@ function checkNode(node: AstNode): Type {
           }
           return g.basicCharType;
 
-        case Op.CHAR_TO_INT: // in checkTypes for CALL_EXPR...
+        case Op.CHAR_TO_INT:
           if (argCount(callExpr.argList) === 1) {
             callExpr.argList.expr = checkAssignment(
               callExpr.argList.expr,
@@ -1221,7 +1127,7 @@ function checkNode(node: AstNode): Type {
           }
           return g.basicIntType;
 
-        case Op.PTR_TO_BOOL: // in checkTypes for CALL_EXPR...
+        case Op.PTR_TO_BOOL:
           if (argCount(callExpr.argList) === 1) {
             callExpr.argList.expr = checkAssignment(
               callExpr.argList.expr,
@@ -1238,16 +1144,16 @@ function checkNode(node: AstNode): Type {
           }
           return g.basicBoolType;
 
-        case Op.POS_INF: // in checkTypes for CALL_EXPR...
+        case Op.POS_INF:
           programLogicError("POS_INF was eliminated in evalExprs");
 
-        case Op.NEG_INF: // in checkTypes for CALL_EXPR...
+        case Op.NEG_INF:
           programLogicError("NEG_INF was eliminated in evalExprs");
 
-        case Op.NEG_ZERO: // in checkTypes for CALL_EXPR...
+        case Op.NEG_ZERO:
           programLogicError("NEG_ZERO was eliminated in evalExprs");
 
-        case Op.I_IS_ZERO: // in checkTypes for CALL_EXPR...
+        case Op.I_IS_ZERO:
           if (argCount(callExpr.argList) === 1) {
             callExpr.argList.expr = checkAssignment(
               callExpr.argList.expr,
@@ -1261,7 +1167,7 @@ function checkNode(node: AstNode): Type {
           }
           return g.basicBoolType;
 
-        case Op.I_NOT_ZERO: // in checkTypes for CALL_EXPR...
+        case Op.I_NOT_ZERO:
           if (argCount(callExpr.argList) === 1) {
             callExpr.argList.expr = checkAssignment(
               callExpr.argList.expr,
@@ -1279,7 +1185,6 @@ function checkNode(node: AstNode): Type {
           return g.basicBoolType;
 
         default:
-          // Continue below, checking for user-defined functions...
           break;
       }
 
@@ -1293,9 +1198,7 @@ function checkNode(node: AstNode): Type {
           const varDecl: VarDecl = callExpr.myDef as Local;
           const fType: FunctionType = getFunctionType(varDecl.type);
           if (fType !== NULL) {
-            // Make sure each arg type matches the corresponding parm type...
             checkArgList2(callExpr.argList, fType.parmTypes, fType, callExpr);
-            // Next line untested
             callExpr.retSize = sizeInBytesOfWhole(
               fType.retType,
               fType.retType,
@@ -1312,7 +1215,6 @@ function checkNode(node: AstNode): Type {
           }
         } else if (callExpr.myDef.op === Op.FUNCTION_PROTO) {
           const functionProto = callExpr.myDef as FunctionProto;
-          // Make sure each arg type matches the corresponding parm type...
           checkArgList(
             callExpr.argList,
             functionProto.parmList,
@@ -1340,14 +1242,10 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.SEND_EXPR: {
-      // in checkTypes
       const sendExpr = node as SendExpr;
 
-      // If the recvr is "super"...
       if (sendExpr.receiver.op === Op.SUPER_EXPR) {
         recvrIsSuper = 1;
-
-        // Else, if the recvr is "*super"...
       } else if (
         sendExpr.receiver.op === Op.SEND_EXPR &&
         primitiveSymbolOf((sendExpr.receiver as SendExpr).selector) ===
@@ -1363,7 +1261,6 @@ function checkNode(node: AstNode): Type {
         recvrIsSuper = 0;
       }
 
-      // Determine the type of the receiver expression...
       if (recvrIsSuper) {
         if (g.currentClass === NULL) {
           error(
@@ -1379,15 +1276,12 @@ function checkNode(node: AstNode): Type {
       t = resolveNamedType(t);
       if (t === NULL) return NULL;
 
-      // This will be set if we have "*any".  If any doesn't understand prefix *,
-      // then we'll print out a special error message such as "deref is invalid".
+      // Set for a prefix "*", which has its own message if nothing understands
+      // it.
       let looksLikeDeref: number = 0;
 
-      // See if we are dealing with a primitive message, such as "+"...
       switch (primitiveSymbolOf(sendExpr.selector)) {
-        // Check for primitive messages...
-
-        case Op.PLUS: // in checkTypes for SEND_EXPR...
+        case Op.PLUS:
           resultType = checkForPrimitive(
             sendExpr,
             t,
@@ -1395,7 +1289,7 @@ function checkNode(node: AstNode): Type {
             Op.PRIMITIVE_D_ADD
           );
           if (resultType) return resultType;
-          // Check for the special case of ptr+int...
+          // pointer + int
           if (isPtrType(t)) {
             if (argCount(sendExpr.argList) === 1) {
               const t2: Type = checkTypes(sendExpr.argList.expr);
@@ -1419,7 +1313,7 @@ function checkNode(node: AstNode): Type {
           }
           break;
 
-        case Op.MINUS: // in checkTypes for SEND_EXPR...
+        case Op.MINUS:
           resultType = checkForPrimitive(
             sendExpr,
             t,
@@ -1427,7 +1321,7 @@ function checkNode(node: AstNode): Type {
             Op.PRIMITIVE_D_SUB
           );
           if (resultType) return resultType;
-          // Check for the special case of ptr-int or ptr-ptr...
+          // pointer - int, or pointer - pointer
           if (isPtrType(t)) {
             if (argCount(sendExpr.argList) === 1) {
               const t2: Type = checkTypes(sendExpr.argList.expr);
@@ -1460,8 +1354,7 @@ function checkNode(node: AstNode): Type {
           }
           break;
 
-        case Op.UNARY_MINUS: // in checkTypes for SEND_EXPR...
-          // Check for the special case of -char, -int, or -double...
+        case Op.UNARY_MINUS:
           if (argCount(sendExpr.argList) === 0) {
             if (isIntType(t)) {
               sendExpr.primitiveSymbol = Op.PRIMITIVE_I_NEG;
@@ -1478,7 +1371,6 @@ function checkNode(node: AstNode): Type {
           break;
 
         case Op.UNARY_STAR: {
-          // in checkTypes for SEND_EXPR...
           looksLikeDeref = 1;
           const pType: PtrType = getPtrType(t);
           if (pType) {
@@ -1488,7 +1380,7 @@ function checkNode(node: AstNode): Type {
           break;
         }
 
-        case Op.STAR: // in checkTypes for SEND_EXPR...
+        case Op.STAR:
           resultType = checkForPrimitive(
             sendExpr,
             t,
@@ -1498,7 +1390,7 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        case Op.SLASH: // in checkTypes for SEND_EXPR...
+        case Op.SLASH:
           resultType = checkForPrimitive(
             sendExpr,
             t,
@@ -1508,37 +1400,37 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        case Op.PERCENT: // in checkTypes for SEND_EXPR...
+        case Op.PERCENT:
           resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_REM);
           if (resultType) return resultType;
           break;
 
-        case Op.LESS_LESS: // in checkTypes for SEND_EXPR...
+        case Op.LESS_LESS:
           resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_SLL);
           if (resultType) return resultType;
           break;
 
-        case Op.GREATER_GREATER: // in checkTypes for SEND_EXPR...
+        case Op.GREATER_GREATER:
           resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_SRA);
           if (resultType) return resultType;
           break;
 
-        case Op.GREATER_GREATER_GREATER: // in checkTypes for SEND_EXPR...
+        case Op.GREATER_GREATER_GREATER:
           resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_SRL);
           if (resultType) return resultType;
           break;
 
-        case Op.BAR: // in checkTypes for SEND_EXPR...
+        case Op.BAR:
           resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_OR);
           if (resultType) return resultType;
           break;
 
-        case Op.CARET: // in checkTypes for SEND_EXPR...
+        case Op.CARET:
           resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_XOR);
           if (resultType) return resultType;
           break;
 
-        case Op.UNARY_AMP: // in checkTypes for SEND_EXPR...
+        case Op.UNARY_AMP:
           if (sendExpr.receiver.op === Op.VARIABLE_EXPR) {
             const varExpr = sendExpr.receiver as VariableExpr;
             const functionProto = varExpr.myDef as FunctionProto;
@@ -1557,7 +1449,6 @@ function checkNode(node: AstNode): Type {
             const pType = new PtrType();
             pType.positionAt(sendExpr);
             pType.baseType = t;
-            // If we are compiling with "safe"
             if (g.safe) {
               if (sendExpr.receiver.op === Op.FIELD_ACCESS) {
                 error(
@@ -1586,13 +1477,12 @@ function checkNode(node: AstNode): Type {
           }
           break;
 
-        case Op.AMP: // in checkTypes for SEND_EXPR...
+        case Op.AMP:
           resultType = checkForPrimitive2(sendExpr, t, Op.PRIMITIVE_I_AND);
           if (resultType) return resultType;
           break;
 
-        case Op.UNARY_BANG: // in checkTypes for SEND_EXPR...
-          // Check for the special case of !int or !bool...
+        case Op.UNARY_BANG:
           if (argCount(sendExpr.argList) === 0) {
             if (isIntType(t)) {
               sendExpr.primitiveSymbol = Op.PRIMITIVE_I_NOT;
@@ -1608,17 +1498,17 @@ function checkNode(node: AstNode): Type {
           }
           break;
 
-        case Op.BAR_BAR: // in checkTypes for SEND_EXPR...
+        case Op.BAR_BAR:
           resultType = checkForPrimitive4(sendExpr, t, Op.PRIMITIVE_B_OR);
           if (resultType) return resultType;
           break;
 
-        case Op.AMP_AMP: // in checkTypes for SEND_EXPR...
+        case Op.AMP_AMP:
           resultType = checkForPrimitive4(sendExpr, t, Op.PRIMITIVE_B_AND);
           if (resultType) return resultType;
           break;
 
-        case Op.LESS: // in checkTypes for SEND_EXPR...
+        case Op.LESS:
           resultType = checkForPrimitive3(
             sendExpr,
             t,
@@ -1628,7 +1518,7 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        case Op.LESS_EQUAL: // in checkTypes for SEND_EXPR...
+        case Op.LESS_EQUAL:
           resultType = checkForPrimitive3(
             sendExpr,
             t,
@@ -1638,7 +1528,7 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        case Op.GREATER: // in checkTypes for SEND_EXPR...
+        case Op.GREATER:
           resultType = checkForPrimitive3(
             sendExpr,
             t,
@@ -1648,7 +1538,7 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        case Op.GREATER_EQUAL: // in checkTypes for SEND_EXPR...
+        case Op.GREATER_EQUAL:
           resultType = checkForPrimitive3(
             sendExpr,
             t,
@@ -1658,7 +1548,7 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        case Op.EQUAL_EQUAL: // in checkTypes for SEND_EXPR...
+        case Op.EQUAL_EQUAL:
           resultType = checkForPrimitive5(
             sendExpr,
             t,
@@ -1670,7 +1560,7 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        case Op.NOT_EQUAL: // in checkTypes for SEND_EXPR...
+        case Op.NOT_EQUAL:
           resultType = checkForPrimitive5(
             sendExpr,
             t,
@@ -1682,12 +1572,10 @@ function checkNode(node: AstNode): Type {
           if (resultType) return resultType;
           break;
 
-        default: // in checkTypes for SEND_EXPR...
-          // Continue below, checking for user-defined operators...
+        default:
           break;
       }
 
-      // If this is a ptr, insert a dereference node...
       const pType: PtrType = getPtrType(t);
       if (pType !== NULL) {
         sendExpr.receiver = insertDeref(sendExpr.receiver);
@@ -1696,33 +1584,28 @@ function checkNode(node: AstNode): Type {
 
       const nameWithoutSuper: string = sendExpr.selector;
 
-      // If we are sending to "super", append "_super_" to the selector...
+      // "super" refers to the method that the current class overrides.
       if (recvrIsSuper) {
         newSelector = addSuperTo(nameWithoutSuper);
       } else {
         newSelector = nameWithoutSuper;
       }
 
-      // Make sure it is a class or interface...
       t = resolveNamedType(t);
       if (t === NULL) return NULL;
       if (t.op === Op.NAMED_TYPE) {
         const nType = t as NamedType;
         if (nType.myDef === NULL) return NULL;
 
-        // If the reciever is a class...
         if (nType.myDef.op === Op.CLASS_DEF) {
           const cl = nType.myDef as ClassDef;
 
-          // Build the substitution...
           if (nType.subst === NULL) {
             nType.subst = buildSubstitution(cl.typeParms, nType.typeArgs);
           }
 
-          // Look for a MethodProto in this class's "selectorMapping"...
           const methodProto: MethodProto = cl.selectorMapping.find(newSelector);
-          // If the send is to "super", we must have a local method in this class
-          // by the same name and we must have an overriden version of this method...
+          // "super" is only for calling a method that this class overrides.
           if (
             recvrIsSuper &&
             (cl.localMethodMapping.find(nameWithoutSuper) === NULL ||
@@ -1734,28 +1617,21 @@ function checkNode(node: AstNode): Type {
             );
           }
 
-          // Check that the send expression satisfies the methodProto...
           return checkMessageSend(methodProto, sendExpr, t, nType.subst);
-
-          // If the reciever is an interface...
         } else if (nType.myDef.op === Op.INTERFACE) {
           const inter = nType.myDef as Interface;
 
-          // Build the substitution...
           if (nType.subst === NULL) {
             nType.subst = buildSubstitution(inter.typeParms, nType.typeArgs);
           }
 
-          // Look for a MethodProto in this interface's "selectorMapping"...
           const methodProto: MethodProto =
             inter.selectorMapping.find(newSelector);
 
-          // Check that the send expression satisfies the methodProto...
           return checkMessageSend(methodProto, sendExpr, t, nType.subst);
         }
       }
 
-      // It must be an error...
       if (looksLikeDeref) {
         error(
           sendExpr,
@@ -1773,7 +1649,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.SELF_EXPR: {
-      // in checkTypes
       if (g.currentClass === NULL) {
         error(
           node,
@@ -1785,7 +1660,7 @@ function checkNode(node: AstNode): Type {
       return NULL;
     }
 
-    case Op.SUPER_EXPR: // in checkTypes
+    case Op.SUPER_EXPR:
       error(
         node,
         "Super may only be used as the target of a message send; use 'self' instead"
@@ -1793,10 +1668,8 @@ function checkNode(node: AstNode): Type {
       return NULL;
 
     case Op.FIELD_ACCESS: {
-      // in checkTypes
       const fieldAccess = node as FieldAccess;
       t = checkTypes(fieldAccess.expr);
-      // If this is a ptr, insert a dereference node...
       const pType: PtrType = getPtrType(t);
       if (pType !== NULL) {
         fieldAccess.expr = insertDeref(fieldAccess.expr);
@@ -1805,7 +1678,6 @@ function checkNode(node: AstNode): Type {
       t = resolveNamedType(t);
       if (t === NULL) return NULL;
 
-      // See if this is a record.field access...
       if (t.op === Op.RECORD_TYPE) {
         const rType = t as RecordType;
         const recordField: RecordField = rType.fieldMapping.find(
@@ -1823,14 +1695,11 @@ function checkNode(node: AstNode): Type {
         return recordField.type;
       }
 
-      // See if this is a class.field access...
       if (t.op === Op.NAMED_TYPE) {
         const nType = t as NamedType;
         const cl = nType.myDef as ClassDef;
         if (cl === NULL) return NULL;
         if (cl.op === Op.CLASS_DEF) {
-          // Actual type may be a subtype, but that's okay...
-          // Find the field...
           const classField = cl.classMapping.find(fieldAccess.id) as ClassField;
           if (classField === NULL || classField.op !== Op.CLASS_FIELD) {
             error(
@@ -1842,11 +1711,9 @@ function checkNode(node: AstNode): Type {
           }
           fieldAccess.offset = classField.offset;
           fieldAccess.myDef = classField;
-          // Build the substitution...
           if (nType.subst === NULL) {
             nType.subst = buildSubstitution(cl.typeParms, nType.typeArgs);
           }
-          // Apply the substitution to this field's type and return the result...
           return copyTypeWithSubst(classField.type, nType.subst);
         }
       }
@@ -1859,16 +1726,13 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.ARRAY_ACCESS: {
-      // in checkTypes
       const arrayAccess = node as ArrayAccess;
       t = checkTypes(arrayAccess.arrayExpr);
-      // If this is a ptr, insert a dereference node...
       const pType: PtrType = getPtrType(t);
       if (pType !== NULL) {
         arrayAccess.arrayExpr = insertDeref(arrayAccess.arrayExpr);
         t = pType.baseType;
       }
-      // t2 = checkTypes (arrayAccess->indexExpr);  // checkTypes called in checkAssgnmt
       const aType: ArrayType = getArrayType(t);
       if (aType === NULL) {
         error(
@@ -1888,7 +1752,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.CONSTRUCTOR: {
-      // in checkTypes
       const constructor = node as Constructor;
       t = checkConstructor(constructor);
       if (constructor.allocKind === Op.NEW) {
@@ -1905,14 +1768,10 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.CLOSURE_EXPR: {
-      // in checkTypes
       const closureExpr = node as ClosureExpr;
-      // Skip checkTypes, since we'll walk the function when we do header->closures...
-      // Look at the function and construct a new 'ptr to function...' type.
       const fun: FunctionDef = closureExpr.function;
       const fType = new FunctionType();
       fType.positionAt(node);
-      // Build a list of TypeArgs...
       let typeArgList: TypeArg = NULL;
       for (
         let parm: Parameter = fun.parmList;
@@ -1925,7 +1784,6 @@ function checkNode(node: AstNode): Type {
         typeArg.next = typeArgList;
         typeArgList = typeArg;
       }
-      // Reverse the list and set fType->parms to point to it...
       let typeArg: TypeArg = typeArgList;
       while (typeArg) {
         const nextTypeArg: TypeArg = typeArg.next;
@@ -1933,7 +1791,6 @@ function checkNode(node: AstNode): Type {
         fType.parmTypes = typeArg;
         typeArg = nextTypeArg;
       }
-      // Fill in fType->retType...
       fType.retType = fun.retType;
 
       const pType = new PtrType();
@@ -1943,12 +1800,10 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.VARIABLE_EXPR: {
-      // in checkTypes
       const varExpr = node as VariableExpr;
       if (varExpr.myDef) {
         const varDecl = varExpr.myDef as VarDecl;
 
-        // If we have a normal variable reference, then return the var's type...
         if (
           varDecl.op === Op.LOCAL ||
           varDecl.op === Op.GLOBAL ||
@@ -1959,13 +1814,11 @@ function checkNode(node: AstNode): Type {
         } else if (varDecl.op === Op.RECORD_FIELD) {
           programLogicError("Lone record fields will be undefined variables");
 
-          // Else if this variable names a function, build a type such as:
-          //          ptr to function (int, int) returns double
+          // The type of the name of a function is a pointer to a function type.
         } else if (varDecl.op === Op.FUNCTION_PROTO) {
           const functionProto = varDecl as AstNode as FunctionProto;
           const fType = new FunctionType();
           fType.positionAt(node);
-          // Build a list of TypeArgs...
           let typeArgList: TypeArg = NULL;
           for (
             let parm: Parameter = functionProto.parmList;
@@ -1978,7 +1831,6 @@ function checkNode(node: AstNode): Type {
             typeArg.next = typeArgList;
             typeArgList = typeArg;
           }
-          // Reverse the list and set fType->parms to point to it...
           let typeArg: TypeArg = typeArgList;
           while (typeArg) {
             const nextTypeArg: TypeArg = typeArg.next;
@@ -1986,17 +1838,14 @@ function checkNode(node: AstNode): Type {
             fType.parmTypes = typeArg;
             typeArg = nextTypeArg;
           }
-          // Fill in fType->retType...
           fType.retType = functionProto.retType;
-          // Build a ptr-to node and return it...
           const pType = new PtrType();
           pType.positionAt(node);
           pType.baseType = fType;
           return pType;
         } else {
-          //qqqqqqqqq
-          // This case can occur as a result of previous errors, e.g., a constant whose
-          // value cannot be determined at compile-time.
+          // This happens after another error, such as a constant without a
+          // value.
           error(
             varExpr,
             "Something is wrong with this expression; there should be another error message concerning the problem"
@@ -2008,7 +1857,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.AS_PTR_TO_EXPR: {
-      // in checkTypes
       const asPtrToExpr = node as AsPtrToExpr;
       if (g.safe) {
         error(
@@ -2037,8 +1885,8 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.AS_INTEGER_EXPR: {
-      // in checkTypes
       const asIntegerExpr = node as AsIntegerExpr;
+      // Twice, as in the C++, so an error in it is reported twice.
       checkTypes(asIntegerExpr.expr);
       t = checkTypes(asIntegerExpr.expr);
       if (!isPtrType(t)) {
@@ -2049,10 +1897,8 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.ARRAY_SIZE_EXPR: {
-      // in checkTypes
       const arraySizeExpr = node as ArraySizeExpr;
       t = checkTypes(arraySizeExpr.expr);
-      // If this is a ptr, insert a dereference node...
       const pType: PtrType = getPtrType(t);
       if (pType !== NULL) {
         arraySizeExpr.expr = insertDeref(arraySizeExpr.expr);
@@ -2068,17 +1914,14 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.IS_INSTANCE_OF_EXPR: {
-      // in checkTypes
       const isInstanceOfExpr = node as IsInstanceOfExpr;
       t = checkTypes(isInstanceOfExpr.expr);
-      // If this is a ptr, insert a dereference node...
       const pType: PtrType = getPtrType(t);
       if (pType !== NULL) {
         isInstanceOfExpr.expr = insertDeref(isInstanceOfExpr.expr);
         t = pType.baseType;
       }
 
-      // Make sure the type of the expression is a class or interface...
       if (!isObjectType(t)) {
         error(
           node,
@@ -2087,7 +1930,6 @@ function checkNode(node: AstNode): Type {
         errorWithType("The type of 'expr' is", t);
       }
 
-      // Make sure the type on the right is a legal, concrete class...
       checkTypes(isInstanceOfExpr.type);
       checkConcreteClass(
         isInstanceOfExpr.type,
@@ -2112,23 +1954,18 @@ function checkNode(node: AstNode): Type {
         );
       }
 
-      // OBSOLETE VERSION: "isExactClass" is not quite good enough...
-
       return g.basicBoolType;
     }
 
     case Op.IS_KIND_OF_EXPR: {
-      // in checkTypes
       const isKindOfExpr = node as IsKindOfExpr;
       t = checkTypes(isKindOfExpr.expr);
-      // If this is a ptr, insert a dereference node...
       const pType: PtrType = getPtrType(t);
       if (pType !== NULL) {
         isKindOfExpr.expr = insertDeref(isKindOfExpr.expr);
         t = pType.baseType;
       }
 
-      // Make sure the type of the expression is a class or interface...
       if (!isObjectType(t)) {
         error(
           node,
@@ -2137,7 +1974,6 @@ function checkNode(node: AstNode): Type {
         errorWithType("The type of 'expr' is", t);
       }
 
-      // Make sure the type on the right is a legal, concrete class or interface...
       checkTypes(isKindOfExpr.type);
       checkConcreteClassOrInterface(
         isKindOfExpr.type,
@@ -2159,11 +1995,9 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.SIZE_OF_EXPR: {
-      // in checkTypes
       const sizeOfExpr = node as SizeOfExpr;
       t = checkTypes(sizeOfExpr.type);
-      // We should have eliminated this node by now in evalExprs.  If it still exists,
-      // then there must have been a problem in determining the value...
+      // "evalExprsIn" would have replaced this if the size were known.
       error(
         node,
         "Unable to determine at compile-time the size of this type of data"
@@ -2177,7 +2011,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.ARGUMENT: {
-      // in checkTypes
       programLogicError("We will do each argument in a loop elsewhere");
       const arg = node as Argument;
       checkTypes(arg.expr);
@@ -2186,7 +2019,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.COUNT_VALUE: {
-      // in checkTypes
       programLogicError(
         "We are checking CountValues within the constructor case"
       );
@@ -2198,7 +2030,6 @@ function checkNode(node: AstNode): Type {
     }
 
     case Op.FIELD_INIT: {
-      // in checkTypes
       programLogicError(
         "We are checking FieldInits within the constructor case"
       );
@@ -2208,54 +2039,36 @@ function checkNode(node: AstNode): Type {
       return NULL;
     }
 
-    default: // in checkTypes
+    default:
       programLogicError("Unkown op in checkTypes");
   }
   programLogicError("All cases should contain returns in checkTypes");
 }
 
-// checkConstructor (constructor)  -->  Type
-//
-// This routine checks the types in a constructor and returns either
-// an ARRAY_TYPE, RECORD_TYPE, or CLASS_TYPE.  If any problems occur, it
-// may return NULL.
-//
 export function checkConstructor(constructor: Constructor): Type {
   let t: Type = checkTypes(constructor.type);
-  t = resolveNamedType2(constructor.type); // This won't return a constraint
+  t = resolveNamedType2(constructor.type); // does not go to the constraint
   if (t === NULL) return NULL;
 
-  // If this is a CLASS constructor...
   const cl: ClassDef = getClassDef(t);
   if (cl !== NULL) {
-    // Previously, we did not allow the type to contain any Type Parameters;
-    // Now it is okay to say "alloc List[T]..." or "new List[T]..."
-    //    checkConcreteClass (
-    //         constructor,
+    // The type may contain type parameters, as in "new List [T]".
 
-    // At this point, "t" points to a NamedType...
     if (t.op !== Op.NAMED_TYPE) {
       programLogicError(
         "resolveNamedType2(constructor->type) returns NAMED_TYPE if this is a class"
       );
     }
 
-    // Build the substitution, if we have something like "List[Person]"...
     const nType = t as NamedType;
     if (nType.subst === NULL) {
       nType.subst = buildSubstitution(cl.typeParms, nType.typeArgs);
     }
 
-    // Fill in "kind", "myClass" and "sizeInBytes".
     constructor.kind = Op.CLASS;
     constructor.myClass = cl;
     constructor.sizeInBytes = cl.sizeInBytes;
 
-    // I considered overwriting "type" with the resolved(2) type, since there
-    // may have been typeDefs involved.  But this only eliminates TypeDefs
-    // at the highest level.  It does nothing for "List[MyType]".
-
-    // Check that there is no count-value list...
     if (constructor.countValueList) {
       error(
         constructor.countValueList,
@@ -2263,7 +2076,6 @@ export function checkConstructor(constructor: Constructor): Type {
       );
     }
 
-    // Run thru all FieldInits and match them to ClassFields...
     const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
       NULL
     );
@@ -2294,13 +2106,8 @@ export function checkConstructor(constructor: Constructor): Type {
       }
     }
 
-    // If the are no field inits, then okay.  Else make sure that all
-    // fields have initializing expressions...
     if (constructor.fieldInits !== NULL) {
-      // Run thru all ClassFields and match them to FieldInits; if they
-      // initialize any fields, they have to initalize all fields...
-      // (Do we really want to check this?  Perhaps it is better to allow
-      // some fields to be automatically initialized to zero equivalents...)
+      // Either all fields have an initial value or none has.
       for (
         let classField: ClassField = cl.fields;
         classField;
@@ -2317,17 +2124,12 @@ export function checkConstructor(constructor: Constructor): Type {
     }
 
     return t;
-
-    // If this is a RECORD constructor...
   } else if (t.op === Op.RECORD_TYPE) {
-    // Get a pointer to the RecordType node...
     const rType = t as RecordType;
 
-    // Fill in "kind" and "sizeInBytes"...
     constructor.kind = Op.RECORD;
     constructor.sizeInBytes = rType.sizeInBytes;
 
-    // Check that there is no count-value list...
     if (constructor.countValueList) {
       error(
         constructor.countValueList,
@@ -2335,7 +2137,6 @@ export function checkConstructor(constructor: Constructor): Type {
       );
     }
 
-    // Run thru all FieldInits and match them to RecordFields...
     const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
       NULL
     );
@@ -2366,9 +2167,7 @@ export function checkConstructor(constructor: Constructor): Type {
       }
     }
 
-    // Run thru all RecordFields and match them to FieldInits...
-    // (Do we really want to check this?  Perhaps it is better to allow
-    //  some fields to be automatically initialized to zero equivalents...)
+    // A record has no form without initial values.
     for (
       let recordField: RecordField = rType.fields;
       recordField;
@@ -2383,19 +2182,13 @@ export function checkConstructor(constructor: Constructor): Type {
       }
     }
 
-    // Return the RecordType node...
     return rType;
-
-    // If this is an ARRAY constructor...
   } else if (t.op === Op.ARRAY_TYPE) {
-    // Get a pointer to the ArrayType node...
     const aType = t as ArrayType;
 
-    // Fill in "kind" and "sizeInBytes"...
     constructor.kind = Op.ARRAY;
     constructor.sizeInBytes = -1;
 
-    // Check that there is no field-init list...
     if (constructor.fieldInits) {
       error(
         constructor.fieldInits,
@@ -2403,7 +2196,6 @@ export function checkConstructor(constructor: Constructor): Type {
       );
     }
 
-    // make sure we have a count-value list...
     if (constructor.countValueList === NULL) {
       error(
         constructor,
@@ -2411,9 +2203,7 @@ export function checkConstructor(constructor: Constructor): Type {
       );
     }
 
-    // Run through the count-value list and check it...
-    // Also, see if we can determine statically (at this time) the
-    // actual size of the array.
+    // Adds up the size of the array if all the counts are known.
     let count: number = 0;
     let gotExpr: number = 0;
     for (
@@ -2458,8 +2248,7 @@ export function checkConstructor(constructor: Constructor): Type {
       );
     }
 
-    // If this ArrayType is not dynamic, then make sure that the
-    // number of elements provided matches the type...
+    // A type with a size must have as many elements.
     if (aType.sizeExpr && aType.sizeExpr.op === Op.INT_CONST) {
       const i: number = (aType.sizeExpr as IntConst).ivalue;
       if (count !== i) {
@@ -2470,16 +2259,14 @@ export function checkConstructor(constructor: Constructor): Type {
       }
     }
 
-    // Fill in "sizeInBytes"...
     if (count > 0) {
       let i: number = 4 + count * aType.sizeOfElements;
-      i += 3 - ((i + 3) % 4); // Pad, if necessary
+      i += 3 - ((i + 3) % 4); // pad to a multiple of 4
       constructor.sizeInBytes = i;
     } else {
       constructor.sizeInBytes = -1;
     }
 
-    // If this is a NEW Constructor, make sure we know the array size at compile-time...
     if (constructor.allocKind === Op.NEW && gotExpr) {
       error(
         constructor,
@@ -2487,9 +2274,7 @@ export function checkConstructor(constructor: Constructor): Type {
       );
     }
 
-    // If we saw a fixed number of elements but the given type was dynamic,
-    // make a copy of the type, fill in the number of elements, and return it.
-    // Also, update this constructor by changing the type.
+    // The number of elements is known here, so the type gets it as its size.
     if (!gotExpr && aType.sizeExpr === NULL) {
       const intConst = new IntConst();
       intConst.positionAt(aType);
@@ -2504,10 +2289,7 @@ export function checkConstructor(constructor: Constructor): Type {
       return newAType;
     }
 
-    // Return the ArrayType node...
     return aType;
-
-    // Otherwise, we've got an error...
   } else {
     error(
       constructor,
@@ -2517,11 +2299,6 @@ export function checkConstructor(constructor: Constructor): Type {
   }
 }
 
-// checkStaticData (expr, errorNode)
-//
-// This routine checks that the expr is static and can be used as the
-// initializing expression for a global.  If not, it prints an error.
-//
 export function checkStaticData(expr: Expression, errorNode: AstNode): void {
   if (expr === NULL) return;
   const where: AstNode = isStaticData(expr);
@@ -2534,11 +2311,6 @@ export function checkStaticData(expr: Expression, errorNode: AstNode): void {
   }
 }
 
-// isStaticData (expr)  --> node
-//
-// This routine checks that the expr is static.  If it is, it returns NULL.
-// If it is not static, it returns the node causing the non-static-ness.
-//
 export function isStaticData(expr: Expression): AstNode {
   switch (expr.op) {
     case Op.INT_CONST:
@@ -2587,7 +2359,7 @@ export function isStaticData(expr: Expression): AstNode {
         return NULL;
       }
       return NULL;
-    } //  If problem with type, then skip this error
+    } // checkConstructor reported the error
 
     case Op.VARIABLE_EXPR: {
       const varExpr = expr as VariableExpr;
@@ -2617,18 +2389,10 @@ export function isStaticData(expr: Expression): AstNode {
   return expr;
 }
 
-// checkArgList (argList, parmList, proto, invocation)
-//
-// This routine checks to make sure this arg list matches the parm list in the
-// prototype.  It is used for:
-//    function calls
-//    throw stmts
-//
-// It checks that every argument is assignment compatible with the corresponding
-// parameter type.  It may introduce e.g., "charToInt()".
-//
-// The 'proto' and 'invocation' args are used for error messages only.
-//
+/**
+ * Checks the arguments of a call or a throw, and inserts conversions.  "proto"
+ * and "invocation" are only for error messages.
+ */
 export function checkArgList(
   arg: Argument,
   parm: Parameter,
@@ -2666,17 +2430,7 @@ export function checkArgList(
   }
 }
 
-// checkArgList2 (argList, typeArgList, proto, invocation)
-//
-// This routine checks to make sure this arg list matches the parm list in the
-// prototype.  It is used for:
-//    function calls with FunctionTypes (i.e., closure invocations)
-//
-// It checks that every argument is assignment compatible with the corresponding
-// parameter type.  It may introduce e.g., "charToInt()".
-//
-// The 'proto' and 'invocation' args are used for error messages only.
-//
+/** Like "checkArgList", but for a call through a pointer to a function. */
 export function checkArgList2(
   arg: Argument,
   typeArg: TypeArg,
@@ -2714,24 +2468,16 @@ export function checkArgList2(
   }
 }
 
-// checkTypeInstantiation (typeArgList, typeParmList, proto, invocation)
-//
-// This routine checks to make sure this arg list matches the parm list in the
-// prototype.  It is used to check NamedTypes, like:
-//    List [int]
-//
-// It checks that every argument is a subtype of the corresponding
-// parameter type.
-//
-// The 'proto' and 'invocation' args are used for error messages only.
-//
+/**
+ * Checks that each type argument in, for example, "List [int]" is a subtype of
+ * the constraint.  "proto" and "invocation" are only for error messages.
+ */
 export function checkTypeInstantiation(
   typeArg: TypeArg,
   typeParm: TypeParm,
   proto: AstNode,
   invocation: AstNode
 ): void {
-  // Run thru the lists of typeParms and typeArgs in parallel.  Check each pair...
   for (;;) {
     if (typeParm === NULL && typeArg === NULL) break;
     if (typeArg === NULL) {
@@ -2779,13 +2525,10 @@ export function checkTypeInstantiation(
   }
 }
 
-// checkMessageSend (methodProto, sendExpr, recvrType, subst) --> retType
-//
-// This routine checks that this send has arguments of appropriate types for
-// the given MethodProto.  It returns the return type.
-//
-// The substitution is applied to the methodProto.
-//
+/**
+ * Checks the arguments of a message, and returns its result type.  "subst" is
+ * for the type parameters of the receiver.
+ */
 export function checkMessageSend(
   methodProto: MethodProto,
   sendExpr: SendExpr,
@@ -2801,18 +2544,12 @@ export function checkMessageSend(
     return NULL;
   }
 
-  // Put a ptr in the SendExpr back to the MethodProto...
   sendExpr.myProto = methodProto;
 
-  // Run through the arguments and make sure they are assignment compatible
-  // with the expected parameter types...
-
-  // They should have the same kind...
   if (sendExpr.kind !== methodProto.kind) {
     programLogicError("Kind mismatch in checkMessageSend");
   }
 
-  // Make sure each arg type is assignment-compatible with the parm type...
   let parm: Parameter = methodProto.parmList;
   let arg: Argument = sendExpr.argList;
   for (;;) {
@@ -2845,6 +2582,5 @@ export function checkMessageSend(
     arg = arg.next;
   }
 
-  // Return the type that this message returns...
   return copyTypeWithSubst(methodProto.retType, subst);
 }

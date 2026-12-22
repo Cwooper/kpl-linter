@@ -59,36 +59,26 @@ export class AbstractStack {
 
 export class Header extends AstNode {
   next: Header = NULL;
-  /** e.g., "MyPack" */
   packageName: string = NULL;
-  /** Linked list, may be NULL */
   uses: Uses = NULL;
-  /** Linked list, may be NULL */
   consts: ConstDecl = NULL;
-  /** Linked list, may be NULL */
   errors: ErrorDecl = NULL;
-  /** Linked list, may be NULL */
   globals: Global = NULL;
-  /** Linked list, may be NULL */
   typeDefs: TypeDef = NULL;
-  /** Linked list, may be NULL */
   functionProtos: FunctionProto = NULL;
-  /** Linked list, may be NULL */
   interfaces: Interface = NULL;
-  /** Linked list, may be NULL */
   classes: ClassDef = NULL;
-  /** The pseudo-random code for this token sequence */
+  /** A hash of the token sequence. */
   hashVal: number = 0;
   /** 0=unseen, 1=processing, 2=done */
   mark: number = 0;
   /** Used in topoProcessAllPackages */
   tempNext: Header = NULL;
-  /** FunctionProto, Interface, ClassDef */
+  /** The FunctionProtos, Interfaces, and ClassDefs by name. */
   packageMapping: Mapping<string, AstNode> = NULL;
   errorMapping: Mapping<string, ErrorDecl> = NULL;
-  /** For mainHeader; same as in code file */
+  /** For the main header: the same list as in the code file. */
   functions: FunctionDef = NULL;
-  /** All closures we have encountered; */
   closures: FunctionDef = NULL;
   constructor() {
     super(Op.HEADER);
@@ -96,25 +86,15 @@ export class Header extends AstNode {
 }
 
 export class Code extends AstNode {
-  /** e.g., "MyPack" */
   packageName: string = NULL;
-  /** Linked list, may be NULL */
   consts: ConstDecl = NULL;
-  /** Linked list, may be NULL */
   errors: ErrorDecl = NULL;
-  /** Linked list, may be NULL */
   globals: Global = NULL;
-  /** Linked list, may be NULL */
   typeDefs: TypeDef = NULL;
-  /** Linked list, may be NULL */
   functions: FunctionDef = NULL;
-  /** Linked list, may be NULL */
   interfaces: Interface = NULL;
-  /** Linked list, may be NULL */
   classes: ClassDef = NULL;
-  /** Linked list, may be NULL */
   behaviors: Behavior = NULL;
-  /** The pseudo-random code for this token sequence */
   hashVal: number = 0;
   constructor() {
     super(Op.CODE);
@@ -123,11 +103,9 @@ export class Code extends AstNode {
 
 export class Uses extends AstNode {
   next: Uses = NULL;
-  /** name of package (e.g., "SysPack") */
   id: string = NULL;
-  /** Linked list, may be NULL */
   renamings: Renaming = NULL;
-  /** Null if errors in topoProcessing Headers */
+  /** NULL if the header has errors. */
   myDef: Header = NULL;
   constructor() {
     super(Op.USES);
@@ -146,27 +124,29 @@ export class Renaming extends AstNode {
 }
 
 export class Abstract extends AstNode {
-  /** E.g., "MyClass" or "MyInterface" */
   id: string = NULL;
-  /** Never NULL (set in topoProcessClasses / Interfaces) */
+  /** Never NULL. */
   myHeader: Header = NULL;
-  /** A list of all classes & interfaces */
+  /** Chains all classes and interfaces. */
   nextAbstract: Abstract = NULL;
-  /** . (including self) */
+  /** Including itself. */
   knownSubAbstracts: Mapping<Abstract, Abstract> = NULL;
-  /** . (including self) */
+  /** Including itself. */
   superAbstractsInThisPackage: Mapping<Abstract, Abstract> = NULL;
-  /** . not in this package */
   supersAbstractsInOtherPackages: Mapping<Abstract, Abstract> = NULL;
-  /** For Classes: This includes copies of MethodProtos inherited from our superclass For Interfaces: Initially this includes only the local MethodProtos from this interface; after "checkExtends" it includes inherited MethodProtos, too */
+  /**
+   * For a class this includes copies of the MethodProtos of its superclass.  An
+   * interface has only its own until "checkExtends" adds the inherited ones.
+   */
   selectorMapping: Mapping<string, MethodProto> = NULL;
-  /** . */
   offsetToSelector: Mapping<Offset, string> = NULL;
-  /** . */
   selectorToOffset: Mapping<string, Offset> = NULL;
-  /** . in this Abstract (and for which message); (The message may not be in this Abstract, but the offset in nonetheless occupied.) */
+  /**
+   * The offsets that a related class or interface uses, and for which message.
+   * This one may not have the message, but cannot use the offset either.
+   */
   unavailableOffsets: Mapping<Offset, string> = NULL;
-  /** ClassDef: label on dispatch table Interface: label on Interface Descriptor */
+  /** A label: the dispatch table of a class, the descriptor of an interface. */
   newName: string = NULL;
   constructor(op: Op) {
     super(op);
@@ -175,19 +155,18 @@ export class Abstract extends AstNode {
 
 export class Interface extends Abstract {
   next: Interface = NULL;
-  /** Linked list, may be NULL */
   typeParms: TypeParm = NULL;
-  /** Linked list of NamedTypes, may be NULL */
+  /** NamedTypes. */
   extends: TypeArg = NULL;
-  /** Linked list, may be NULL (locals only) */
+  /** Only its own. */
   methodProtos: MethodProto = NULL;
-  /** A list of (copies of) inherited messages */
+  /** Copies. */
   inheritedMethodProtos: MethodProto = NULL;
   /** 0=unseen, 1=processing, 2=done */
   mark: number = 0;
-  /** temp, used in topo-sorting */
+  /** Used in topological sorting. */
   tempNext: Interface = NULL;
-  /** 1=from code file, 0=from header file */
+  /** 1=from the code file, 0=from the header file */
   isPrivate: number = 0;
   constructor() {
     super(Op.INTERFACE);
@@ -196,37 +175,36 @@ export class Interface extends Abstract {
 
 export class ClassDef extends Abstract {
   next: ClassDef = NULL;
-  /** Linked list, may be NULL */
   typeParms: TypeParm = NULL;
-  /** Linked list, may be NULL */
   implements: TypeArg = NULL;
-  /** NULL means class = "Object" */
+  /** NULL means "Object". */
   superclass: NamedType = NULL;
-  /** Linked list, may be NULL */
   fields: ClassField = NULL;
-  /** Linked list, may be NULL, in order (copies of inherited protos added at front) */
+  /** Copies of the inherited ones come first. */
   methodProtos: MethodProto = NULL;
-  /** A list of (copies of) inherited messages */
   inheritedMethodProtos: MethodProto = NULL;
   /** 0=unseen, 1=processing, 2=done */
   mark: number = 0;
-  /** temp var, used in topo-sorting */
+  /** Used in topological sorting. */
   tempNext: ClassDef = NULL;
-  /** 1=from code file, 0=from header file */
+  /** 1=from the code file, 0=from the header file */
   isPrivate: number = 0;
-  /** From Behavior, may be NULL; Does not include inherited methods. */
+  /** Its own only, moved here from the Behavior. */
   methods: Method = NULL;
-  /** To our superclass, NULL if errors or none */
+  /** NULL if there is none, or after an error. */
   superclassDef: ClassDef = NULL;
-  /** superclass's ClassDef to types in our 'superclass' clause */
+  /**
+   * From the type parameters of the superclass to the types in our "superclass"
+   * clause.
+   */
   superclassMapping: Mapping<TypeParm, Type> = NULL;
-  /** Includes copies of inherited ClassFields */
+  /** Includes copies of the inherited ClassFields. */
   classMapping: Mapping<string, AstNode> = NULL;
-  /** (not inherited methods) */
+  /** Its own only. */
   localMethodMapping: Mapping<string, Method> = NULL;
-  /** Size, including class ptr; -1 = problems */
+  /** Includes the class pointer; -1 after an error. */
   sizeInBytes: number = -1;
-  /** e.g., "Person" or Person[T]" */
+  /** e.g., "Person" or "Person[T]" */
   typeOfSelf: Type = NULL;
   constructor() {
     super(Op.CLASS_DEF);
@@ -236,7 +214,6 @@ export class ClassDef extends Abstract {
 export class Behavior extends AstNode {
   next: Behavior = NULL;
   id: string = NULL;
-  /** Linked list, may be NULL */
   methods: Method = NULL;
   constructor() {
     super(Op.BEHAVIOR);
@@ -257,7 +234,7 @@ export class ConstDecl extends AstNode {
   next: ConstDecl = NULL;
   id: string = NULL;
   expr: Expression = NULL;
-  /** 1=in code file, 0=in header file */
+  /** 1=from the code file, 0=from the header file */
   isPrivate: number = 0;
   constructor() {
     super(Op.CONST_DECL);
@@ -267,7 +244,6 @@ export class ConstDecl extends AstNode {
 export class ErrorDecl extends AstNode {
   next: ErrorDecl = NULL;
   id: string = NULL;
-  /** Linked list, may be NULL */
   parmList: Parameter = NULL;
   /** E.g., "_Error_P_MyPackageName_OriginalName" */
   newName: string = NULL;
@@ -280,23 +256,19 @@ export class ErrorDecl extends AstNode {
 export class FunctionProto extends AstNode {
   next: FunctionProto = NULL;
   id: string = NULL;
-  /** Linked list, may be NULL */
   parmList: Parameter = NULL;
-  /** Never NULL */
+  /** Never NULL. */
   retType: Type = NULL;
-  /** 1=external */
   isExternal: number = 0;
-  /** 0=not in header file, 1=in header file */
+  /** 1=only in the code file, 0=in the header file */
   isPrivate: number = 0;
-  /** The package containing this function */
   myHeader: Header = NULL;
-  /** NULL if none or if error */
   myFunction: FunctionDef = NULL;
   /** E.g., "bar", "_function_123_foo", "_closure_321" */
   newName: string = NULL;
-  /** Size of all parms, including padding */
+  /** Includes padding. */
   totalParmSize: number = 0;
-  /** Size of return result (-1 = void, could be 1) */
+  /** -1 for void.  A char or bool is 1 byte, not rounded up to 4. */
   retSize: number = 0;
   constructor() {
     super(Op.FUNCTION_PROTO);
@@ -305,21 +277,23 @@ export class FunctionProto extends AstNode {
 
 export class MethodProto extends AstNode {
   next: MethodProto = NULL;
-  /** INFIX, PREFIX, KEYWORD, NORMAL */
+  /** INFIX, PREFIX, KEYWORD, or NORMAL */
   kind: number = Op.EOF;
   /** e.g., "foo", "+", "at:put:" */
   selector: string = NULL;
-  /** Linked list, may be NULL */
   parmList: Parameter = NULL;
-  /** Never NULL */
+  /** Never NULL. */
   retType: Type = NULL;
-  /** For Classes: Only NULL when errors; may point to Methods in a superclass For interfaces: Always NULL */
+  /**
+   * For a class, NULL only after an error, and it may be a Method of a
+   * superclass.  For an interface, always NULL.
+   */
   myMethod: Method = NULL;
-  /** Size of all parms, including padding */
+  /** Includes padding. */
   totalParmSize: number = 0;
-  /** Size of return result (-1 = void, could be 1) */
+  /** See FunctionProto. */
   retSize: number = 0;
-  /** The offset in the dispatch table */
+  /** Into the dispatch table. */
   offset: number = -1;
   constructor() {
     super(Op.METHOD_PROTO);
@@ -327,31 +301,28 @@ export class MethodProto extends AstNode {
 }
 
 export class MethOrFunction extends AstNode {
-  /** Linked list, may be NULL */
   parmList: Parameter = NULL;
-  /** Never NULL */
+  /** Never NULL. */
   retType: Type = NULL;
-  /** Linked list, may be NULL */
   locals: Local = NULL;
-  /** Linked list, may be NULL */
   stmts: Statement = NULL;
-  /** Frame size in bytes */
   frameSize: number = -1;
-  /** Methods: e.g., "_Method_P_MyPackageName_47" Funs: "bar", "_function_123_foo", "_closure_321" */
+  /**
+   * Methods: e.g., "_Method_P_MyPackageName_47".  Functions: see FunctionProto.
+   */
   newName: string = NULL;
-  /** Minimum is zero if we call no funs or meths */
+  /** 0 if it calls nothing. */
   maxArgBytes: number = -1;
-  /** Size of all parms, including padding */
+  /** Includes padding. */
   totalParmSize: number = 0;
-  /** 1=there is a TRY stmt in this function */
   containsTry: number = 0;
-  /** The temp where the catch stack will be saved */
+  /** Where the catch stack is saved. */
   catchStackSave: Local = NULL;
-  /** List of all catches in this function */
+  /** Linked by "nextInMethOrFunction". */
   catchList: Catch = NULL;
-  /** First token after the parameters.  Not in the C++; may be NULL. */
+  /** First token after the parameters.  Not in the C++. */
   localsTokn: Token = NULL;
-  /** First token after the variables.  Not in the C++; may be NULL. */
+  /** First token after the variables.  Not in the C++. */
   bodyTokn: Token = NULL;
   constructor(op: Op) {
     super(op);
@@ -360,9 +331,9 @@ export class MethOrFunction extends AstNode {
 
 export class FunctionDef extends MethOrFunction {
   next: FunctionDef = NULL;
-  /** NULL = Closure */
+  /** NULL for a closure. */
   id: string = NULL;
-  /** Null if error or closure */
+  /** NULL for a closure, or after an error. */
   myProto: FunctionProto = NULL;
   constructor() {
     super(Op.FUNCTION);
@@ -371,13 +342,12 @@ export class FunctionDef extends MethOrFunction {
 
 export class Method extends MethOrFunction {
   next: Method = NULL;
-  /** INFIX, PREFIX, KEYWORD, NORMAL */
+  /** INFIX, PREFIX, KEYWORD, or NORMAL */
   kind: number = 0;
   /** e.g., "foo", "+", "at:put:" */
   selector: string = NULL;
-  /** Only NULL when errors */
+  /** NULL only after an error. */
   myMethodProto: MethodProto = NULL;
-  /** Class in which this code appeared */
   myClass: ClassDef = NULL;
   constructor() {
     super(Op.METHOD);
@@ -388,7 +358,7 @@ export class TypeParm extends AstNode {
   next: TypeParm = NULL;
   id: string = NULL;
   type: Type = NULL;
-  /** 1=used in field, local, or parm decl */
+  /** 1=used as the type of a field, local, or parameter */
   fourByteRestricted: number = 0;
   constructor() {
     super(Op.TYPE_PARM);
@@ -398,9 +368,8 @@ export class TypeParm extends AstNode {
 export class TypeArg extends AstNode {
   next: TypeArg = NULL;
   type: Type = NULL;
-  /** Only for typeArgs in FunctionTypes */
+  /** This and the size are only for the arguments of a FunctionType. */
   offset: number = -1;
-  /** Only for typeArgs in FunctionTypes */
   sizeInBytes: number = -1;
   constructor() {
     super(Op.TYPE_ARG);
@@ -463,12 +432,11 @@ export class PtrType extends Type {
 }
 
 export class ArrayType extends Type {
-  /** May be NULL */
+  /** NULL for "array [*] of ...". */
   sizeExpr: Expression = NULL;
   baseType: Type = NULL;
-  /** -1 = error or "array [*] of ..." */
+  /** -1 for "array [*] of ...", or after an error. */
   sizeInBytes: number = -1;
-  /** size of each element */
   sizeOfElements: number = -1;
   constructor() {
     super(Op.ARRAY_TYPE);
@@ -476,9 +444,9 @@ export class ArrayType extends Type {
 }
 
 export class RecordType extends Type {
-  /** Null only if syntax error */
+  /** NULL only after a syntax error. */
   fields: RecordField = NULL;
-  /** Always a mulitple of 4 */
+  /** Always a multiple of 4. */
   sizeInBytes: number = -1;
   fieldMapping: Mapping<string, RecordField> = NULL;
   constructor() {
@@ -487,13 +455,12 @@ export class RecordType extends Type {
 }
 
 export class FunctionType extends Type {
-  /** may be NULL */
   parmTypes: TypeArg = NULL;
-  /** never NULL */
+  /** Never NULL. */
   retType: Type = NULL;
-  /** Size of all parms, including return value! */
+  /** The size of the parameters or of the return value, whichever is greater. */
   totalParmSize: number = -1;
-  /** Size of return result (-1 = void, could be 1) */
+  /** See FunctionProto. */
   retSize: number = 0;
   constructor() {
     super(Op.FUNCTION_TYPE);
@@ -502,11 +469,10 @@ export class FunctionType extends Type {
 
 export class NamedType extends Type {
   id: string = NULL;
-  /** May be NULL */
   typeArgs: TypeArg = NULL;
-  /** Interface, ClassDef, TypeParm, or TypeDef, or NULL if error */
+  /** Interface, ClassDef, TypeParm, or TypeDef; NULL after an error. */
   myDef: AstNode = NULL;
-  /** Used only for class and interfaces; may be NULL */
+  /** Only for a class or interface. */
   subst: Mapping<TypeParm, Type> = NULL;
   constructor() {
     super(Op.NAMED_TYPE);
@@ -514,7 +480,6 @@ export class NamedType extends Type {
 }
 
 export class Statement extends AstNode {
-  /** Statements are kept on linked lists */
   next: Statement = NULL;
   constructor(op: Op) {
     super(op);
@@ -523,9 +488,7 @@ export class Statement extends AstNode {
 
 export class IfStmt extends Statement {
   expr: Expression = NULL;
-  /** may be NULL */
   thenStmts: Statement = NULL;
-  /** may be NULL */
   elseStmts: Statement = NULL;
   constructor() {
     super(Op.IF_STMT);
@@ -535,13 +498,13 @@ export class IfStmt extends Statement {
 export class AssignStmt extends Statement {
   lvalue: Expression = NULL;
   expr: Expression = NULL;
-  /** The number of bytes to be copied */
+  /** How much to copy. */
   sizeInBytes: number = -1;
-  /** 0 means no special check is needed */
+  /** Which check "checkAssignment" found is needed at run time, or 0. */
   dynamicCheck: number = 0;
-  /** For dynamicCheck == 2 or 3 */
+  /** For dynamicCheck 2 and 3. */
   classDef: ClassDef = NULL;
-  /** For dynamicCheck == 5, 6, or 7 */
+  /** The number of elements, or for dynamicCheck 7 the size of each. */
   arraySize: number = -1;
   constructor() {
     super(Op.ASSIGN_STMT);
@@ -549,7 +512,6 @@ export class AssignStmt extends Statement {
 }
 
 export class CallStmt extends Statement {
-  /** NULL if error */
   expr: CallExpr = NULL;
   constructor() {
     super(Op.CALL_STMT);
@@ -557,7 +519,6 @@ export class CallStmt extends Statement {
 }
 
 export class SendStmt extends Statement {
-  /** NULL if error */
   expr: SendExpr = NULL;
   constructor() {
     super(Op.SEND_STMT);
@@ -589,7 +550,7 @@ export class DoStmt extends Statement {
 }
 
 export class BreakStmt extends Statement {
-  /** A FOR_STMT, DO_STMT, WHILE_STMT, or SWITCH_STMT */
+  /** A FOR_STMT, DO_STMT, WHILE_STMT, or SWITCH_STMT. */
   enclosingStmt: Statement = NULL;
   constructor() {
     super(Op.BREAK_STMT);
@@ -597,7 +558,7 @@ export class BreakStmt extends Statement {
 }
 
 export class ContinueStmt extends Statement {
-  /** A FOR_STMT, DO_STMT, or WHILE_STMT */
+  /** A FOR_STMT, DO_STMT, or WHILE_STMT. */
   enclosingStmt: Statement = NULL;
   constructor() {
     super(Op.CONTINUE_STMT);
@@ -605,11 +566,10 @@ export class ContinueStmt extends Statement {
 }
 
 export class ReturnStmt extends Statement {
-  /** may be NULL */
   expr: Expression = NULL;
-  /** not NULL */
+  /** Never NULL. */
   enclosingMethOrFunction: MethOrFunction = NULL;
-  /** Size of return result (-1 = void, could be 1) */
+  /** See FunctionProto. */
   retSize: number = 0;
   constructor() {
     super(Op.RETURN_STMT);
@@ -620,7 +580,7 @@ export class ForStmt extends Statement {
   lvalue: Expression = NULL;
   expr1: Expression = NULL;
   expr2: Expression = NULL;
-  /** may be NULL */
+  /** NULL means a step of 1. */
   expr3: Expression = NULL;
   stmts: Statement = NULL;
   containsAnyBreaks: number = 0;
@@ -634,18 +594,14 @@ export class ForStmt extends Statement {
 
 export class SwitchStmt extends Statement {
   expr: Expression = NULL;
-  /** may be NULL */
   caseList: Case = NULL;
-  /** may be NULL */
   defaultStmts: Statement = NULL;
   containsAnyBreaks: number = 0;
-  /** 1="default:" clause is present if absent, must check for runtime error */
+  /** Without one, an unexpected value is an error at run time. */
   defaultIncluded: number = 0;
-  /** The range of values seen */
+  /** The range of the case values. */
   lowValue: number = 0x7fffffff;
-  /** . */
   highValue: number = -2147483648;
-  /** Used for break stmts */
   exitLabel: string = NULL;
   constructor() {
     super(Op.SWITCH_STMT);
@@ -653,9 +609,8 @@ export class SwitchStmt extends Statement {
 }
 
 export class TryStmt extends Statement {
-  /** may be NULL */
   stmts: Statement = NULL;
-  /** NULL only if errors */
+  /** NULL only after an error. */
   catchList: Catch = NULL;
   constructor() {
     super(Op.TRY_STMT);
@@ -663,11 +618,8 @@ export class TryStmt extends Statement {
 }
 
 export class ThrowStmt extends Statement {
-  /** aaaa */
   id: string = NULL;
-  /** may be NULL */
   argList: Argument = NULL;
-  /** NULL iff errors */
   myDef: ErrorDecl = NULL;
   constructor() {
     super(Op.THROW_STMT);
@@ -690,9 +642,7 @@ export class DebugStmt extends Statement {
 export class Case extends AstNode {
   next: Case = NULL;
   expr: Expression = NULL;
-  /** The value of the case expression */
   ivalue: number = 0;
-  /** may be NULL */
   stmts: Statement = NULL;
   label: string = NULL;
   constructor() {
@@ -701,16 +651,13 @@ export class Case extends AstNode {
 }
 
 export class Catch extends AstNode {
-  /** ... in list for each try stmt */
+  /** The catches of a TryStmt. */
   next: Catch = NULL;
-  /** ... in list for this function/method */
+  /** The catches of a function or method. */
   nextInMethOrFunction: Catch = NULL;
   id: string = NULL;
-  /** may be NULL */
   parmList: Parameter = NULL;
-  /** may be NULL */
   stmts: Statement = NULL;
-  /** NULL iff errors */
   myDef: ErrorDecl = NULL;
   label: string = NULL;
   enclosingMethOrFunction: MethOrFunction = NULL;
@@ -722,12 +669,11 @@ export class Catch extends AstNode {
 export class VarDecl extends AstNode {
   id: string = NULL;
   next: VarDecl = NULL;
-  /** NULL for temporaries */
+  /** NULL for temporaries. */
   type: Type = NULL;
-  /** Only for Local, Parameter, ClassField, RecordField; not for Global */
+  /** Not for a Global. */
   offset: number = -1;
   sizeInBytes: number = -1;
-  /** Used in generating VarDesc info */
   varDescLabel: string = NULL;
   constructor(op: Op) {
     super(op);
@@ -735,9 +681,8 @@ export class VarDecl extends AstNode {
 }
 
 export class Global extends VarDecl {
-  /** may be NULL */
   initExpr: Expression = NULL;
-  /** 0=in header file, 1=in code file */
+  /** 1=from the code file, 0=from the header file */
   isPrivate: number = 0;
   constructor() {
     super(Op.GLOBAL);
@@ -745,7 +690,6 @@ export class Global extends VarDecl {
 }
 
 export class Local extends VarDecl {
-  /** may be NULL */
   initExpr: Expression = NULL;
   wasUsed: number = 0;
   constructor() {
@@ -754,7 +698,7 @@ export class Local extends VarDecl {
 }
 
 export class Parameter extends VarDecl {
-  /** Only for catch parms; offset used during throw. */
+  /** Only in a Catch: where a throw puts the value. */
   throwSideOffset: number = -1;
   constructor() {
     super(Op.PARAMETER);
@@ -830,15 +774,16 @@ export class NullConst extends Constant {
 }
 
 export class CallExpr extends Expression {
-  /** e.g., "foo" */
   id: string = NULL;
-  /** may be NULL */
   argList: Argument = NULL;
-  /** Points to a FunctionProto, Local, Global, Parameter, or ClassField; NULL if error or primitive */
+  /**
+   * A FunctionProto, Local, Global, Parameter, or ClassField; NULL for a
+   * primitive, or after an error.
+   */
   myDef: AstNode = NULL;
-  /** 0=not a primitive; e.g., PRIMITIVE_DOUBLE_TO_INT, etc... */
+  /** 0 if it is not a primitive. */
   primitiveSymbol: number = 0;
-  /** Size of returned value (0 if void), -1 for primitives */
+  /** See FunctionProto; also -1 for a primitive. */
   retSize: number = -1;
   constructor() {
     super(Op.CALL_EXPR);
@@ -849,13 +794,12 @@ export class SendExpr extends Expression {
   /** e.g., "meth", "+", "at:put:" */
   selector: string = NULL;
   receiver: Expression = NULL;
-  /** may be NULL */
   argList: Argument = NULL;
-  /** INFIX, PREFIX, KEYWORD, NORMAL */
+  /** INFIX, PREFIX, KEYWORD, or NORMAL */
   kind: number = Op.EOF;
-  /** 0=not a primitive; e.g., PRIMITIVE_I_ADD, etc... */
+  /** 0 if it is not a primitive. */
   primitiveSymbol: number = 0;
-  /** NULL for primitives */
+  /** NULL for a primitive. */
   myProto: MethodProto = NULL;
   constructor() {
     super(Op.SEND_EXPR);
@@ -877,7 +821,7 @@ export class SuperExpr extends Expression {
 export class FieldAccess extends Expression {
   expr: Expression = NULL;
   id: string = NULL;
-  /** The field; NULL if errors.  Not in the C++. */
+  /** The field.  Not in the C++. */
   myDef: VarDecl = NULL;
   offset: number = 0;
   constructor() {
@@ -888,7 +832,6 @@ export class FieldAccess extends Expression {
 export class ArrayAccess extends Expression {
   arrayExpr: Expression = NULL;
   indexExpr: Expression = NULL;
-  /** This is the multiplication scale factor */
   sizeOfElements: number = -1;
   constructor() {
     super(Op.ARRAY_ACCESS);
@@ -896,15 +839,13 @@ export class ArrayAccess extends Expression {
 }
 
 export class Constructor extends Expression {
-  /** should be Array, Class, or Record type */
+  /** An array, class, or record type. */
   type: Type = NULL;
-  /** may be NULL */
   countValueList: CountValue = NULL;
-  /** may be NULL */
   fieldInits: FieldInit = NULL;
-  /** Classes, records, array: size of whole */
+  /** Of the whole object. */
   sizeInBytes: number = -1;
-  /** Null if not a Class constructor */
+  /** NULL if it is not of a class. */
   myClass: ClassDef = NULL;
   /** CLASS, RECORD, or ARRAY */
   kind: number = -1;
@@ -979,13 +920,17 @@ export class SizeOfExpr extends Expression {
 
 export class DynamicCheck extends Expression {
   expr: Expression = NULL;
-  /** 8 == OBJECT COPY: ... := *objPtr 9 == ARRAY COPY: arr[10] := arr[10] 10 == ARRAY COPY: arr[10] := arr[*] 11 == ARRAY COPY: arr[*] := arr[10] (will not occur) 12 == ARRAY COPY: arr[*] := arr[*] (will not occur) */
+  /**
+   * What is being copied:
+   *    8: an object, ... := *objPtr
+   *    9: an array, arr[10] := arr[10]
+   *   10: an array, arr[10] := arr[*]
+   */
   kind: number = -1;
-  /** Cases 9 and 10 only */
+  /** This and the size are only for kinds 9 and 10. */
   expectedArraySize: number = -1;
-  /** Cases 9 and 10 only */
   arraySizeInBytes: number = -1;
-  /** Case 8 only */
+  /** Only for kind 8. */
   expectedClassDef: ClassDef = NULL;
   constructor() {
     super(Op.DYNAMIC_CHECK);
@@ -995,7 +940,6 @@ export class DynamicCheck extends Expression {
 export class Argument extends AstNode {
   next: Argument = NULL;
   expr: Expression = NULL;
-  /** Used in code gen */
   tempName: AstNode = NULL;
   offset: number = -1;
   sizeInBytes: number = -1;
@@ -1005,14 +949,11 @@ export class Argument extends AstNode {
 }
 
 export class CountValue extends AstNode {
-  /** may be Null */
+  /** NULL means 1. */
   count: Expression = NULL;
-  /** not NULL */
   value: Expression = NULL;
   next: CountValue = NULL;
-  /** may be NULL, which means 1 */
   countTemp: AstNode = NULL;
-  /** not NULL */
   valueTemp: AstNode = NULL;
   constructor() {
     super(Op.COUNT_VALUE);
@@ -1023,7 +964,7 @@ export class FieldInit extends AstNode {
   next: FieldInit = NULL;
   id: string = NULL;
   expr: Expression = NULL;
-  /** The field; NULL if errors.  Not in the C++. */
+  /** The field.  Not in the C++. */
   myDef: VarDecl = NULL;
   offset: number = -1;
   sizeInBytes: number = -1;

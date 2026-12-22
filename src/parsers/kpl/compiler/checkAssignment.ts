@@ -56,29 +56,16 @@ import {
 } from "./typeQueries";
 import { typesEqual, isSubType, assignable } from "./typeRelations";
 
-// checkAssignment (expr, expectedType, errorMsg, assignStmt) --> modifiedExpr
-//
-// This routine is passed an expression and an expected type.  It checks to make
-// sure that this expression is "assignment compatible" with this type.  If not,
-// it prints the given error message.
-//
-// If we need to insert an implicit coercion to make this expression into the
-// correct type, this is done and the modified expression is returned.
-//
-// Here are the implicit coercions and the functions to be inserted:
-//
-//    int -> double         INT_TO_DOUBLE
-//    char -> int           CHAR_TO_INT
-//    ptr -> bool           PTR_TO_BOOL
-//    nullType -> bool      false-constant
-//    nullType -> ptr       nop
-// ---int -> ptr            nop (unsafe)       -- No longer allowed
-// ---ptr -> int            nop (unsafe)       -- No longer allowed
-//
-// If we are checking an Assignment statement, then "assignStmt" will point
-// to the node we are checking.  When this routine is used for something besides an
-// assignment statement, "assignStmt" will be null.
-//
+/**
+ * Checks an expression where a value of "expectedType" is needed, and reports
+ * "errorMsg" if its type does not fit.  Returns the expression, with a
+ * conversion or a check at run time around it where one is needed.  These are
+ * converted:
+ *
+ *     int to double, char to int, ptr to bool, null to bool, null to ptr
+ *
+ * "assignStmt" is NULL if this is not for an assignment.
+ */
 export function checkAssignment(
   expr: Expression,
   expectedType: Type,
@@ -93,42 +80,35 @@ export function checkAssignment(
   const t: Type = checkTypes(expr);
   if (t === NULL) return expr;
 
-  // Perform the implicit int->double coercion, if necessary...
   if (isIntType(t) && isDoubleType(expectedType)) {
     return insertIntToDouble(expr);
   }
 
-  // Perform the implicit char->int coercion, if necessary...
   if (isCharType(t) && isIntType(expectedType)) {
     return insertCharToInt(expr);
   }
 
-  // Perform the implicit ptr->bool coercion, if necessary...
   if (isPtrType(t) && isBoolType(expectedType)) {
     return insertPtrToBool(expr);
   }
 
-  // Perform the implicit NullType->bool coercion, if necessary...
   if (isTypeOfNullType(t) && isBoolType(expectedType)) {
-    const falseConst = new BoolConst(0); // Replace with "false"
+    const falseConst = new BoolConst(0);
     falseConst.positionAt(expr);
     return falseConst;
   }
 
-  // For the implicit typeOfNull-to-ptr coercion, do nothing; it will pass the
-  // assignable test below.  There are no int-to-ptr or ptr-to-int coercions.
+  // The type of "null" passes the "assignable" test below.
 
-  // OBJECT ASSIGNMENT:
-  //         *objPtr = *objPtr
-  //         *objPtr = ...
-  //         ...     = *objPtr
+  // The cases below are numbered by the check that they need at run time; see
+  // "dynamicCheck" in AssignStmt and "kind" in DynamicCheck.
   if (
     assignStmt &&
     isObjectType(t) &&
     isObjectType(expectedType) &&
     (isDeref(expr) || isDeref(assignStmt.lvalue))
   ) {
-    // Case 1: OBJECT ASSIGNMENT: *objPtr = *objPtr...
+    // *objPtr = *objPtr
     if (isDeref(expr) && isDeref(assignStmt.lvalue)) {
       if (!isSubType(expectedType, t) && !isSubType(t, expectedType)) {
         error(
@@ -139,13 +119,13 @@ export function checkAssignment(
         errorWithType("The type of the right-hand side is", t);
         return expr;
       }
-      // We can just check class name, e.g., List ?= List.  Since we have already
-      // checked that a subtype relation holds, we can't have something
-      // like "List[Person] ?= List[Student]...
+      // The names of the classes are enough for the check.  One type is a
+      // subtype of the other, so it cannot be "List[Person]" and
+      // "List[Student]".
       assignStmt.dynamicCheck = 1;
       return expr;
 
-      // Case 2: OBJECT ASSIGNMENT: *objPtr = x...
+      // *objPtr = x
     } else if (isDeref(assignStmt.lvalue)) {
       if (!isSubType(t, expectedType)) {
         error(
@@ -156,9 +136,6 @@ export function checkAssignment(
         errorWithType("The type of the right-hand side is", t);
         return expr;
       }
-      // We can just check class name, e.g., List ?= List.  Since we have already
-      // checked that a subtype relation holds, we can't have something
-      // like "List[Person] ?= List[Student]...
       const classDef: ClassDef = getClassDef(t);
       if (classDef === NULL) {
         error(expr, errorMsg);
@@ -174,7 +151,7 @@ export function checkAssignment(
       assignStmt.classDef = classDef;
       return expr;
 
-      // Case 3: OBJECT ASSIGNMENT: x = *objPtr...
+      // x = *objPtr
     } else {
       if (!isSubType(expectedType, t)) {
         error(
@@ -185,9 +162,6 @@ export function checkAssignment(
         errorWithType("The type of the right-hand side is", t);
         return expr;
       }
-      // We can just check class name, e.g., List ?= List.  Since we have already
-      // checked that a subtype relation holds, we can't have something
-      // like "List[Person] ?= List[Student]...
       const classDef: ClassDef = getClassDef(expectedType);
       if (classDef === NULL) {
         error(expr, errorMsg);
@@ -203,14 +177,11 @@ export function checkAssignment(
       assignStmt.classDef = classDef;
       return expr;
     }
-
-    // ARRAY ASSIGNMENT: array = array
   } else if (
     assignStmt &&
     (aType1 = getArrayType(expectedType)) &&
     (aType2 = getArrayType(t))
   ) {
-    // Make sure the base types are type-equal...
     if (!typesEqual(aType1.baseType, aType2.baseType)) {
       error(
         assignStmt.lvalue,
@@ -221,15 +192,8 @@ export function checkAssignment(
       return expr;
     }
 
-    // Here are the possible cases...
-    //    arr[10] = arr[10]
-    //    arr[10] = arr[*]
-    //    arr[*] = arr[10]
-    //    arr[*] = arr[*]
-
-    // Case 4: ARRAY ASSIGNMENT: arr[10] = arr[10]...
+    // arr[10] = arr[10]
     if (aType1.sizeInBytes >= 0 && aType2.sizeInBytes >= 0) {
-      // Check that the sizes are equal...
       if (aType1.sizeInBytes !== aType2.sizeInBytes) {
         error(
           assignStmt.lvalue,
@@ -250,7 +214,7 @@ export function checkAssignment(
       assignStmt.arraySize = i;
       return expr;
 
-      // Case 5: ARRAY ASSIGNMENT: arr[10] = arr[*]...
+      // arr[10] = arr[*]
     } else if (aType1.sizeInBytes >= 0) {
       if (aType1.sizeExpr.op === Op.INT_CONST) {
         i = (aType1.sizeExpr as IntConst).ivalue;
@@ -263,7 +227,7 @@ export function checkAssignment(
       assignStmt.arraySize = i;
       return expr;
 
-      // Case 6: ARRAY ASSIGNMENT: arr[*] = arr[10]...
+      // arr[*] = arr[10]
     } else if (aType2.sizeInBytes >= 0) {
       if (aType2.sizeExpr.op === Op.INT_CONST) {
         i = (aType2.sizeExpr as IntConst).ivalue;
@@ -277,19 +241,16 @@ export function checkAssignment(
       assignStmt.arraySize = i;
       return expr;
 
-      // Case 7: ARRAY ASSIGNMENT: arr[*] = arr[*]...
+      // arr[*] = arr[*]
     } else {
       i = aType1.sizeOfElements;
       assignStmt.dynamicCheck = 7;
-      assignStmt.arraySize = i; // Store the size of each element
+      assignStmt.arraySize = i; // the size of each element
       return expr;
     }
   } else {
-    // This is not an Assignment Statement...
-
-    // Case 8: OBJECT COPY: ... := *objPtr
+    // ... := *objPtr
     if (isDeref(expr) && isObjectType(t)) {
-      // Make sure that we are expecting a class type.
       const classDef: ClassDef = getClassDef(expectedType);
       if (classDef === NULL) {
         error(expr, errorMsg);
@@ -310,11 +271,6 @@ export function checkAssignment(
         errorWithType("The expected class is", expectedType);
         return expr;
       }
-      // We can just check class name, e.g., List ?= List.  Since we have already
-      // checked that a subtype relation holds, we can't have something
-      // like "List[Person] ?= List[Student]...
-      // Note: the expected type may contain TypeParms, e.g., "ListImpl2[T1]"...
-      // Need to insert something...
       if (expr.op !== Op.DYNAMIC_CHECK) {
         const dynamicCheck = new DynamicCheck();
         dynamicCheck.positionAt(expr);
@@ -325,13 +281,10 @@ export function checkAssignment(
       } else {
         return expr;
       }
-
-      // ARRAY COPY: ... := array
     } else if (
       (aType1 = getArrayType(expectedType)) &&
       (aType2 = getArrayType(t))
     ) {
-      // Make sure the base types are type-equal...
       if (!typesEqual(aType1.baseType, aType2.baseType)) {
         error(expr, errorMsg);
         error2(
@@ -343,15 +296,8 @@ export function checkAssignment(
         return expr;
       }
 
-      // Here are the possible cases...
-      //    arr[10] = arr[10]
-      //    arr[10] = arr[*]
-      //    arr[*] = arr[10]
-      //    arr[*] = arr[*]
-
-      // Case 9: ARRAY COPY: arr[10] = arr[10]...
+      // ... := arr[10] where arr[10] is expected
       if (aType1.sizeInBytes >= 0 && aType2.sizeInBytes >= 0) {
-        // Check that the sizes are equal...
         if (aType1.sizeInBytes !== aType2.sizeInBytes) {
           error(expr, errorMsg);
           error2(
@@ -369,7 +315,6 @@ export function checkAssignment(
             "Array size must be known if sizeInBytes is known (3)"
           );
         }
-        // Need to add something into the AST...
         if (expr.op !== Op.DYNAMIC_CHECK) {
           const dynamicCheck = new DynamicCheck();
           dynamicCheck.positionAt(expr);
@@ -382,7 +327,7 @@ export function checkAssignment(
           return expr;
         }
 
-        // Case 10: ARRAY COPY: arr[10] = arr[*]
+        // ... := arr[*] where arr[10] is expected
       } else if (aType1.sizeInBytes >= 0) {
         if (aType1.sizeExpr.op === Op.INT_CONST) {
           i = (aType1.sizeExpr as IntConst).ivalue;
@@ -391,7 +336,6 @@ export function checkAssignment(
             "Array size must be known if sizeInBytes is known (4)"
           );
         }
-        // Need to add something into the AST...
         if (expr.op !== Op.DYNAMIC_CHECK) {
           const dynamicCheck = new DynamicCheck();
           dynamicCheck.positionAt(expr);
@@ -404,11 +348,10 @@ export function checkAssignment(
           return expr;
         }
 
-        // Case 11: ARRAY COPY: arr[*] = arr[10]
+        // ... := arr[10] where arr[*] is expected.  The type of a parameter, for
+        // example, cannot be a dynamic array, so this and the next case happen
+        // only after other errors.
       } else if (aType2.sizeInBytes >= 0) {
-        // This case should never be possible (unless other errors), since
-        // expectedType comes from, e.g., parm type, and such a type cannot
-        // be a dynamic array.
         error(expr, errorMsg);
         error2(
           expr,
@@ -418,11 +361,8 @@ export function checkAssignment(
         errorWithType("The expected type is", aType1);
         return expr;
 
-        // Case 12: ARRAY COPY: arr[*] = arr[*]
+        // ... := arr[*] where arr[*] is expected
       } else {
-        // This case should never be possible (unless other errors), since
-        // expectedType comes from, e.g., parm type, and such a type cannot
-        // be a dynamic array.
         error(expr, errorMsg);
         error2(
           expr,
@@ -435,7 +375,6 @@ export function checkAssignment(
     }
   }
 
-  // Check the type...
   if (!assignable(expectedType, t)) {
     error(expr, errorMsg);
     errorWithType("The type of the expression is", t);
@@ -468,10 +407,6 @@ export function checkAssignment(
   return expr;
 }
 
-// insertIntToDouble (expr) --> expr
-//
-// This routine wraps an "intToDouble" node around the argument and returns it.
-//
 export function insertIntToDouble(expr: Expression): Expression {
   const arg = new Argument();
   arg.positionAt(expr);
@@ -485,10 +420,6 @@ export function insertIntToDouble(expr: Expression): Expression {
   return callExpr;
 }
 
-// insertIntIsZero (expr) --> expr
-//
-// This routine wraps an "intIsZero" node around the argument and returns it.
-//
 export function insertIntIsZero(expr: Expression): Expression {
   const arg = new Argument();
   arg.positionAt(expr);
@@ -502,10 +433,6 @@ export function insertIntIsZero(expr: Expression): Expression {
   return callExpr;
 }
 
-// insertIntNotZero (expr) --> expr
-//
-// This routine wraps an "intNotZero" node around the argument and returns it.
-//
 export function insertIntNotZero(expr: Expression): Expression {
   const arg = new Argument();
   arg.positionAt(expr);
@@ -519,10 +446,6 @@ export function insertIntNotZero(expr: Expression): Expression {
   return callExpr;
 }
 
-// insertCharToInt (expr) --> expr
-//
-// This routine wraps an "charToInt" node around the argument and returns it.
-//
 export function insertCharToInt(expr: Expression): Expression {
   const arg = new Argument();
   arg.positionAt(expr);
@@ -536,10 +459,6 @@ export function insertCharToInt(expr: Expression): Expression {
   return callExpr;
 }
 
-// insertPtrToBool (expr) --> expr
-//
-// This routine wraps an "ptrToBool" node around the argument and returns it.
-//
 export function insertPtrToBool(expr: Expression): Expression {
   const arg = new Argument();
   arg.positionAt(expr);
@@ -553,10 +472,6 @@ export function insertPtrToBool(expr: Expression): Expression {
   return callExpr;
 }
 
-// insertDeref (expr) --> expr
-//
-// This routine wraps an "deref" node around the argument and returns it.
-//
 export function insertDeref(expr: Expression): Expression {
   const sendExpr = new SendExpr();
   sendExpr.positionAt(expr);
@@ -567,41 +482,25 @@ export function insertDeref(expr: Expression): Expression {
   return sendExpr;
 }
 
-// isDeref (node)
-//
-// This routine returns true if the given node is a DEREF node.  If there is
-// any problem, it returns false.
-//
+/** False if the node is missing because of an error. */
 export function isDeref(p: AstNode): boolean {
   if (p === NULL) return false;
   if (p.op !== Op.SEND_EXPR) return false;
   return (p as SendExpr).primitiveSymbol === Op.PRIMITIVE_DEREF;
 }
 
-// insertFalse (expr) --> expr
-//
-// This routine returns a false constant.
-//
 export function insertFalse(expr: Expression): Expression {
   const boolConst = new BoolConst(0);
   boolConst.positionAt(expr);
   return boolConst;
 }
 
-// insertTrue (expr) --> expr
-//
-// This routine returns a true constant.
-//
 export function insertTrue(expr: Expression): Expression {
   const boolConst = new BoolConst(1);
   boolConst.positionAt(expr);
   return boolConst;
 }
 
-// insertZero (expr) --> expr
-//
-// This routine returns a zero constant.
-//
 export function insertZero(expr: Expression): Expression {
   const intConst = new IntConst();
   intConst.positionAt(expr);
@@ -609,10 +508,6 @@ export function insertZero(expr: Expression): Expression {
   return intConst;
 }
 
-// argCount (argList)
-//
-// This routine returns the number of arguments in the given list.
-//
 export function argCount(argList: Argument): number {
   let n: number = 0;
   while (argList) {
@@ -622,28 +517,21 @@ export function argCount(argList: Argument): number {
   return n;
 }
 
-// isLValue (expr) --> bool
-//
-// This routine returns true if the given expression may be used as an L-Value.
-// It does not check the expression or print error messages; it is assumed that
-// we will call "checkTypes" on the expression elsewhere.
-//
-// If there are any problems, we assume this is an L-Value, in an attempt to
-// reduce other error messages.
-//
-// An LValue is...
-//       LValue --> Expr [ Expr ]
-//              --> Expr . ID
-//              --> * Expr           Where the expr has type ptr
-//              --> ID               Where id is either a local, global,
-//                                     parameter or classField
-//
+/**
+ *     LValue --> Expr [ Expr ]
+ *            --> Expr . ID
+ *            --> * Expr      (where Expr is a pointer)
+ *            --> ID          (a local, global, parameter, or field)
+ *
+ * Does not check the expression itself.  True if something is missing because
+ * of an error, to avoid a second error.
+ */
 export function isLValue(expr: Expression): boolean {
-  if (expr === NULL) return true; // If error, assume it is an LValue
+  if (expr === NULL) return true;
   if (expr.op === Op.VARIABLE_EXPR) {
     const varExpr = expr as VariableExpr;
     const def: AstNode = varExpr.myDef;
-    if (def === NULL) return true; // If error, assume it is an LValue
+    if (def === NULL) return true;
     if (
       def.op === Op.LOCAL ||
       def.op === Op.GLOBAL ||
@@ -656,7 +544,8 @@ export function isLValue(expr: Expression): boolean {
   }
   if (isDeref(expr)) {
     const sendExpr = expr as SendExpr;
-    const t: Type = checkTypes(sendExpr.receiver); // This will give redundant error messages...
+    // As in the C++, this reports any errors in it again.
+    const t: Type = checkTypes(sendExpr.receiver);
     if (isPtrType(t)) return true;
     return false;
   }

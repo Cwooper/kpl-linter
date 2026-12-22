@@ -35,17 +35,14 @@ import { addSuperTo } from "./inherit";
 import { copyTypeWithSubst } from "./substitute";
 import { typesEqual, assignable } from "./typeRelations";
 
-// checkImplements (hdr)
-//
-// This routine looks at each class and then looks at the interfaces that it
-// "implements".  It makes sure that the class provides a method for each message
-// that is in the interface and that the parameter types and return type are correct,
-// according to co- and contra-variance.
-//
+/**
+ * Checks that each class has a method for each message of the interfaces it
+ * implements, with suitable types: parameters may be more general and the
+ * result more specific.  As in the C++, a message that the interface itself
+ * inherits is not looked for.
+ */
 export function checkImplements(hdr: Header): void {
-  // Run through all classes...
   for (let cl: ClassDef = hdr.classes; cl; cl = cl.next) {
-    // Run through each of the interfaces that this class implements...
     for (
       let superTypeArg: TypeArg = cl.implements;
       superTypeArg;
@@ -53,10 +50,8 @@ export function checkImplements(hdr: Header): void {
     ) {
       const nType = superTypeArg.type as NamedType;
       const superInter = nType.myDef as Interface;
-      // If no previous errors...
       if (superInter) {
         if (superInter.op === Op.INTERFACE) {
-          // Build a substitution for the TypeParms...
           let subst: Mapping<TypeParm, Type> = NULL;
           let typeParm: TypeParm = superInter.typeParms;
           let typeArg: TypeArg = nType.typeArgs;
@@ -77,13 +72,11 @@ export function checkImplements(hdr: Header): void {
             typeArg = typeArg.next;
           }
 
-          // Run through the superInterfaces's methodProtos...
           for (
             let proto: MethodProto = superInter.methodProtos;
             proto;
             proto = proto.next
           ) {
-            // First, make sure this class has this method...
             const classProto: MethodProto = cl.selectorMapping.findInTopScope(
               proto.selector
             );
@@ -94,7 +87,6 @@ export function checkImplements(hdr: Header): void {
                 "Here is the message from an interface this class implements"
               );
             } else {
-              // Make sure the parameter types are correct...
               let superParm: Parameter = proto.parmList;
               let subParm: Parameter = classProto.parmList;
               for (;;) {
@@ -136,7 +128,6 @@ export function checkImplements(hdr: Header): void {
                 superParm = superParm.next as Parameter;
                 subParm = subParm.next as Parameter;
               }
-              // Make sure the return type is correct...
               if (
                 !assignable(
                   copyTypeWithSubst(proto.retType, subst),
@@ -160,7 +151,6 @@ export function checkImplements(hdr: Header): void {
                   classProto.retType
                 );
               }
-              // Make sure the kind is correct...
               if (proto.kind !== classProto.kind) {
                 error(
                   classProto,
@@ -172,38 +162,25 @@ export function checkImplements(hdr: Header): void {
                 );
               }
             }
-          } // for all protos
-        } // if superInter == INTERFACE
-      } // if superInter
-    } // for all superTypeArgs
-  } // for all classes
+          }
+        }
+      }
+    }
+  }
 }
 
-// checkMethodProtos (hdr)
-//
-// This routine looks at each class and does the following:
-//
-// 1.  For each method, make sure its parameter types and return type match a prototype
-//     in that class.
-// 2.  When methods are inherited, make sure that the parameter and return types
-//     of the super-prototype and the sub-prototype respect co/contra-variance.
-// 3.  Make sure the names of the parameters exactly match in the Method and in the
-//     MethodPrototype.
-//
+/**
+ * Checks that each method matches its prototype, including the names of the
+ * parameters, and that overriding methods have suitable types.
+ */
 export function checkMethodProtos(hdr: Header): void {
-  // Run through all classes...
   for (let cl: ClassDef = hdr.classes; cl; cl = cl.next) {
-    // Run though all the methods...
     for (let meth: Method = cl.methods; meth; meth = meth.next) {
-      // Find the prototype in this class...
       const proto: MethodProto = cl.selectorMapping.findInTopScope(
         meth.selector
       );
       if (proto) {
-        // If no earlier errors...
-
-        // Make sure it is the same kind.  (This is not strictly necessary, since if
-        // they are different kinds, there will always be another error message.)
+        // Not strictly necessary: other errors always come with this one.
         if (meth.kind !== proto.kind) {
           error(
             meth,
@@ -212,7 +189,6 @@ export function checkMethodProtos(hdr: Header): void {
           error2(proto, "Here is the prototype");
         }
 
-        // Make sure each parameter type matches according to contra-variance...
         let protoParm: Parameter = proto.parmList;
         let methParm: Parameter = meth.parmList;
         for (;;) {
@@ -234,7 +210,6 @@ export function checkMethodProtos(hdr: Header): void {
             errorWithType("The type of the method parameter is", methParm.type);
             errorWithType("The expected type is", protoParm.type);
           }
-          // Make sure that the parameters have the same names...
           if (protoParm.id !== methParm.id) {
             error(
               methParm,
@@ -246,7 +221,6 @@ export function checkMethodProtos(hdr: Header): void {
           methParm = methParm.next as Parameter;
         }
 
-        // Make sure the return types match according to covariance...
         if (!assignable(proto.retType, meth.retType)) {
           error(
             meth,
@@ -256,15 +230,10 @@ export function checkMethodProtos(hdr: Header): void {
           errorWithType("The return type of this method is", meth.retType);
           errorWithType("The expected type is", proto.retType);
         }
-
-        // Make this MethodProto point to this Method, and the Method
-        // point to the MethodProto...
       }
     }
 
-    // Run through all methods that override something from the superclass...
     for (let meth: Method = cl.methods; meth; meth = meth.next) {
-      // See if we have prototypes for this method and for an inherited version...
       const superSelector: string = addSuperTo(meth.selector);
       const protoSub: MethodProto = cl.selectorMapping.findInTopScope(
         meth.selector
@@ -275,16 +244,13 @@ export function checkMethodProtos(hdr: Header): void {
         checkProtos(protoSuper, protoSub);
       }
     }
-  } // for all classes
+  }
 }
 
-// checkProtos (protoSuper, protoSub)
-//
-// This routine is passed two MethodProtos.  It checks to make sure they are compatable
-// according to co- and contra-variance.  It will print error messages if not.
-//
-// See also checkProtos2, which is a VERY SIMILAR ROUTINE.
-//
+/**
+ * Checks that the types of an overriding method are suitable: parameters may be
+ * more general and the result more specific.
+ */
 export function checkProtos(
   protoSuper: MethodProto,
   protoSub: MethodProto
@@ -293,12 +259,10 @@ export function checkProtos(
     programLogicError("Should have two non-NULL protos");
   }
 
-  // They should have the same kind...
   if (protoSuper.kind !== protoSub.kind) {
     programLogicError("Kind mismatch in checkProtos");
   }
 
-  // Make sure each parm type matches according to contra-variance...
   let protoParm: Parameter = protoSuper.parmList;
   let subParm: Parameter = protoSub.parmList;
   for (;;) {
@@ -324,7 +288,6 @@ export function checkProtos(
     subParm = subParm.next as Parameter;
   }
 
-  // Make sure the return types match according to covariance...
   if (!assignable(protoSuper.retType, protoSub.retType)) {
     error(
       protoSub,
@@ -336,14 +299,10 @@ export function checkProtos(
   }
 }
 
-// checkProtos2 (protoSuper, protoSub)
-//
-// This routine is passed two MethodProtos.  It checks to make sure they are compatable
-// according to co- and contra-variance.  It will print error messages if not.
-//
-// This routine differs from "checkProtos" in that it is used for checking "extends"
-// among interfaces.  The code is the same, but the error message texts differ slightly.
-//
+/**
+ * The same as "checkProtos", but for an interface that extends another, which
+ * has slightly different messages.
+ */
 export function checkProtos2(
   protoSuper: MethodProto,
   protoSub: MethodProto
@@ -352,12 +311,10 @@ export function checkProtos2(
     programLogicError("Should have two non-NULL protos");
   }
 
-  // They should have the same kind...
   if (protoSuper.kind !== protoSub.kind) {
     programLogicError("Kind mismatch in checkProtos2");
   }
 
-  // Make sure each parm type matches according to contra-variance...
   let protoParm: Parameter = protoSuper.parmList;
   let subParm: Parameter = protoSub.parmList;
   for (;;) {
@@ -383,7 +340,6 @@ export function checkProtos2(
     subParm = subParm.next as Parameter;
   }
 
-  // Make sure the return types match according to covariance...
   if (!assignable(protoSuper.retType, protoSub.retType)) {
     error(
       protoSub,
@@ -398,11 +354,7 @@ export function checkProtos2(
   }
 }
 
-// checkProtos3 (proto1, proto2)
-//
-// This routine is passed two MethodProtos.  It checks to make sure their parameter and
-// return types are equal.  It will print error messages if not.
-//
+/** Checks that the parameter and return types are equal. */
 export function checkProtos3(
   proto1: MethodProto,
   proto2: MethodProto,
@@ -412,12 +364,10 @@ export function checkProtos3(
     programLogicError("Should have two non-NULL protos in checkProtos3");
   }
 
-  // They should have the same kind...
   if (proto1.kind !== proto2.kind) {
     programLogicError("Kind mismatch in checkProtos3");
   }
 
-  // Make sure each parm type matches exactly...
   let parm1: Parameter = proto1.parmList;
   let parm2: Parameter = proto2.parmList;
   for (;;) {
@@ -443,7 +393,6 @@ export function checkProtos3(
     parm2 = parm2.next as Parameter;
   }
 
-  // Make sure the return types match according to covariance...
   if (!typesEqual(proto2.retType, proto1.retType)) {
     error(
       inter,
@@ -454,42 +403,31 @@ export function checkProtos3(
   }
 }
 
-// checkExtends (hdr)
-//
-// This routine runs through each interface and for each, checks the following:
-//
-// 1.  If this interface provides a message that is also inherited, we make sure
-//     that the parameter and return types respect co- and contra-variance.
-// 2.  If this interface inherits the same message from different sources,
-//     but does not contain the message itself, we check to make sure that
-//     the parameter and return types are equal on all versions of the inherited
-//     method.
-//
+/**
+ * Checks inherited messages.  One that the interface also has itself must have
+ * suitable types; one that it only inherits, but more than once, must have the
+ * same types each time.  Then adds them to the "selectorMapping".
+ */
 export function checkExtends(hdr: Header): void {
+  // One map for all the interfaces, as in the C++, so the messages that two
+  // unrelated interfaces inherit are compared too.
   const otherMap: Mapping<string, MethodProto> = new Mapping<
     string,
     MethodProto
   >(NULL);
 
-  // Run through all interfaces...
   for (let inter: Interface = hdr.interfaces; inter; inter = inter.next) {
-    // Run through all inherited methods...
     for (
       let protoSuper: MethodProto = inter.inheritedMethodProtos;
       protoSuper;
       protoSuper = protoSuper.next
     ) {
-      // See if this interface also provides this method and, if so, check that
-      // they are compatible...
       const protoSub: MethodProto = inter.selectorMapping.findInTopScope(
         protoSuper.selector
       );
       if (protoSub) {
         checkProtos2(protoSuper, protoSub);
-
-        // If this message is inherited, but not present in this class...
       } else {
-        // See if we've seen something similar before...
         const otherProto: MethodProto = otherMap.findInTopScope(
           protoSuper.selector
         );
@@ -501,16 +439,12 @@ export function checkExtends(hdr: Header): void {
       }
     }
 
-    // Now run through all inherited methods and add them to our "selectorMapping".
-    // There may be duplicates, due to multiple inheritance, but they must all
-    // have equal parm and return types.  If there are multiple occurrences, just
-    // add the first one.
+    // Of messages that are inherited more than once, only the first is added.
     for (
       let protoSuper: MethodProto = inter.inheritedMethodProtos;
       protoSuper;
       protoSuper = protoSuper.next
     ) {
-      // If not found, add it...
       const protoSub: MethodProto = inter.selectorMapping.findInTopScope(
         protoSuper.selector
       );

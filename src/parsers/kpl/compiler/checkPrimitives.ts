@@ -40,20 +40,16 @@ import {
 } from "./typeQueries";
 import { isSubType } from "./typeRelations";
 
-// checkForPrimitive (sendExpr, t, PRIMITIVE_I_OP, PRIMITIVE_D_OP)
-//
-// This routine is passed a sendExpr and the type of the receiver.  It checks
-// to see if the type of the receiver and argument are correct for a binary
-// operator.  If so, it sets the "primitiveSymbol" field accordingly.
-//
-// This routine will also insert coercions as necessary.
-//
-// This routine returns the type of the result, or NULL if this is not an
-// instance of the primitive type.
-//
-// An example call (after checking that the selector is "PLUS") would be:
-//       resultType = check (sendExpr, t, PRIMITIVE_I_ADD, PRIMITIVE_D_ADD);
-//
+/**
+ * The functions here check whether a binary operator is a built-in one for
+ * these operand types.  If it is, they set "primitiveSymbol" to one of the ids
+ * passed, convert the operands where needed, and return the type of the
+ * result.  They return NULL if the receiver is of a type for which the operator
+ * is not built in.  A wrong right operand is an error, but does have a result
+ * type.
+ *
+ * This one is for operators on int or double that return the same, such as "+".
+ */
 export function checkForPrimitive(
   sendExpr: SendExpr,
   recvrType: Type,
@@ -119,20 +115,7 @@ export function checkForPrimitive(
   return NULL;
 }
 
-// checkForPrimitive2 (sendExpr, t, PRIMITIVE_I_OP)
-//
-// This routine is passed a sendExpr and the type of the receiver.  It checks
-// to see if the type of the receiver and argument are correct for a binary
-// operator.  If so, it sets the "primitiveSymbol" field accordingly.
-//
-// This routine will also insert coercions as necessary.
-//
-// This routine returns the type of the result, or NULL if this is not an
-// instance of the primitive type.
-//
-// An example call (after checking that the selector is "PERCENT") would be:
-//       resultType = check (sendExpr, t, PRIMITIVE_I_REM);
-//
+/** For operators on int only, such as "%".  See "checkForPrimitive". */
 export function checkForPrimitive2(
   sendExpr: SendExpr,
   recvrType: Type,
@@ -178,20 +161,7 @@ export function checkForPrimitive2(
   return NULL;
 }
 
-// checkForPrimitive3 (sendExpr, t, PRIMITIVE_I_OP, PRIMITIVE_D_OP)
-//
-// This routine is passed a sendExpr and the type of the receiver.  It checks
-// to see if the type of the receiver and argument are correct for a binary
-// operator.  If so, it sets the "primitiveSymbol" field accordingly.
-//
-// This routine will also insert coercions as necessary.
-//
-// This routine returns the type of the result, or NULL if this is not an
-// instance of the primitive type.
-//
-// An example call (after checking that the selector is "LESS") would be:
-//       resultType = check (sendExpr, t, PRIMITIVE_I_LT, PRIMITIVE_D_LT);
-//
+/** For ordering, such as "<".  See "checkForPrimitive". */
 export function checkForPrimitive3(
   sendExpr: SendExpr,
   recvrType: Type,
@@ -213,7 +183,6 @@ export function checkForPrimitive3(
         sendExpr.receiver = insertIntToDouble(sendExpr.receiver);
         sendExpr.primitiveSymbol = PRIMITIVE_D_OP;
         return g.basicBoolType;
-        //    Implicit ptr->int coercion is no longer allowed...
       } else {
         error(
           sendExpr,
@@ -222,7 +191,6 @@ export function checkForPrimitive3(
         return g.basicBoolType;
       }
     } else if (isPtrType(recvrType)) {
-      //      } else
       if (isPtrType(t2)) {
         if (g.safe) {
           error(
@@ -276,20 +244,7 @@ export function checkForPrimitive3(
   return NULL;
 }
 
-// checkForPrimitive4 (sendExpr, t, PRIMITIVE_B_OP)
-//
-// This routine is passed a sendExpr and the type of the receiver.  It checks
-// to see if the type of the receiver and argument are correct for a binary
-// operator.  If so, it sets the "primitiveSymbol" field accordingly.
-//
-// This routine will also insert coercions as necessary.
-//
-// This routine returns the type of the result, or NULL if this is not an
-// instance of the primitive type.
-//
-// An example call (after checking that the selector is "AMP") would be:
-//       resultType = check (sendExpr, t, PRIMITIVE_B_AND);
-//
+/** For operators on bool, such as "&&".  See "checkForPrimitive". */
 export function checkForPrimitive4(
   sendExpr: SendExpr,
   recvrType: Type,
@@ -335,21 +290,7 @@ export function checkForPrimitive4(
   return NULL;
 }
 
-// checkForPrimitive5 (sendExpr, t, PRIMITIVE_I_OP, PRIMITIVE_D_OP,
-//                                  PRIMITIVE_B_OP, PRIMITIVE_OBJ_OP)
-//
-// This routine is passed a sendExpr and the type of the receiver.  It checks
-// to see if the type of the receiver and argument are correct for a binary
-// operator.  If so, it sets the "primitiveSymbol" field accordingly.
-//
-// This routine will also insert coercions as necessary.
-//
-// This routine returns the type of the result, or NULL if this is not an
-// instance of the primitive type.
-//
-// An example call (after checking that the selector is "EQUAL") would be:
-//       resultType = check (sendExpr, t, PRIMITIVE_I_EQ, PRIMITIVE_D_EQ, PRIMITIVE_B_EQ);
-//
+/** For "==" and "!=".  See "checkForPrimitive". */
 export function checkForPrimitive5(
   sendExpr: SendExpr,
   recvrType: Type,
@@ -373,7 +314,6 @@ export function checkForPrimitive5(
         sendExpr.receiver = insertIntToDouble(sendExpr.receiver);
         sendExpr.primitiveSymbol = PRIMITIVE_D_OP;
         return g.basicBoolType;
-        //    Implicit int->ptr coercion is no longer allowed
       } else if (isTypeOfNullType(t2)) {
         sendExpr.argList.expr = insertZero(sendExpr.argList.expr);
         sendExpr.primitiveSymbol = PRIMITIVE_I_OP;
@@ -439,7 +379,6 @@ export function checkForPrimitive5(
         sendExpr.receiver = insertPtrToBool(sendExpr.receiver);
         sendExpr.primitiveSymbol = PRIMITIVE_B_OP;
         return g.basicBoolType;
-        //    Implicit int->ptr coercion is no longer allowed
       } else if (isPtrType(t2)) {
         sendExpr.primitiveSymbol = PRIMITIVE_I_OP;
         return g.basicBoolType;

@@ -89,75 +89,16 @@ import {
 import { insertIntIsZero, insertIntNotZero, argCount } from "./checkAssignment";
 import { sizeInBytesOfWhole } from "./offsets";
 
-// evalExprsIn (node) --> node
-//
-// This routine walks the entire program.  It evaluates several statically
-// evaluable expressions, replacing some branches in the tree with
-// new branches indicating the reduced, simplified values.  If any simplication
-// is made, it sets "changed".
-//
-// When passed an expression, this routine returns the (possibly revised) expression
-// subtree.  Otherwise, it returns the node itself.
-//
-// This routine performs the following expression evaluations:
-//
-//    bool == bool
-//    bool != bool
-//    bool & bool    - logical and
-//    bool | bool    - logical or
-//    bool ^ bool    - logical xor  (same as "bool != bool")
-//    ! bool         - logical not
-//
-//    - int
-//    int + int
-//    int - int
-//    int * int
-//    int / int
-//    int % int
-//    int == int
-//    int != int
-//    int <  int
-//    int <= int
-//    int >  int
-//    int >= int
-//    int && int   - bitwise and
-//    int || int   - bitwise or
-//    int ^^ int   - bitwise xor
-//    ! int        - bitwise negation
-//    int << int   - shift left logical
-//    int >> int   - shift right arithmetic
-//    int >>> int  - shift right logical
-//
-//    0 == int    --> intIsZero (int)
-//    0 != int    --> intNotZero (int)
-//    int == 0    --> intIsZero (int)
-//    int != 0    --> intNotZero (int)
-//
-//    -double
-//    double+double
-//    double-double
-//    double*double
-//    double/double
-//
-//    charToInt (char)
-//    intToChar (int)
-//    intToDouble (int)
-//    doubleToInt (double)
-//    negInf ()
-//    posInf ()
-//    negZero ()
-//
-//    sizeOf <TYPE>
-//
-// More compile-time evaluation may be added, if and when they become important.
-//
-// This routine also scans for uses of variables that have been declared as constants
-// and substitutes their initializing expressions in place of the variable.
-//
-// Note that this routine will be called repeatedly.  It may print errors, but it
-// should return a modified tree that will not result in further error messages when
-// this routine again visits that same portion of the tree.
-//
+/**
+ * Folds the constant expressions in a tree, sets "changed" if there were any,
+ * and returns what should replace the node.  Names of constants are replaced
+ * with their values, calls such as "intToDouble (1)" and "sizeOf" are computed,
+ * and so are operators on two constants of type bool, int, or double.  A
+ * comparison of an int with 0 becomes a call of "iIsZero" or "iNotZero".
+ *
+ * This runs repeatedly, so after an error it must return something that does
+ * not cause the same error again.
+ */
 export function evalExprsIn(node: AstNode): AstNode {
   let boolConst: BoolConst;
 
@@ -180,8 +121,6 @@ export function evalExprsIn(node: AstNode): AstNode {
       evalExprsIn(header.classes);
       return node;
     }
-
-    //    case CODE:
 
     case Op.USES: {
       const uses = node as Uses;
@@ -216,8 +155,6 @@ export function evalExprsIn(node: AstNode): AstNode {
       evalExprsIn(cl.next);
       return node;
     }
-
-    //    case BEHAVIOR:
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
@@ -384,12 +321,8 @@ export function evalExprsIn(node: AstNode): AstNode {
     case Op.SEND_STMT: {
       const sendStmt = node as SendStmt;
       sendStmt.expr = evalExprsIn(sendStmt.expr) as SendExpr;
-      // This next test is theoretically unnecessary, since evalExprs will only
-      // modify infix and prefix messages (unless others primitive methods are added
-      // later).  Since infix and prefix messages cannot appears at the statement
-      // level (else syntax error), the call to evalExprs should never modify
-      // the sendStmt node.  Nevertheless, the test is left in since we may later
-      // add primitive methods which would get simplified in evalExpr...
+      // Cannot happen now: only operators are folded, and they are not
+      // statements.
       if (sendStmt.expr && sendStmt.expr.op !== Op.SEND_EXPR) {
         error(
           node,
@@ -565,7 +498,6 @@ export function evalExprsIn(node: AstNode): AstNode {
       const callExpr = node as CallExpr;
       evalExprsIn(callExpr.argList);
 
-      // See if we are dealing with a known function, such as "charToInt"...
       switch (primitiveSymbolOf(callExpr.id)) {
         case Op.CHAR_TO_INT:
           if (
@@ -665,12 +597,7 @@ export function evalExprsIn(node: AstNode): AstNode {
           return doubleConst;
         }
 
-        // The following cases are not handled here, since they are unlikely to occur
-        // often and are more likely to be inserted by the compiler later.  By not
-        // reducing them here, we make it easier to test them later.
-        //
-        //    case I_IS_ZERO:
-        //    case I_NOT_ZERO:
+        // I_IS_ZERO and I_NOT_ZERO are not folded, as in the C++.
       }
       return node;
     }
@@ -680,7 +607,6 @@ export function evalExprsIn(node: AstNode): AstNode {
       sendExpr.receiver = evalExprsIn(sendExpr.receiver) as Expression;
       evalExprsIn(sendExpr.argList);
 
-      // See if we are dealing with a known message, such as "+"...
       switch (primitiveSymbolOf(sendExpr.selector)) {
         case Op.PLUS:
           if (isIntConst(sendExpr.receiver)) {
@@ -690,7 +616,6 @@ export function evalExprsIn(node: AstNode): AstNode {
               const intConst = new IntConst();
               intConst.positionAt(node);
               intConst.ivalue = (i + j) | 0;
-              // Check for overflow...
               if (i < 0 && j < 0) {
                 overflow = ((i + j) | 0) >= 0;
               } else if (i > 0 && j > 0) {
@@ -714,7 +639,6 @@ export function evalExprsIn(node: AstNode): AstNode {
               const doubleConst = new DoubleConst();
               doubleConst.positionAt(node);
               doubleConst.rvalue = d + d2;
-              // Check for not-a-number; if result is +inf or -inf it will be okay
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
@@ -735,7 +659,6 @@ export function evalExprsIn(node: AstNode): AstNode {
               const intConst = new IntConst();
               intConst.positionAt(node);
               intConst.ivalue = (i - j) | 0;
-              // Check for overflow...
               if (i >= 0 && j < 0) {
                 overflow = ((i - j) | 0) <= 0;
               } else if (i < 0 && j > 0) {
@@ -759,7 +682,6 @@ export function evalExprsIn(node: AstNode): AstNode {
               const doubleConst = new DoubleConst();
               doubleConst.positionAt(node);
               doubleConst.rvalue = d - d2;
-              // Check for not-a-number; if result is +inf or -inf it will be okay
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
@@ -778,7 +700,6 @@ export function evalExprsIn(node: AstNode): AstNode {
             if (sendExpr.argList === NULL) {
               const intConst = new IntConst();
               intConst.positionAt(node);
-              // Check for overflow...
               if (i === -0x80000000) {
                 error(
                   node,
@@ -811,7 +732,6 @@ export function evalExprsIn(node: AstNode): AstNode {
               const intConst = new IntConst();
               intConst.positionAt(node);
               intConst.ivalue = Math.imul(i, j);
-              // Check for overflow...
               if (i * j !== Math.imul(i, j)) {
                 error(
                   node,
@@ -828,7 +748,6 @@ export function evalExprsIn(node: AstNode): AstNode {
               const doubleConst = new DoubleConst();
               doubleConst.positionAt(node);
               doubleConst.rvalue = d * d2;
-              // Check for not-a-number; if result is +inf or -inf it will be okay
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
@@ -846,7 +765,6 @@ export function evalExprsIn(node: AstNode): AstNode {
             const i: number = (sendExpr.receiver as IntConst).ivalue;
             if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
               const j: number = (sendExpr.argList.expr as IntConst).ivalue;
-              // Check for overflow...
               if (j === 0) {
                 error(
                   node,
@@ -872,7 +790,6 @@ export function evalExprsIn(node: AstNode): AstNode {
               const doubleConst = new DoubleConst();
               doubleConst.positionAt(node);
               doubleConst.rvalue = d / d2;
-              // Check for not-a-number; if result is +inf or -inf it will be okay
               if (Number.isNaN(doubleConst.rvalue)) {
                 error(
                   node,
@@ -890,7 +807,6 @@ export function evalExprsIn(node: AstNode): AstNode {
             const i: number = (sendExpr.receiver as IntConst).ivalue;
             if (sendExpr.argList && isIntConst(sendExpr.argList.expr)) {
               const j: number = (sendExpr.argList.expr as IntConst).ivalue;
-              // Check for overflow...
               if (j === 0) {
                 error(
                   node,
@@ -1276,14 +1192,12 @@ export function evalExprsIn(node: AstNode): AstNode {
     }
 
     case Op.CLOSURE_EXPR: {
-      // Skip this, since we'll walk the function when we do header->closures...
+      // Its function is in "header.closures".
       return node;
     }
 
     case Op.VARIABLE_EXPR: {
       const varExpr = node as VariableExpr;
-      // If this variable names a constant, and that constant has a definition
-      // which is a single value, then return that value...
       if (varExpr.myDef) {
         const constDecl = varExpr.myDef as ConstDecl;
         if (constDecl.op === Op.CONST_DECL && constDecl.expr.op) {
@@ -1298,8 +1212,7 @@ export function evalExprsIn(node: AstNode): AstNode {
             g.changed = true;
             return valueUsedAt(constDecl.expr, varExpr.tokn);
           } else {
-            // Otherwise, we must do nothing; perhaps it will be resolved on
-            // a subsequent pass.
+            // The constant has no value yet; a later pass may find it.
           }
         }
       }
@@ -1342,8 +1255,8 @@ export function evalExprsIn(node: AstNode): AstNode {
     case Op.SIZE_OF_EXPR: {
       const sizeOfExpr = node as SizeOfExpr;
       evalExprsIn(sizeOfExpr.type);
-      const i: number = sizeInBytesOfWhole(sizeOfExpr.type, node, 0); // Want printing = 0
-      // (If we have a problem, we'll print the error in checkTypes.)
+      const i: number = sizeInBytesOfWhole(sizeOfExpr.type, node, 0); // wantPrinting = 0
+      // "checkTypes" reports the error if there is one.
       if (i >= 0) {
         const intConst = new IntConst();
         intConst.positionAt(node);
@@ -1387,10 +1300,6 @@ export function evalExprsIn(node: AstNode): AstNode {
   }
 }
 
-// isIntConst (node) --> bool
-//
-// Returns true if we have an INT_CONST.  Return false if any problems.
-//
 export function isIntConst(node: AstNode): boolean {
   if (node && node.op === Op.INT_CONST) {
     return true;
@@ -1398,10 +1307,6 @@ export function isIntConst(node: AstNode): boolean {
   return false;
 }
 
-// isCharConst (node) --> bool
-//
-// Returns true if we have an CHAR_CONST.  Return false if any problems.
-//
 export function isCharConst(node: AstNode): boolean {
   if (node && node.op === Op.CHAR_CONST) {
     return true;
@@ -1409,10 +1314,6 @@ export function isCharConst(node: AstNode): boolean {
   return false;
 }
 
-// isBoolConst (node) --> bool
-//
-// Returns true if we have an BOOL_CONST.  Return false if any problems.
-//
 export function isBoolConst(node: AstNode): boolean {
   if (node && node.op === Op.BOOL_CONST) {
     return true;
@@ -1420,10 +1321,6 @@ export function isBoolConst(node: AstNode): boolean {
   return false;
 }
 
-// isDoubleConst (node) --> bool
-//
-// Returns true if we have an DOUBLE_CONST.  Return false if any problems.
-//
 export function isDoubleConst(node: AstNode): boolean {
   if (node && node.op === Op.DOUBLE_CONST) {
     return true;
@@ -1431,23 +1328,19 @@ export function isDoubleConst(node: AstNode): boolean {
   return false;
 }
 
-// valueUsedAt (value, tokn) --> value
-//
-// Not in the C++, which shares the node.  This returns a copy that remembers
-// where the name of the constant was.
-//
+/**
+ * Not in the C++, which shares the node: a copy that remembers where the name
+ * of the constant was.
+ */
 function valueUsedAt(value: Expression, tokn: Token): Expression {
   const copy = Object.create(Object.getPrototypeOf(value)) as Expression;
   return Object.assign(copy, value, { usedAt: tokn });
 }
 
-// divide (a, b)
-//
-// This routine divides a by b to get a quotient and remainder, such that
-//       a = b*quo + rem
-// The quotient is rounded down, so the remainder has the same sign as b.
-// If b=0 both are zero.
-//
+/**
+ * The quotient is rounded down, so the remainder has the same sign as "b".
+ * Both are 0 if "b" is.
+ */
 function divide(a: number, b: number): { quo: number; rem: number } {
   if (b === 0) return { quo: 0, rem: 0 };
   let quo = (a / b) | 0;
@@ -1459,11 +1352,10 @@ function divide(a: number, b: number): { quo: number; rem: number } {
   return { quo, rem };
 }
 
-// truncateToInt (double) --> int
-//
-// This routine truncates toward zero.  Values that do not fit in an int
-// become -2147483648, which is what the compiler produces on x86.
-//
+/**
+ * Rounds toward zero.  A value that does not fit in an int becomes -2147483648,
+ * which is what the compiler produces on x86.
+ */
 function truncateToInt(d: number): number {
   const i = Math.trunc(d);
   return i >= -2147483648 && i <= 2147483647 ? i | 0 : -2147483648;

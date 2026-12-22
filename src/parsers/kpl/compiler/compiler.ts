@@ -146,8 +146,7 @@ function parsePackages(options: CompileOptions): void {
     }
   }
 
-  // Run through the headerList.  For each package a header uses, if it has
-  // not already been parsed then parse it and add it to the list.
+  // The list grows in this loop, so it reaches the packages used indirectly.
   for (let hdr = g.headerList; hdr !== NULL; hdr = hdr.next) {
     for (let uses = hdr.uses; uses !== NULL; uses = uses.next) {
       if (g.headerMapping.alreadyDefined(uses.id)) {

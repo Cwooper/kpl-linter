@@ -39,38 +39,26 @@ import {
 import { copyTypeWithSubst, buildSubstitution } from "./substitute";
 import { isVoidType } from "./typeQueries";
 
-// typesEqual (t1, t2) --> bool
-//
-// This routine is passed two Types.  It returns true if type t1 is
-// equal to type t2.
-//
-// If problems are encountered, we just return true.
-//
-// A type may be recursively defined.  For example:
-//    type REC1 = record
-//                  next: ptr to REC1
-//                endRecord
-// In general this is OK.  But occassionally it causes problems.  For example,
-// if we try to compare REC1 with a similar type, REC2, we get into a recursion
-// problem.
-//    type REC2 = record
-//                  next: ptr to REC2
-//                endRecord
-// These two types are equal iff the types of each of their fields are equal.  So
-// we must compare "ptr to REC1" to "ptr to REC2".  These equal iff the two base types
-// are equal, so we compare "REC1" to "REC2", getting into an infinite loop.
-//
-// For this reason, we use a "recursionCounter" to detect when we *may* be in an
-// infinite recursion, comparing two cyclic data structures.
-//
+/**
+ * Also true if a type is missing because of an error, to avoid a second error.
+ *
+ * Types can be recursive, so a comparison may never end:
+ *
+ *     type REC1 = record
+ *                   next: ptr to REC1
+ *                 endRecord
+ *     type REC2 = record
+ *                   next: ptr to REC2
+ *                 endRecord
+ *
+ * This and the functions below give up, with an error, when "recursionCounter"
+ * gets too high.
+ */
 export function typesEqual(t1: Type, t2: Type): boolean {
-  // Quick check...
   if (t1 === t2) return true;
 
-  // If for any reason, we've had earlier problems, just return immediately...
   if (t1 === NULL || t2 === NULL) return true;
 
-  // If either of the types is a type-def, then use that...
   if (t1.op === Op.NAMED_TYPE) {
     const typeDef = (t1 as NamedType).myDef as TypeDef;
     if (typeDef) {
@@ -93,29 +81,28 @@ export function typesEqual(t1: Type, t2: Type): boolean {
   }
 
   switch (t1.op) {
-    case Op.ANY_TYPE: // in typesEqual
+    case Op.ANY_TYPE:
       return t2.op === Op.ANY_TYPE;
 
-    case Op.CHAR_TYPE: // in typesEqual
+    case Op.CHAR_TYPE:
       return t2.op === Op.CHAR_TYPE;
 
-    case Op.INT_TYPE: // in typesEqual
+    case Op.INT_TYPE:
       return t2.op === Op.INT_TYPE;
 
-    case Op.DOUBLE_TYPE: // in typesEqual
+    case Op.DOUBLE_TYPE:
       return t2.op === Op.DOUBLE_TYPE;
 
-    case Op.BOOL_TYPE: // in typesEqual
+    case Op.BOOL_TYPE:
       return t2.op === Op.BOOL_TYPE;
 
-    case Op.VOID_TYPE: // in typesEqual
+    case Op.VOID_TYPE:
       return t2.op === Op.VOID_TYPE;
 
-    case Op.TYPE_OF_NULL_TYPE: // in typesEqual
+    case Op.TYPE_OF_NULL_TYPE:
       return t2.op === Op.TYPE_OF_NULL_TYPE;
 
     case Op.PTR_TYPE: {
-      // in typesEqual
       if (t2.op !== Op.PTR_TYPE) return false;
       if (
         (t1 as PtrType).baseType &&
@@ -142,7 +129,6 @@ export function typesEqual(t1: Type, t2: Type): boolean {
     }
 
     case Op.FUNCTION_TYPE: {
-      // in typesEqual
       if (t2.op !== Op.FUNCTION_TYPE) return false;
       const fType1 = t1 as FunctionType;
       const fType2 = t2 as FunctionType;
@@ -180,7 +166,6 @@ export function typesEqual(t1: Type, t2: Type): boolean {
     }
 
     case Op.ARRAY_TYPE: {
-      // in typesEqual
       if (t2.op !== Op.ARRAY_TYPE) return false;
       if (g.recursionCounter++ > 100) {
         error(t1, "This type appears to be recursively defined");
@@ -194,16 +179,11 @@ export function typesEqual(t1: Type, t2: Type): boolean {
       );
       g.recursionCounter--;
       if (!equal) return false;
-      // Next, take a look at the size expressions...
       const intCon1 = (t1 as ArrayType).sizeExpr as IntConst;
       const intCon2 = (t2 as ArrayType).sizeExpr as IntConst;
-      // Either (1) both must be dynamic or (2) neither are dynamic...
       if (intCon1 === NULL && intCon2 === NULL) return true;
       if (intCon1 === NULL || intCon2 === NULL) return false;
-      // We have run evalExprs already, so we *hope* that all expressions
-      // have been evaluated.  However, there may be perfectly reasonable
-      // size expressions (e.g., involving constants) which have not been
-      // computed at the time "typesEqual" is used.
+      // The size may be an expression that has no value yet.
       if (intCon1.op !== Op.INT_CONST) {
         error(
           intCon1,
@@ -226,9 +206,7 @@ export function typesEqual(t1: Type, t2: Type): boolean {
     }
 
     case Op.RECORD_TYPE: {
-      // in typesEqual
       if (t2.op !== Op.RECORD_TYPE) return false;
-      // To be a subtype, the records must match exactly...
       const rec1 = t1 as RecordType;
       const rec2 = t2 as RecordType;
       let rf1: RecordField = rec1.fields;
@@ -253,21 +231,18 @@ export function typesEqual(t1: Type, t2: Type): boolean {
     }
 
     case Op.NAMED_TYPE: {
-      // in typesEqual
       if (t2.op !== Op.NAMED_TYPE) return false;
       const namedType1 = t1 as NamedType;
       const namedType2 = t2 as NamedType;
-      // Wouldn't it be better to compare their "myDef" fields, to make sure
-      // the ID's refer to the same class/interface/typeParm...?
+      // As in the C++, this compares the names and not the definitions.
       if (namedType1.id === namedType2.id) {
-        // We have something like "List[int, int]" and "List [char]" (or "T" and "T")...
+        // e.g., "List[int, int]" and "List[char]", or "T" and "T"
         let typeArg1: TypeArg = namedType1.typeArgs;
         let typeArg2: TypeArg = namedType2.typeArgs;
         for (;;) {
-          // We'll check that we have correct # of args later...
+          // "checkTypes" reports a wrong number of type arguments.
           if (typeArg1 === NULL) return true;
           if (typeArg2 === NULL) return true;
-          // Check that each arg is equal...
           if (g.recursionCounter++ > 100) {
             error(t1, "This type appears to be recursively defined");
             error2(t2, "This type appears to be recursively defined");
@@ -282,49 +257,24 @@ export function typesEqual(t1: Type, t2: Type): boolean {
         }
         return true;
       } else {
-        // Two classes or interfaces can only be equal to themselves; if this had
-        // been the case, they would have had NamedTypes with id==id.
         return false;
       }
     }
 
-    default: // in typesEqual
+    default:
       programLogicError("Unknown op in typesEqual");
   }
 }
 
-// isSubType (t1, t2) --> bool
-//
-// This routine is passed two Types.  It returns true if type t1 is
-// a subtype of type t2.
-//
-// A type may be recursively defined.  For example:
-//    type REC1 = record
-//                  next: ptr to REC1
-//                endRecord
-//
-// In general this is OK.  But occassionally it causes problems.  For example,
-// if we try to compare REC1 with a similar type, REC2, we get into a recursion
-// problem.
-//    type REC2 = record
-//                  next: ptr to REC2
-//                endRecord
-// These two types are equal iff the types of each of their fields are equal.  So
-// we must compare "ptr to REC1" to "ptr to REC2".  These are equal iff the two base
-// type are equal, so we compare "REC1" to "REC2", getting into an infinite loop.
-//
-// For this reason, we use a "recursionCounter" to detect when we *may* be in an
-// infinite recursion, comparing two cyclic data structures.
-//
-// If problems, this routine returns true, hoping to supress further error messages.
-//
+/**
+ * Whether t1 is a subtype of t2.  Also true if a type is missing because of an
+ * error, to avoid a second error.
+ */
 export function isSubType(t1: Type, t2: Type): boolean {
   if (t1 === t2) return true;
 
-  // If for any reason, we've had earlier problems, just return immediately...
   if (t1 === NULL || t2 === NULL) return true;
 
-  // If either of the types is a type-def, then use that...
   if (t1.op === Op.NAMED_TYPE) {
     const typeDef = (t1 as NamedType).myDef as TypeDef;
     if (typeDef) {
@@ -351,29 +301,28 @@ export function isSubType(t1: Type, t2: Type): boolean {
   if (t2.op === Op.ANY_TYPE) return true;
 
   switch (t1.op) {
-    case Op.ANY_TYPE: // in isSubType
+    case Op.ANY_TYPE:
       return false;
 
-    case Op.CHAR_TYPE: // in isSubType
+    case Op.CHAR_TYPE:
       return t2.op === Op.CHAR_TYPE;
 
-    case Op.INT_TYPE: // in isSubType
+    case Op.INT_TYPE:
       return t2.op === Op.INT_TYPE;
 
-    case Op.DOUBLE_TYPE: // in isSubType
+    case Op.DOUBLE_TYPE:
       return t2.op === Op.DOUBLE_TYPE;
 
-    case Op.BOOL_TYPE: // in isSubType
+    case Op.BOOL_TYPE:
       return t2.op === Op.BOOL_TYPE;
 
-    case Op.VOID_TYPE: // in isSubType
+    case Op.VOID_TYPE:
       return t2.op === Op.VOID_TYPE;
 
-    case Op.TYPE_OF_NULL_TYPE: // in isSubType
+    case Op.TYPE_OF_NULL_TYPE:
       return t2.op === Op.PTR_TYPE || t2.op === Op.TYPE_OF_NULL_TYPE;
 
     case Op.PTR_TYPE: {
-      // in isSubType
       if (t2.op !== Op.PTR_TYPE) return false;
       if (!g.safe && isVoidType((t1 as PtrType).baseType)) return true;
       if (!g.safe && isVoidType((t2 as PtrType).baseType)) return true;
@@ -392,9 +341,8 @@ export function isSubType(t1: Type, t2: Type): boolean {
     }
 
     case Op.RECORD_TYPE: {
-      // in isSubType
       if (t2.op !== Op.RECORD_TYPE) return false;
-      // To be a subtype, the records must match exactly...
+      // There is no subtyping between records: they must match exactly.
       const rec1 = t1 as RecordType;
       const rec2 = t2 as RecordType;
       let rf1: RecordField = rec1.fields;
@@ -411,7 +359,6 @@ export function isSubType(t1: Type, t2: Type): boolean {
     }
 
     case Op.ARRAY_TYPE: {
-      // in isSubType
       if (t2.op !== Op.ARRAY_TYPE) return false;
       if (g.recursionCounter++ > 100) {
         error(t1, "This type appears to be recursively defined");
@@ -428,7 +375,6 @@ export function isSubType(t1: Type, t2: Type): boolean {
     }
 
     case Op.FUNCTION_TYPE: {
-      // in isSubType
       if (t2.op !== Op.FUNCTION_TYPE) return false;
       const fType1 = t1 as FunctionType;
       const fType2 = t2 as FunctionType;
@@ -436,6 +382,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
       let typeArg2: TypeArg = fType2.parmTypes;
       for (;;) {
         if (typeArg1 === NULL && typeArg2 === NULL) break;
+        // As in the C++, a different number of parameters is not an error.
         if (typeArg1 === NULL || typeArg2 === NULL) return true;
         if (g.recursionCounter++ > 100) {
           error(t1, "This type appears to be recursively defined");
@@ -450,7 +397,6 @@ export function isSubType(t1: Type, t2: Type): boolean {
         typeArg2 = typeArg2.next;
       }
 
-      // Check the return type.  If either is "void", both must be "void"...
       if (fType1.retType === NULL) {
         programLogicError("FunctionType.retType will never be NULL (1)");
       }
@@ -460,7 +406,6 @@ export function isSubType(t1: Type, t2: Type): boolean {
       if (isVoidType(fType1.retType) && isVoidType(fType2.retType)) return true;
       if (isVoidType(fType1.retType)) return false;
       if (isVoidType(fType2.retType)) return false;
-      // Make sure the return types are assignable...
       if (g.recursionCounter++ > 100) {
         error(t1, "This type appears to be recursively defined");
         error2(t2, "This type appears to be recursively defined");
@@ -473,12 +418,10 @@ export function isSubType(t1: Type, t2: Type): boolean {
     }
 
     case Op.NAMED_TYPE: {
-      // undefined, it is an error, so just return true. // Get the definition of t1.  If it happens to be // in isSubType
       const namedType1 = t1 as NamedType;
       const def1: AstNode = namedType1.myDef;
       if (def1 === NULL) return true;
 
-      // If t1 is a TypeParameter, then see if t1.constraint < T.
       if (def1.op === Op.TYPE_PARM) {
         if (g.recursionCounter++ > 100) {
           error(t1, "This type appears to be recursively defined");
@@ -491,26 +434,17 @@ export function isSubType(t1: Type, t2: Type): boolean {
         if (sub) return true;
       }
 
-      // Make sure t2 is also a NamedType...
       if (t2.op !== Op.NAMED_TYPE) return false;
 
-      // Get the definition of t2.  If it happens to be
-      // undefined, it is an error, so just return true.
       const namedType2 = t2 as NamedType;
       const def2: AstNode = namedType2.myDef;
       if (def2 === NULL) return true;
 
-      // If both types refer to the same TypeParameter, return true;
       if (def1.op === Op.TYPE_PARM && def2 === def1) return true;
 
-      // If t2 is a TypeParameter, then return false.
       if (def2.op === Op.TYPE_PARM) return false;
 
-      // We have something like "Person < Student" or "List[int] < Set[anyType]"...
-
-      // NamedTypes may be: TypeDefs, TypeParms, Interfaces, Classes, or undefined.
-      // By this time, we have checked for everything except classes and interfaces,
-      // so check that they both name a class or interface.
+      // e.g., "Person" and "Student", or "List[int]" and "Set[anyType]"
       if (def1.op !== Op.CLASS_DEF && def1.op !== Op.INTERFACE) {
         programLogicError(
           "In isSubType: This must be a CLASS_DEF or INTERFACE"
@@ -522,9 +456,8 @@ export function isSubType(t1: Type, t2: Type): boolean {
         );
       }
 
-      // If the class names are the same...
       if (namedType1.id === namedType2.id) {
-        // Make sure there are the same number  and make sure they are pairwise equal...
+        // There is none between "List[int]" and "List[anyType]" either.
         let typeArg1: TypeArg = namedType1.typeArgs;
         let typeArg2: TypeArg = namedType2.typeArgs;
         for (;;) {
@@ -536,20 +469,16 @@ export function isSubType(t1: Type, t2: Type): boolean {
         }
         programLogicError("The above infinite loop terminates with returns");
       } else {
-        // Else, the two IDs are different...
-
-        // If t1 is a CLASS...
         if (namedType1.myDef.op === Op.CLASS_DEF) {
           const classDef1 = namedType1.myDef as ClassDef;
 
-          // We've got "List[int]" and "Collection[...]"; Assume that the class
-          // looks like this "List [T:...]".  Build a subst "T->int".
+          // If t1 is "List[int]" and the class is "List[T]", this replaces T by
+          // int in the supers.
           const subst: Mapping<TypeParm, Type> = buildSubstitution(
             classDef1.typeParms,
             namedType1.typeArgs
           );
 
-          // If t1 has a superclass, then try going up that chain...
           if (classDef1.superclass) {
             if (g.recursionCounter++ > 100) {
               error(t1, "This type appears to be recursively defined");
@@ -565,8 +494,7 @@ export function isSubType(t1: Type, t2: Type): boolean {
             if (sub) return true;
           }
 
-          // Else, run through the interfaces that t1 implements and see if
-          // t1 is a subType of any of those...
+          // Else it may be a subtype through an interface.
           for (
             let typeArg1: TypeArg = classDef1.implements;
             typeArg1;
@@ -586,20 +514,14 @@ export function isSubType(t1: Type, t2: Type): boolean {
             if (sub) return true;
           }
           return false;
-
-          // Else if t2 is an Interface...
         } else if (namedType1.myDef.op === Op.INTERFACE) {
           const interface1 = namedType1.myDef as Interface;
 
-          // We've got "List[int]" and "Collection[...]"; Assume that the interface
-          // looks like this "List [T:...]".  Build a subst "T->int".
           const subst: Mapping<TypeParm, Type> = buildSubstitution(
             interface1.typeParms,
             namedType1.typeArgs
           );
 
-          // Run through the interfaces that t1 extends and see if
-          // t1 is a subType of any of those...
           for (
             let typeArg1: TypeArg = interface1.extends;
             typeArg1;
@@ -628,24 +550,18 @@ export function isSubType(t1: Type, t2: Type): boolean {
       return true;
     }
 
-    default: // in isSubType
+    default:
       programLogicError("Unknown op in isSubType");
   }
 }
 
-// assignable (t1, t2) --> bool
-//
-// This routine is passed two Types.  It returns true if
-//        t1 <- t2
-//
-// If problems arise, this routine returns true, hoping to
-// supress further error messages.
-//
+/**
+ * Whether a t2 can be stored in a t1.  Also true if a type is missing because
+ * of an error, to avoid a second error.
+ */
 export function assignable(t1: Type, t2: Type): boolean {
-  // If for any reason, we've had earlier problems, just return immediately...
   if (t1 === NULL || t2 === NULL) return true;
 
-  // If either of the types is a type-def, then use that...
   if (t1.op === Op.NAMED_TYPE) {
     const typeDef = (t1 as NamedType).myDef as TypeDef;
     if (typeDef) {
@@ -670,29 +586,28 @@ export function assignable(t1: Type, t2: Type): boolean {
   if (t2.op === Op.ANY_TYPE) return false;
 
   switch (t1.op) {
-    case Op.ANY_TYPE: // in assignable
+    case Op.ANY_TYPE:
       return false;
 
-    case Op.CHAR_TYPE: // in assignable
+    case Op.CHAR_TYPE:
       return t2.op === Op.CHAR_TYPE;
 
-    case Op.INT_TYPE: // in assignable
+    case Op.INT_TYPE:
       return t2.op === Op.INT_TYPE;
 
-    case Op.DOUBLE_TYPE: // in assignable
+    case Op.DOUBLE_TYPE:
       return t2.op === Op.DOUBLE_TYPE;
 
-    case Op.BOOL_TYPE: // in assignable
+    case Op.BOOL_TYPE:
       return t2.op === Op.BOOL_TYPE;
 
-    case Op.VOID_TYPE: // in assignable
+    case Op.VOID_TYPE:
       return t2.op === Op.VOID_TYPE;
 
-    case Op.TYPE_OF_NULL_TYPE: // in assignable
+    case Op.TYPE_OF_NULL_TYPE:
       return t2.op === Op.TYPE_OF_NULL_TYPE;
 
     case Op.PTR_TYPE: {
-      // in assignable
       if (t2.op === Op.TYPE_OF_NULL_TYPE) return true;
       if (t2.op !== Op.PTR_TYPE) return false;
       if (!g.safe && isVoidType((t1 as PtrType).baseType)) return true;
@@ -712,9 +627,7 @@ export function assignable(t1: Type, t2: Type): boolean {
     }
 
     case Op.RECORD_TYPE: {
-      // in assignable
       if (t2.op !== Op.RECORD_TYPE) return false;
-      // To be a assignable, the records must match exactly...
       const rec1 = t1 as RecordType;
       const rec2 = t2 as RecordType;
       let rf1: RecordField = rec1.fields;
@@ -731,7 +644,6 @@ export function assignable(t1: Type, t2: Type): boolean {
     }
 
     case Op.ARRAY_TYPE: {
-      // in assignable
       if (t2.op !== Op.ARRAY_TYPE) return false;
       if (g.recursionCounter++ > 100) {
         error(t1, "This type appears to be recursively defined");
@@ -746,15 +658,10 @@ export function assignable(t1: Type, t2: Type): boolean {
       );
       g.recursionCounter--;
       if (!equal) return false;
-      // Next, take a look at the size expressions...
       const intCon1 = (t1 as ArrayType).sizeExpr as IntConst;
       const intCon2 = (t2 as ArrayType).sizeExpr as IntConst;
-      // If either is dynamic, not assignable...
       if (intCon1 === NULL || intCon2 === NULL) return false;
-      // We have run evalExprs already, so we *hope* that all expressions
-      // have been evaluated.  However, there may be perfectly reasonable
-      // size expressions (e.g., involving constants) which have not been
-      // computed at the time "typesEqual" is used.
+      // The size may be an expression that has no value yet.
       if (intCon1.op !== Op.INT_CONST) {
         error(
           intCon1,
@@ -776,11 +683,10 @@ export function assignable(t1: Type, t2: Type): boolean {
       return intCon1.ivalue === intCon2.ivalue;
     }
 
-    case Op.FUNCTION_TYPE: // in assignable
+    case Op.FUNCTION_TYPE:
       return false;
 
     case Op.NAMED_TYPE: {
-      // If either happens to be undefined, it is an error, so just return true. // If one type is a NamedType, make sure both types are NamedTypes. // in assignable
       const namedType1 = t1 as NamedType;
       const def1: AstNode = namedType1.myDef;
       if (def1 === NULL) return true;
@@ -790,33 +696,23 @@ export function assignable(t1: Type, t2: Type): boolean {
       const def2: AstNode = namedType2.myDef;
       if (def2 === NULL) return true;
 
-      // If both types refer to the same TypeParameter, return true;
-      // Else if either is a typeParm, then return false.
       if (def1.op === Op.TYPE_PARM) return def2 === def1;
       if (def2.op === Op.TYPE_PARM) return false;
 
-      // If either type refers to an interface, then return false.
       if (def1.op === Op.INTERFACE) return false;
       if (def2.op === Op.INTERFACE) return false;
 
-      // We have something like "Person <- Person" or "List[anyType] <- List[int]"...
-      // Make sure the ID's are the same.
+      // e.g., "Person" and "Person", or "List[anyType]" and "List[int]"
       if (namedType1.id !== namedType2.id) return false;
 
-      // The names are known to be defined; make sure they refer to the same class.
       if (def2 !== def1) return false;
 
-      // NamedTypes may be: TypeDefs, TypeParms, Interfaces, Classes, or undefined.
-      // By this time, we have checked for everything except classes, so they
-      // must both name a class.
       if (def1.op !== Op.CLASS_DEF) {
         programLogicError(
           "In assignable: This must be a CLASS_DEF, but is not"
         );
       }
 
-      // Now run through the typeArgs.  Make sure there are the same number
-      // and make sure they are pairwise equal...
       let typeArg1: TypeArg = namedType1.typeArgs;
       let typeArg2: TypeArg = namedType2.typeArgs;
       for (;;) {
@@ -829,7 +725,7 @@ export function assignable(t1: Type, t2: Type): boolean {
       programLogicError("The above infinite loop terminates with returns");
     }
 
-    default: // in assignable
+    default:
       programLogicError("Unknown op in assignable");
   }
 }
