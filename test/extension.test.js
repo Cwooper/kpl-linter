@@ -9,6 +9,7 @@ const { createStub } = require("./vscodeStub");
 
 const editor = createStub();
 const { activate } = require("../out/extension");
+const { keywords } = require("../out/parsers/kpl/compiler/lexer");
 
 const FIXTURES = path.join(__dirname, "fixtures");
 const text = (name) => fs.readFileSync(path.join(FIXTURES, name), "utf8");
@@ -368,6 +369,24 @@ test("arguments are not inserted before those that are there", () => {
   assert.equal(insert("countL| (a)", "countLegs"), undefined);
   assert.equal(insert("cou|ntLegs(a)", "countLegs"), undefined);
   assert.equal(insert("a.in| (4)", "init"), undefined);
+  editor.close(zoo);
+});
+
+test("a statement can start with any keyword, each offered once", () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const marked = text("Zoo.k").replace("return sum", "| return sum");
+  editor.edit(zoo, marked.replace("|", ""));
+  const labels = editor.providers["kpl completion"]
+    .provideCompletionItems(
+      zoo,
+      zoo.positionAt(marked.indexOf("|")),
+      undefined,
+      {}
+    )
+    .map(({ label }) => label);
+  for (const keyword of keywords) {
+    assert.equal(labels.filter((l) => l === keyword).length, 1, keyword);
+  }
   editor.close(zoo);
 });
 

@@ -8,6 +8,7 @@ import {
   SPECIAL_TYPES,
 } from "../constants/kplStatements";
 import { FunctionProto } from "../parsers/kpl/compiler/ast";
+import { keywords } from "../parsers/kpl/compiler/lexer";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { completionsAt } from "../parsers/kpl/completion";
 import { Named, signatureOf } from "../parsers/kpl/program";
@@ -46,6 +47,7 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       this.addBlockCompletions(items);
       this.addTypeCompletions(items, false);
       this.addSpecialStatementCompletions(items);
+      this.addOtherKeywords(items);
       return items;
     }
 
@@ -75,6 +77,7 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       this.addBlockCompletions(items);
       this.addTypeCompletions(items, false);
       this.addSpecialStatementCompletions(items);
+      this.addOtherKeywords(items);
     }
     return items;
   }
@@ -168,6 +171,19 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       );
       completion.insertText = new vscode.SnippetString(statement.snippet);
       completion.sortText = `3-${statement.keyword}`;
+      items.push(completion);
+    }
+  }
+
+  /** The keywords that have no snippet, such as "return". */
+  private addOtherKeywords(items: vscode.CompletionItem[]): void {
+    const offered = new Set(items.map(({ label }) => label));
+    for (const keyword of keywords.filter((word) => !offered.has(word))) {
+      const completion = new vscode.CompletionItem(
+        keyword,
+        vscode.CompletionItemKind.Keyword
+      );
+      completion.sortText = `3-${keyword}`;
       items.push(completion);
     }
   }

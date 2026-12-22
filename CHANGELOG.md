@@ -12,7 +12,8 @@ this file.
   with links to the declarations involved and the name that was probably meant
 - Errors about the value of a constant are shown where the constant is used
 - Of several errors that come from one mistake, only the first is shown
-- Completion of the names in the program and of the members after a `.`
+- Completion of the names in the program and of the members after a `.`, and of
+  all keywords
 - Hover, go to definition, and an outline for KPL files
 - The `kpl-linter.unsafe` setting
 
