@@ -36,7 +36,7 @@ export class BlitzParser {
     this.symbolManager.reset();
 
     const lines = text.split("\n");
-    let allTokens: Token[] = [];
+    const allTokens: Token[] = [];
     const diagnostics: any[] = [];
 
     // First pass: Tokenize and collect symbols
@@ -45,7 +45,7 @@ export class BlitzParser {
 
       // Add symbols to manager
       this.processLineSymbols(lineTokens, lineIndex);
-      allTokens = allTokens.concat(lineTokens);
+      allTokens.push(...lineTokens);
     });
 
     // Second pass: Validate
