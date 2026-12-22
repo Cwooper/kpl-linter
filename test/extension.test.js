@@ -390,6 +390,17 @@ test("a statement can start with any keyword, each offered once", () => {
   editor.close(zoo);
 });
 
+test("a type can start with a keyword as well", () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const marked = text("Zoo.k").replace("(first: ptr", "(first: | ptr");
+  const labels = [...complete(zoo, marked).keys()];
+  for (const word of ["ptr", "array", "record", "function", "int", "Animal"]) {
+    assert.ok(labels.includes(word), word);
+  }
+  assert.ok(!labels.includes("while"));
+  editor.close(zoo);
+});
+
 test("a document is formatted with the settings of the editor", () => {
   const edits = (document, options) =>
     editor.providers["kpl format"].provideDocumentFormattingEdits(

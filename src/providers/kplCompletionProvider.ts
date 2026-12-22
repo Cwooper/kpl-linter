@@ -27,6 +27,9 @@ const COMPLETION_KINDS = new Map<Op, vscode.CompletionItemKind>([
   [Op.ERROR_DECL, vscode.CompletionItemKind.Event],
 ]);
 
+/** What a type can start with, besides a name. */
+const TYPE_KEYWORDS = ["ptr", "array", "record", "function"];
+
 export class KPLCompletionProvider implements vscode.CompletionItemProvider {
   constructor(private readonly service: KplLanguageService) {}
 
@@ -73,6 +76,7 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       }
     } else if (context === "type") {
       this.addTypeCompletions(items, true);
+      this.addOtherKeywords(items, TYPE_KEYWORDS);
     } else if (context === "any") {
       this.addBlockCompletions(items);
       this.addTypeCompletions(items, false);
@@ -175,10 +179,13 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     }
   }
 
-  /** The keywords that have no snippet, such as "return". */
-  private addOtherKeywords(items: vscode.CompletionItem[]): void {
+  /** The keywords that are not offered yet, such as "return". */
+  private addOtherKeywords(
+    items: vscode.CompletionItem[],
+    words = keywords
+  ): void {
     const offered = new Set(items.map(({ label }) => label));
-    for (const keyword of keywords.filter((word) => !offered.has(word))) {
+    for (const keyword of words.filter((word) => !offered.has(word))) {
       const completion = new vscode.CompletionItem(
         keyword,
         vscode.CompletionItemKind.Keyword
