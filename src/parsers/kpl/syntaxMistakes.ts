@@ -160,11 +160,8 @@ function* changes(source: SourceTokens, error: Token): Iterable<Change> {
     yield { ...replace(at, at, meant), likely: true };
   }
   for (let i = at + 1; i > at - 8; i--) {
-    if (/^end$/i.test(source.textAt(i)) && !source.startsLine(i + 1)) {
-      yield replace(i, i + 1, `end${capitalized(source.textAt(i + 1))}`);
-    }
-    for (const keyword of closeKeywords(source, i)) {
-      yield replace(i, i, keyword);
+    for (const { keyword, last } of closeKeywords(source, i)) {
+      yield replace(i, last, keyword);
     }
   }
   if (source.textAt(at) === "==") {
@@ -193,14 +190,70 @@ function* changes(source: SourceTokens, error: Token): Iterable<Change> {
   }
 }
 
-/** The keywords that a name may be a misspelling of. */
-function closeKeywords(source: SourceTokens, i: number): string[] {
+/**
+ * The keywords that a name may be a misspelling of, as in "endif" and
+ * "end if", with the last token that each takes the place of.
+ */
+function closeKeywords(
+  source: SourceTokens,
+  i: number
+): { keyword: string; last: number }[] {
   const word = source.textAt(i);
-  return source.type(i) === Op.ID && word.length > 1
-    ? keywords.filter((k) => closestName(word, [k]))
-    : [];
+  if (source.type(i) !== Op.ID || word.length < 2) {
+    return [];
+  }
+  const close = (written: string, last: number) =>
+    keywords
+      .filter((keyword) => isMisspelling(written, keyword))
+      .map((keyword) => ({ keyword, last }));
+  return [
+    ...(/^end$/i.test(word) && !source.startsLine(i + 1)
+      ? close(word + source.textAt(i + 1), i + 1)
+      : []),
+    ...close(word, i),
+  ];
 }
 
-function capitalized(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+function isMisspelling(word: string, keyword: string): boolean {
+  // Any three letters are close to some keyword, as "foo" is to "for".
+  const isOther = word.length <= 3 && word.length === keyword.length;
+  const letters = (text: string) => [...text.toLowerCase()].sort().join("");
+  return (
+    closestName(word, [keyword], word.length > 5 ? 2 : 1) !== undefined &&
+    !(isOther && letters(word) !== letters(keyword))
+  );
+}
+
+/**
+ * The keyword that the name at an error was meant to be, if the parser gets
+ * past the line with it.  After another error that cannot be tried, and only
+ * the words that nothing else looks like count.
+ */
+export function misspelledKeyword(
+  source: SourceTokens,
+  i: number,
+  isFirst: boolean
+): string | undefined {
+  const candidates = closeKeywords(source, i);
+  if (!candidates.length) {
+    return undefined;
+  } else if (!isFirst) {
+    return candidates.find(({ keyword }) => /^end./.test(keyword))?.keyword;
+  }
+  const { file, text, tokens } = source;
+  const { start } = tokens[i];
+  const lineEnd = text.indexOf("\n", start);
+  let best: { keyword: string; reach: number } | undefined;
+  for (const { keyword, last } of candidates) {
+    const { end } = tokens[last];
+    const next = firstSyntaxError(
+      file,
+      text.slice(0, start) + keyword + text.slice(end)
+    );
+    const reach = next ? next.start - (start + keyword.length) + end : Infinity;
+    if (reach > Math.max(lineEnd, best?.reach ?? 0)) {
+      best = { keyword, reach };
+    }
+  }
+  return best?.keyword;
 }

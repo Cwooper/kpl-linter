@@ -63,11 +63,10 @@ test("a correct program has no errors", () => {
 test("a type error shows both types and where they come from", () => {
   const files = edited("Zoo.k", "countLegs (a)", "countLegs (total)");
   const [{ message, related }] = diagnosticsOf(analyze(files));
-  assert.deepEqual(message.split("\n"), [
-    "The type of this argument is not assignable to the type of the corresponding parameter",
-    "The type of the expression is: int",
-    "The expected type is: ptr to Animal",
-  ]);
+  assert.equal(
+    message,
+    "This argument must be 'ptr to Animal', but this is 'int'"
+  );
   assert.deepEqual(
     related.map(({ span }) => span.file),
     ["Zoo.k", "Zoo.h"]
@@ -78,8 +77,19 @@ test("a misspelled name comes with the name that was meant", () => {
   const cases = [
     ["Zoo.k", "sum = sum", "sum = smu", "Did you mean 'sum'?"],
     ["Zoo.k", "alloc Animal", "alloc Aminal", "Did you mean 'Animal'?"],
-    ["Zoo.k", "first.legs", "first.lges", "Did you mean 'legs'?"],
-    ["Zoo.k", "a.init (4)", "a.innit (4)", "Did you mean 'init'?"],
+    [
+      "Zoo.k",
+      "first.legs",
+      "first.lges",
+      "Did you mean 'legs'?  Its fields are: legs, next",
+    ],
+    // Those that do not follow a period, such as "at:put:", are listed too.
+    [
+      "Zoo.k",
+      "a.init (4)",
+      "a.innit (4)",
+      "Did you mean 'init'?  Its methods are: init, feed, at:put:",
+    ],
   ];
   for (const [file, from, to, hint] of cases) {
     const [first] = errors(edited(file, from, to));
@@ -100,10 +110,136 @@ test("an error about a constant is shown where the constant is used", () => {
 test("a missing end refers back to what it should end", () => {
   const files = edited("Zoo.k", "endIf\n", "\n");
   const [missing] = diagnosticsOf(analyze(files));
-  assert.equal(missing.message, "Expecting 'endIf'\nFound 'endFunction'");
+  assert.equal(missing.message, "Missing 'endIf' before this 'endFunction'");
   const [{ span, message }] = missing.related;
-  assert.equal(message, "The 'if' statement starts here");
+  assert.equal(message, "The 'if' starts here");
   assert.equal(files["Zoo.k"].slice(span.start, span.end), "if");
+});
+
+/** The first line of the first error after replacing a piece of a file. */
+function firstError(file, from, to) {
+  return errors(edited(file, from, to))[0]?.[1];
+}
+
+test("an end is missing or too many, by what is open around it", () => {
+  const cases = [
+    ["return sum", "endIf", "This 'endIf' has no matching 'if'"],
+    // The "if" is around the loop that is not closed.
+    [
+      "throw ZooFull (total)",
+      "while a",
+      "Missing 'endWhile' before this 'endIf'",
+    ],
+    [
+      "return self\n      endMethod",
+      "return self",
+      "Missing 'endMethod' before this 'method'",
+    ],
+    [
+      "return sum\n    endFunction",
+      "return sum",
+      "Missing 'endFunction' before this 'behavior'",
+    ],
+    [
+      "return sum\n",
+      "return sum\n endFunction\n",
+      "This 'endFunction' has no matching 'function'",
+    ],
+    ["return sum", "else", "This 'else' has no matching 'if'"],
+    ["throw ZooFull (total)", "else else", "This 'if' already has an 'else'"],
+    ["legs = n", "legs = n)", "This ')' has no matching '('"],
+    [
+      "throw ZooFull (total)",
+      "a = null else if a a = null",
+      "Missing 'endIf' before this 'endFunction'",
+    ],
+  ];
+  for (const [from, to, expected] of cases) {
+    assert.equal(firstError("Zoo.k", from, to), expected, to);
+  }
+});
+
+test("nothing is said to be unmatched after an earlier syntax error", () => {
+  const files = edited("Zoo.k", "a = a.init (4)", "a = a.init (4");
+  files["Zoo.k"] = files["Zoo.k"].replace("return sum", "endIf");
+  assert.deepEqual(
+    errors(files).map(([, message]) => message),
+    ["Missing ')' before 'a'", "'endIf' is not expected here"]
+  );
+});
+
+test("the words depend on what is around an error", () => {
+  const cases = [
+    ["total: int", "total int", "Missing ':' between the name and its type"],
+    ["total: int", "int total", "Write the name before its type"],
+    [
+      "init (n: int)",
+      "init (n)",
+      "This parameter needs a type, as in 'n: int'",
+    ],
+    ["endCode", "x = 5\nendCode", "Statements must be inside a function"],
+    ["> MAX_ANIMALS", "= MAX_ANIMALS", "Use '==' to compare"],
+    ["> MAX_ANIMALS", ">", "Missing a value after '>'"],
+    ["> MAX_ANIMALS", "> ) MAX_ANIMALS", "')' is not expected here"],
+    ["legs = n", "legs == n", "Use '=' to assign a value"],
+    [
+      "a at: 1 put: 'x'",
+      "countLegs",
+      "'countLegs' is not a statement by itself",
+    ],
+    ["total: int", "type: int", "'type' is a KPL keyword; choose another name"],
+    ["total = countLegs (a)", "return 1", "This function has no 'returns'"],
+    ["return sum", "return sum sum", "This is not a statement"],
+    // It is the parser that decides whether a keyword was meant.
+    ["endIf", "endif", "'endif' is not a keyword"],
+    ["first: ptr", "first: prt", "'prt' is not a keyword"],
+    ["a at: 1 put: 'x'", "cast 5", "This is not a statement"],
+    // Types
+    [
+      "total > MAX_ANIMALS",
+      "total",
+      "An 'if' condition must be 'bool', but this is 'int'",
+    ],
+    [
+      "a = a.init (4)",
+      "a = a.feed ()",
+      "The left side is 'ptr to Animal', but this returns nothing",
+    ],
+    [
+      "a = a.init (4)",
+      "a = a.init (null)",
+      "This argument must be 'int', but this is null",
+    ],
+    [
+      "legs = n",
+      "legs = 1 + (n == 1)",
+      "The right side of '+' must be 'char', 'int', or 'double', but it is 'bool'",
+    ],
+    ["return sum\n", "", "'countLegs' can end without returning a value"],
+  ];
+  for (const [from, to, expected] of cases) {
+    const message = firstError("Zoo.k", from, to);
+    assert.ok(message?.startsWith(expected), `${to}: ${message}`);
+  }
+});
+
+test("no error has the compiler's names for tokens and grammar", () => {
+  const jargon =
+    /\b(?!CRLF|KPL|LF)[A-Z]{2,}\b|\b(ID|\w+List|Expr\d?|[Ll]-[Vv]alue|receiver|prototype)\b/;
+  for (const testCase of allCases()) {
+    for (let seed = 0; seed < 8; seed++) {
+      const { files, unsafe } = mutateCase(testCase, seed);
+      const analysis = new Analysis({
+        packageName: "T",
+        unsafe,
+        readFile: (name) => files[name],
+      });
+      for (const { message } of diagnosticsOf(analysis)) {
+        const words = message.replace(/'[^']*'/g, "").replace(/: .*$/m, "");
+        assert.doesNotMatch(words, jargon, message);
+      }
+    }
+  }
 });
 
 test("one mistake is one error, at the place the compiler names first", () => {
@@ -225,7 +361,7 @@ test("a syntax error outside of a function hides what may follow from it", () =>
   const files = edited("Zoo.h", "legs: int", "legs int");
   const found = errors(files);
   assert.equal(found.length, 1);
-  assert.match(found[0][1], /^Expecting ': Type' in field decl/);
+  assert.match(found[0][1], /as in 'legs: int'$/);
 });
 
 test("errors in a header are referred to from the package that uses it", () => {
@@ -241,15 +377,14 @@ test("a missing package is reported where it is used", () => {
   const { "Base.h": _, ...files } = ZOO;
   const [[text, message]] = errors(files);
   assert.equal(text, "Base");
-  assert.equal(message, "Base.h: File could not be opened for reading");
+  assert.equal(message, "There is no file 'Base.h'");
 });
 
 test("a character that is not ASCII is one error, at that character", () => {
   const files = edited("Zoo.k", "'x'", "\u201cx\u201d");
-  const illegal = errors(files).filter(([, m]) => m.startsWith("Illegal"));
-  assert.deepEqual(illegal, [
-    ["\u201c", "Illegal character '\u201c' ignored"],
-    ["\u201d", "Illegal character '\u201d' ignored"],
+  assert.deepEqual(errors(files), [
+    ["\u201c", "Use a plain '\"', not '\u201c'"],
+    ["\u201d", "Use a plain '\"', not '\u201d'"],
   ]);
 });
 

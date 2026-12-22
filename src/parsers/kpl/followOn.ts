@@ -15,7 +15,14 @@ import type { Token } from "./compiler/lexer";
 import type { Report } from "./compiler/reporting";
 import type { CompilerState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
-import { classOf, expressionType, nameOf, nodeAt, routineOf } from "./program";
+import {
+  classOf,
+  expressionType,
+  nameOf,
+  nodeAt,
+  routineOf,
+  typeName,
+} from "./program";
 import { sourceTokens } from "./sourceTokens";
 import { closestName } from "./spelling";
 import { syntaxMistakes } from "./syntaxMistakes";
@@ -37,6 +44,8 @@ const NO_PROTOTYPE = /^There is no method prototype for this method/;
 const NO_CLASS = /^There is no corresponding class with this name/;
 const NO_FUNCTION_BODY = /^The code file is missing a definition for this/;
 const NO_MAIN = /^There is no prototype for the 'main' function/;
+const WRONG_OPERATOR =
+  /^(This built-in operator expects|Adding ptrs|Subtracting an? )/;
 const WRONG_ARGUMENT = /^The type of this argument is not assignable/;
 const ARGUMENT_COUNT =
   /^You (are missing one or more|have supplied too many) arg/;
@@ -115,17 +124,21 @@ export function withoutFollowOns(
       here.some((other) => saysTheSame(other, problem)) ||
       (here.length && isAbout(SAID_NEXT, problem)) ||
       (i > 0 && isAboutAnUnknownType(problem, state)) ||
+      // The compiler makes up a result for a wrong operator.
+      (details.some(({ kind }) => kind === "type") &&
+        here.some(({ report }) => WRONG_OPERATOR.test(report.message))) ||
+      (i > 0 && isRestOfCharacter(problem, own[i - 1], analysis)) ||
       (WRONG_ARGUMENT.test(message) && wrongCalls.has(token)) ||
       (!WRONG_PARAMETER.test(message) &&
         details.some((detail) => wrongTypes.has(detail.token)))
     ) {
       return false;
     }
-    if (isAbout(ABOUT_A_NAME, problem)) {
+    if (token?.type === Op.ID && isAbout(ABOUT_A_NAME, problem)) {
       const key = [
         message,
         token.value,
-        details.map(({ type }) => type && nameOf(type)),
+        details.map(({ type }) => typeName(type)),
         routineOf(token, state)?.tokn.tokenPos ?? span.file,
       ].join("\n");
       const same = names.get(key);
@@ -142,6 +155,20 @@ export function withoutFollowOns(
       !all.some((other) =>
         explains(other, problem, all.indexOf(other) < i, state)
       ) && !hasErrorInArraySize(problem, all, analysis)
+  );
+}
+
+/** In 'ab', the second quote starts another character, without an end. */
+function isRestOfCharacter(
+  { report, span }: Problem,
+  previous: Problem,
+  analysis: Analysis
+): boolean {
+  return (
+    /^End-of-(line|file) encountered within a char/.test(report.message) &&
+    /^Expecting closing quote/.test(previous.report.message) &&
+    previous.span.file === span.file &&
+    !hasLineBreakBetween(previous.span, span, analysis)
   );
 }
 

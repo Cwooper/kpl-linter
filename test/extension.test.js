@@ -27,9 +27,7 @@ test("errors follow the text in the editor, not on disk", async () => {
 
   editor.edit(code, text("Zoo.k").replace("return sum", "return zork"));
   await settle();
-  assert.deepEqual(problems("Zoo.k"), [
-    "This variable name is undefined at this point",
-  ]);
+  assert.deepEqual(problems("Zoo.k"), ["'zork' is not defined"]);
 
   // The header is edited, and the code that uses it is checked again.
   const header = editor.open(path.join(FIXTURES, "Zoo.h"), text("Zoo.h"));

@@ -1,18 +1,13 @@
 import { Analysis, Span } from "./analysis";
-import {
-  AstNode,
-  Constructor,
-  FieldAccess,
-  MethOrFunction,
-  SendExpr,
-  Type,
-} from "./compiler/ast";
+import { MethOrFunction } from "./compiler/ast";
 import { Report } from "./compiler/reporting";
-import type { CompilerState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
 import { Problem, withoutFollowOns } from "./followOn";
-import { expressionType, membersOf, typeNames, variableNames } from "./program";
-import { closestName } from "./spelling";
+import { lexicalWording } from "./lexicalWording";
+import { functionNames, typeNames } from "./program";
+import { sourceTokens } from "./sourceTokens";
+import { syntaxWording } from "./syntaxWording";
+import { relatedWording, typeWording } from "./typeWording";
 
 export interface KplDiagnostic {
   readonly span: Span;
@@ -33,8 +28,9 @@ const ILLEGAL_BYTE =
   /^Illegal character 0x[89a-f][0-9a-f] (in string )?ignored$/;
 
 /**
- * The errors the compiler reports, in its words, each with what it prints
- * below the error attached, and with help it does not give.
+ * The errors the compiler reports, at the tokens it names but in our words,
+ * with links to the places that it prints below them.  Those that are only the
+ * result of an earlier error are left out.
  */
 export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   const { state } = analysis;
@@ -65,21 +61,22 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   });
 
   const drafts: Draft[] = [];
-  for (const { report, details, span, repeats } of withoutFollowOns(
-    problems,
-    analysis
-  )) {
+  for (const problem of withoutFollowOns(problems, analysis)) {
+    const { report, details, span, repeats } = problem;
+    const { message, open } = wordingOf(problem, problems, analysis);
     const current: Draft = {
       span,
-      message: messageOf(report, span, analysis),
+      message,
       severity: "error",
       unnecessary: UNUSED.test(report.message),
       related: [],
     };
-    const opener = analysis.spanOf(report.opener?.tokn ?? null);
-    if (opener) {
-      const what = report.opener ? openerName(report.opener.op) : "";
-      current.related.push({ span: opener, message: `${what} starts here` });
+    if (open) {
+      const what = analysis.source(open.file)?.text.slice(open.start, open.end);
+      current.related.push({
+        span: open,
+        message: `The '${what}' starts here`,
+      });
     }
     const constant = report.usedAt && analysis.spanOf(report.token);
     if (constant) {
@@ -87,7 +84,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       current.related.push({ span: constant, message });
     }
     for (const detail of details) {
-      addFollowUp(current, detail, analysis);
+      addDetail(current, detail, analysis);
     }
     for (const repeat of repeats) {
       const message = `'${report.token.value}' is also used here`;
@@ -109,23 +106,18 @@ function isFollowUp(report: Report): boolean {
   return ["detail", "type", "skipping"].includes(report.kind);
 }
 
-function addFollowUp(to: Draft, report: Report, analysis: Analysis): void {
-  if (report.kind === "skipping") {
-    return;
-  }
-  const span = analysis.spanOf(report.token);
-  if (report.kind === "type") {
-    // "text" is "file:line:   message: type"
-    const text = report.text.replace(/^[^:]*:-?\d+:\s*/, "");
-    to.message += `\n${text}`;
-    if (span && !sameSpan(span, to.span)) {
-      const message = text.replace(/ is: .*/, " comes from here");
-      to.related.push({ span, message });
-    }
-  } else if (span) {
-    to.related.push({ span, message: report.message });
-  } else {
-    to.message += `\n${report.message}`;
+/** Links to what the compiler prints below an error. */
+function addDetail(to: Draft, detail: Report, analysis: Analysis): void {
+  const span = analysis.spanOf(detail.token);
+  // A function without a result has the type "void" at whatever follows it.
+  const isWritten = detail.type?.op !== Op.VOID_TYPE;
+  if (
+    detail.kind !== "skipping" &&
+    isWritten &&
+    span &&
+    !sameSpan(span, to.span)
+  ) {
+    to.related.push({ span, message: relatedWording(detail) });
   }
 }
 
@@ -237,118 +229,53 @@ function isSameCharacter(
   return ILLEGAL_BYTE.test(report.message) && sameSpan(previous.span, span);
 }
 
-function messageOf(report: Report, span: Span, analysis: Analysis): string {
-  const { message } = report;
-  if (report.kind === "logic") {
-    return `The compiler stops here with an internal error: ${message}`;
-  } else if (report.kind === "tooMany") {
-    return "The compiler gives up here, after 100 errors";
-  } else if (report.kind === "lexical") {
-    if (!report.token) {
-      return `${analysis.options.packageName}.h: ${message}`;
-    } else if (report.token.type === Op.ID) {
-      return `${String(report.token.value)}.h: ${message}`;
-    } else if (ILLEGAL_BYTE.test(message)) {
-      const text = analysis.source(span.file)?.text ?? "";
-      const char = String.fromCodePoint(text.codePointAt(span.start) ?? 0);
-      return message.replace(/0x[0-9a-f]+/, `'${char}'`);
-    }
-    return message;
-  }
-  return [message, ...hints(report, span, analysis)].join("\n");
-}
-
-/** Help that the compiler does not give. */
-function hints(report: Report, span: Span, analysis: Analysis): string[] {
-  const { state } = analysis;
+function wordingOf(
+  problem: Problem,
+  problems: readonly Problem[],
+  analysis: Analysis
+): { message: string; open?: Span } {
+  const { report, span } = problem;
   const { message, token } = report;
-  if (report.kind === "syntax") {
-    const text = analysis.source(span.file)?.text.slice(span.start, span.end);
-    return /^Expecting/.test(message)
-      ? [`Found ${text ? `'${text}'` : "the end of the file"}`]
-      : [];
+  const source = analysis.source(span.file);
+  if (report.kind === "logic") {
+    return {
+      message: `The compiler stops here with an internal error: ${message}`,
+    };
+  } else if (report.kind === "tooMany") {
+    return { message: "The compiler gives up here, after 100 errors" };
+  } else if (/^File could not be opened/.test(message)) {
+    const name = token ? token.value : analysis.options.packageName;
+    return { message: `There is no file '${name}.h'` };
+  } else if (report.kind === "lexical") {
+    // In a string, the token starts at the quote and ends at the character.
+    const at = token ? source?.offsetOf(token.end - 1) : undefined;
+    const char = source?.text.codePointAt(at ?? 0) ?? 0;
+    return { message: lexicalWording(report, String.fromCodePoint(char)) };
+  } else if (report.kind === "error") {
+    return { message: typeWording(problem, analysis) };
   }
-  const suggest = (names: Iterable<string>) => {
-    const closest = closestName(String(token.value), names);
-    return closest === undefined ? [] : [`Did you mean '${closest}'?`];
+  const { state } = analysis;
+  const wording = syntaxWording(report, {
+    source: sourceTokens(analysis, span.file),
+    isFirst: !problems.some(
+      (other) =>
+        ["syntax", "lexical"].includes(other.report.kind) &&
+        other.span.file === span.file &&
+        other.span.start < span.start
+    ),
+    types: new Set(typeNames(state)),
+    functions: new Set(functionNames(state)),
+  });
+  const { open } = wording;
+  return {
+    message: wording.message,
+    open: open &&
+      source && {
+        file: span.file,
+        start: source.offsetOf(open.start),
+        end: source.offsetOf(open.end),
+      },
   };
-
-  if (/^This type name is undefined/.test(message)) {
-    return suggest(typeNames(state));
-  } else if (
-    /^(This variable name is undefined|There is no function with this name)/.test(
-      message
-    )
-  ) {
-    return suggest(variableNames(state, token));
-  }
-
-  const isField = /this field is not in this|^This is not a field/.test(
-    message
-  );
-  if (!isField && !/^This message is not understood/.test(message)) {
-    return [];
-  }
-  const node = state.parsedNodes.find((n) => n.tokn === token);
-  const members = membersOf(node && ownerOf(node, state)).filter(
-    ({ node }) => isField === (node.op !== Op.METHOD_PROTO)
-  );
-  const list = members.map((member) => member.name).join(", ");
-  return [
-    ...suggest(members.map((member) => member.name)),
-    ...(list
-      ? [`${isField ? "Its fields are" : "It understands"}: ${list}`]
-      : []),
-  ];
-}
-
-/** The type that a field or message was looked up in. */
-function ownerOf(node: AstNode, state: CompilerState): Type | undefined {
-  switch (node.op) {
-    case Op.FIELD_ACCESS:
-      return expressionType((node as FieldAccess).expr);
-    case Op.SEND_EXPR:
-      return expressionType((node as SendExpr).receiver);
-    case Op.FIELD_INIT:
-      for (const other of state.parsedNodes) {
-        if (other.op === Op.CONSTRUCTOR) {
-          const { type, fieldInits } = other as Constructor;
-          for (let init = fieldInits; init; init = init.next) {
-            if (init === node) {
-              return type;
-            }
-          }
-        }
-      }
-      return undefined;
-    default:
-      return undefined;
-  }
-}
-
-function openerName(op: Op): string {
-  switch (op) {
-    case Op.IF_STMT:
-      return "The 'if' statement";
-    case Op.WHILE_STMT:
-      return "The loop";
-    case Op.FOR_STMT:
-      return "The 'for' loop";
-    case Op.DO_STMT:
-      return "The 'do' loop";
-    case Op.SWITCH_STMT:
-      return "The 'switch' statement";
-    case Op.TRY_STMT:
-      return "The 'try' statement";
-    case Op.FUNCTION:
-      return "The function";
-    case Op.METHOD:
-      return "The method";
-    case Op.INTERFACE:
-      return "The interface";
-    default:
-      return "The class";
-  }
 }
 
 function carriageReturns(file: string, analysis: Analysis): Draft {

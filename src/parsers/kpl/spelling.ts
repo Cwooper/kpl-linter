@@ -1,9 +1,9 @@
 /** The name a misspelled one was probably meant to be. */
 export function closestName(
   name: string,
-  candidates: Iterable<string>
+  candidates: Iterable<string>,
+  allowed = Math.max(1, Math.floor(name.length / 3))
 ): string | undefined {
-  const allowed = Math.max(1, Math.floor(name.length / 3));
   let best: string | undefined;
   let bestDistance = allowed + 1;
   for (const candidate of candidates) {

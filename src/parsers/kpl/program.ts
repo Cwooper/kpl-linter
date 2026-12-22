@@ -76,8 +76,14 @@ export function expressionType(expr: Expression): Type | undefined {
   );
 }
 
-/** The fields and methods that can follow "expr.". */
-export function membersOf(type: Type | null | undefined): Named[] {
+/**
+ * The fields and methods that can follow "expr.", or all of them: operators
+ * and methods such as "at:put:" are not used with a period.
+ */
+export function membersOf(
+  type: Type | null | undefined,
+  which: "afterPeriod" | "all" = "afterPeriod"
+): Named[] {
   const base = memberType(type);
   if (base?.op === Op.RECORD_TYPE) {
     return fieldsOf((base as RecordType).fields);
@@ -89,12 +95,12 @@ export function membersOf(type: Type | null | undefined): Named[] {
   const fields =
     def.op === Op.CLASS_DEF ? fieldsOf((def as ClassDef).fields) : [];
   const methods: Named[] = [];
+  const others: Named[] = [];
   for (const proto of (def as Abstract).selectorMapping?.values() ?? []) {
-    if (proto.kind === Op.NORMAL) {
-      methods.push({ name: proto.selector, node: proto });
-    }
+    const isNormal = proto.kind === Op.NORMAL;
+    (isNormal ? methods : others).push({ name: nameOf(proto), node: proto });
   }
-  return [...fields, ...methods];
+  return [...fields, ...methods, ...(which === "all" ? others : [])];
 }
 
 function fieldsOf(first: VarDecl): Named[] {
@@ -138,13 +144,19 @@ export function* typeNames(state: CompilerState): Iterable<string> {
   }
 }
 
+export function functionNames(state: CompilerState): string[] {
+  return packageNames(state)
+    .filter(({ node }) => node.op === Op.FUNCTION_PROTO)
+    .map(({ name }) => name);
+}
+
 /** The names that a variable or function at this token could have been. */
 export function* variableNames(
   state: CompilerState,
   token: Token
 ): Iterable<string> {
-  const file = extractFileIndex(token);
-  const routine = routineAt(state, file, token.start);
+  yield* ["null", "self", "true", "false"];
+  const routine = routineOf(token, state);
   for (const { name } of routine ? localNames(routine) : []) {
     yield name;
   }

@@ -28,12 +28,21 @@ Links:
   - Function types and pointers
 - A formatter for the `blitz-asm` language files
 - For KPL, a port of the front end of the KPL compiler:
-  - The errors that the compiler reports, in its words, as you type, with the
-    types involved, where they were declared, and the name you probably meant
+  - The errors that the compiler reports, as you type, in plain words, with
+    links to the declarations involved and the name you probably meant
   - Completion, including the fields and methods after a `.`
   - Hover, go to definition, and an outline
 
 ### Errors in KPL files
+
+Each error is one that the compiler reports, on the same line and token, but
+the words differ. For `if total`, the compiler says that "the conditional
+expression in this IF statement does not have type 'bool'"; the extension says
+that "an 'if' condition must be 'bool', but this is 'int'".
+
+The compiler often reports one mistake several times: without an `endFunction`,
+the rest of the file makes no sense to it. The extension shows the first error
+of each mistake, so there can be fewer errors than the compiler prints.
 
 A package is checked the way `kpl Package` would compile it, with the header
 files of the packages it uses. Whether the `-unsafe` option applies is taken
@@ -67,7 +76,10 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 `src/parsers/kpl/compiler` is a port of the compiler's C++ source, function by
 function and with its names and comments, so that the two can be read side by
 side. Its errors are meant to be exactly the compiler's: anything the compiler
-does not say belongs outside of that directory, in `diagnostics.ts`.
+does not say belongs outside of that directory. `syntaxWording.ts`,
+`typeWording.ts`, and `lexicalWording.ts` have our words for each error, by the
+compiler's text; `followOn.ts` and `syntaxMistakes.ts` find the errors that
+only follow from an earlier one.
 
 `npm test` compares the port with recorded output of the original compiler and
 does not need the compiler. To change a case in `test/compiler/cases`, or to
