@@ -32,6 +32,8 @@ export const OPENERS = new Map(
   [...ENDS.values()].map(({ end, opener }) => [end, opener])
 );
 
+const CLOSERS = new Set([...ENDS.values()].map(({ end }) => end));
+
 /** Before "function" when it is a type and has no "endFunction". */
 const BEFORE_FUNCTION_TYPE = new Set([Op.TO, Op.OF, Op.COLON, Op.RETURNS]);
 
@@ -97,8 +99,9 @@ export class SourceTokens {
   openBlocks(before: number): Block[] {
     const open: (Block & { end: Op })[] = [];
     const closeDownTo = (type: Op) => {
-      const i = open.map(({ token }) => token.type).lastIndexOf(type);
-      open.length = i + 1;
+      while (open.length && open[open.length - 1].token.type !== type) {
+        open.pop();
+      }
     };
     for (let i = 0; i < before; i++) {
       const token = this.tokens[i];
@@ -116,14 +119,26 @@ export class SourceTokens {
           open.length = 0;
         }
         open.push({ token, closer: block.closer, end: block.end });
-      } else {
-        const closed = open.map(({ end }) => end).lastIndexOf(token.type);
-        if (closed >= 0) {
-          open.length = closed;
+      } else if (CLOSERS.has(token.type)) {
+        for (let n = open.length - 1; n >= 0; n--) {
+          if (open[n].end === token.type) {
+            open.length = n;
+            break;
+          }
         }
       }
     }
     return open;
+  }
+
+  /** Whether a block has a part such as "else" before a token. */
+  hasPart({ token }: Block, part: Op, before: number): boolean {
+    for (let i = this.indexOf(token) + 1; i < before; i++) {
+      if (this.type(i) === part && this.openBlocks(i).pop()?.token === token) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Tells "function foo ()" from a closure and from a type. */
