@@ -48,10 +48,6 @@ export class KplLanguageService implements vscode.Disposable {
         // A document whose language changes is closed, still with the old
         // language, and then opened.
         this.dropClosed();
-        if (d.isDirty) {
-          // Unsaved text comes back when the editor starts.
-          this.documentChanged(d);
-        }
       }),
       vscode.workspace.onDidCloseTextDocument((d) => {
         this.dropClosed();
@@ -61,6 +57,10 @@ export class KplLanguageService implements vscode.Disposable {
       vscode.workspace.onDidChangeTextDocument((e) => {
         if (e.contentChanges.length > 0) {
           this.opened(e.document);
+          this.documentChanged(e.document);
+        } else if (e.document.isDirty) {
+          // Unsaved text that comes back when the editor starts is there when
+          // the document opens, which is only then said to be unsaved.
           this.documentChanged(e.document);
         }
       }),
@@ -243,18 +243,19 @@ export class KplLanguageService implements vscode.Disposable {
     this.show();
   }
 
-  private buildOptions(directory: string, name: string): BuildOptions {
+  private buildOptions(
+    directory: string,
+    name: string
+  ): BuildOptions & { unsafe: boolean } {
+    let options: BuildOptions | undefined;
     for (const makefile of ["makefile", "Makefile"]) {
       const text = readFile(path.join(directory, makefile));
-      const options = text && optionsFromMakefile(text, name);
-      if (options) {
-        return options;
-      }
+      options ??= text ? optionsFromMakefile(text, name) : undefined;
     }
     const configuration = vscode.workspace.getConfiguration("kpl-linter");
     return {
-      unsafe: configuration.get<boolean>("unsafe", true),
-      searchPrefix: undefined,
+      unsafe: options?.unsafe ?? configuration.get<boolean>("unsafe", true),
+      searchPrefix: options?.searchPrefix,
     };
   }
 

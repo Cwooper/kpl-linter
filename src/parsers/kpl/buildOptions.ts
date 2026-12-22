@@ -1,14 +1,13 @@
 export interface BuildOptions {
-  /** The compiler's "-unsafe" option. */
-  readonly unsafe: boolean;
+  /** The compiler's "-unsafe" option; undefined if only make can tell. */
+  readonly unsafe: boolean | undefined;
   /** The "-d" option: tried, as a prefix, for files not found otherwise. */
   readonly searchPrefix: string | undefined;
 }
 
 /**
  * The options a makefile compiles a package with, from a line such as
- * "kpl Kernel -unsafe".  Undefined if it does not mention the package, or if
- * the options depend on something that only make can work out.
+ * "kpl Kernel -unsafe", or undefined if it does not mention the package.
  */
 export function optionsFromMakefile(
   makefile: string,
@@ -22,26 +21,28 @@ export function optionsFromMakefile(
       continue;
     }
     const words = command
-      .split(/[;&|]|\s#/)[0]
+      .split(/[;&|<>]|\s#/)[0]
       .trim()
       .split(/\s+/);
     let name: string | undefined;
-    let unsafe = false;
+    let unsafe: boolean | undefined = false;
     let searchPrefix: string | undefined;
     for (let i = 0; i < words.length; i++) {
       if (words[i] === "-unsafe") {
         unsafe = true;
       } else if (words[i] === "-d") {
-        searchPrefix = words[++i];
+        const prefix = words[++i];
+        searchPrefix = prefix?.includes("$") ? undefined : prefix;
       } else if (words[i] === "-o") {
-        words[++i] = ""; // Often "$@", which does not matter here.
-      } else if (!/^[-$]/.test(words[i])) {
+        i++;
+      } else if (words[i].includes("$")) {
+        unsafe ||= undefined;
+      } else if (!words[i].startsWith("-")) {
         name ??= words[i];
       }
     }
     if (name === packageName) {
-      const isKnown = !words.some((word) => word.includes("$"));
-      return isKnown ? { unsafe, searchPrefix } : undefined;
+      return { unsafe, searchPrefix };
     }
   }
   return undefined;

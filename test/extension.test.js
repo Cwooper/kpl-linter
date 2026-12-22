@@ -142,9 +142,7 @@ test("unsaved text that the editor restores counts for its users", async () => {
   await settle();
   assert.deepEqual(problems("Zoo.k"), []);
   const unsaved = text("Zoo.h").replace("legs: int", "paws: int");
-  const header = editor.open(path.join(FIXTURES, "Zoo.h"), unsaved, {
-    isDirty: true,
-  });
+  const header = editor.restore(path.join(FIXTURES, "Zoo.h"), unsaved);
   await settle();
   assert.ok(problems("Zoo.k").length > 0);
   editor.close(header);
@@ -262,6 +260,7 @@ test("a package is checked as the makefile next to it compiles it", async () => 
 
 test("the setting decides if no makefile does", async () => {
   const { at } = onDisk({
+    makefile: "P.s:\n\tkpl P $(KPLFLAGS)\n",
     "P.k": POINTER,
     "P.h": POINTER_HEADER,
     "Base.h": text("Base.h"),
@@ -351,9 +350,7 @@ test("arguments are not inserted before those that are there", () => {
 
 test("Blitz assembly is still checked", () => {
   const file = path.join(os.tmpdir(), "a.s");
-  const document = editor.open(file, "foo:\nfoo:\n", {
-    languageId: "blitz-asm",
-  });
+  const document = editor.open(file, "foo:\nfoo:\n", "blitz-asm");
   assert.equal(editor.collections["blitz-asm"].get("a.s").length, 1);
   editor.close(document);
 });

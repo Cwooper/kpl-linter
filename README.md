@@ -50,7 +50,7 @@ of each mistake, so there can be fewer errors than the compiler prints.
 A package is checked the way `kpl Package` would compile it, with the header
 files of the packages it uses. Whether the `-unsafe` option applies is taken
 from the line in the `makefile` next to the files that compiles the package.
-For a package that no makefile mentions, the setting `kpl-linter.unsafe`
+If the makefile does not settle that, the setting `kpl-linter.unsafe`
 decides; it is on by default.
 
 The compiler checks types only once a package has no syntax errors. The

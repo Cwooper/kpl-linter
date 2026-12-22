@@ -72,7 +72,7 @@
         "kpl-linter.unsafe": {
           "type": "boolean",
           "default": true,
-          "description": "Allow unsafe language constructs, as the compiler's -unsafe option does. Only used for packages that no makefile next to them compiles."
+          "description": "Allow unsafe language constructs, as the compiler's -unsafe option does. Only used if the makefile next to a package does not settle it."
         }
       }
     },

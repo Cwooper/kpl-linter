@@ -860,6 +860,14 @@ test("a comment is only about the names that start the line below it", () => {
     const { comment } = hoverAt(analyze(files), "Zoo.h", offset);
     assert.equal(comment, "How many.", name);
   }
+  const states = edited(
+    "Zoo.h",
+    "  errors",
+    "  -- What it does.\n  enum READY = 1, RUNNING\n  errors"
+  );
+  const offset = states["Zoo.h"].indexOf("RUNNING");
+  const { comment } = hoverAt(analyze(states), "Zoo.h", offset);
+  assert.equal(comment, "What it does.");
 });
 
 test("definition goes to the body, and from the body to the header", () => {
@@ -1071,10 +1079,15 @@ test("the command in a makefile can be written in many ways", () => {
       "LIB = ../lib\n\tkpl Zoo -d $(LIB)/",
       { ...safe, searchPrefix: "../lib/" },
     ],
-    // Only make knows.
-    ["\tkpl Zoo $(KPLFLAGS)", undefined],
-    ["\tkpl Zoo -d $(shell pwd)/", undefined],
-    ["A = $(A) $(A)\n\tkpl Zoo $(A)", undefined],
+    ["\tkpl Zoo > $@.log", safe],
+    // What only make knows does not take away what is known.
+    ["\tkpl Zoo $(KPLFLAGS)", { ...safe, unsafe: undefined }],
+    ["A = $(A) $(A)\n\tkpl Zoo $(A)", { ...safe, unsafe: undefined }],
+    ["\tkpl Zoo -d $(shell pwd)/", safe],
+    [
+      "\tkpl Zoo -d lib/ -unsafe $(EXTRA)",
+      { unsafe: true, searchPrefix: "lib/" },
+    ],
   ]) {
     assert.deepEqual(optionsFromMakefile(makefile, "Zoo"), expected, makefile);
   }

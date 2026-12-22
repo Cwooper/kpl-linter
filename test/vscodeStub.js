@@ -148,10 +148,10 @@ function createStub() {
   Module._load = (request, ...rest) =>
     request === "vscode" ? vscode : load(request, ...rest);
 
-  function open(fsPath, text, { languageId = "kpl", isDirty = false } = {}) {
+  function open(fsPath, text, languageId = "kpl") {
     const document = {
       ...{ uri: Uri.file(fsPath), languageId, version: 1, text },
-      isDirty,
+      isDirty: false,
       getText: () => document.text,
       lineAt: ({ line }) => ({ text: document.text.split("\n")[line] }),
       offsetAt({ line, character }) {
@@ -165,6 +165,14 @@ function createStub() {
     };
     documents.push(document);
     opened(document);
+    return document;
+  }
+
+  /** Unsaved text from the last session: the document opens as if saved. */
+  function restore(fsPath, text) {
+    const document = open(fsPath, text);
+    document.isDirty = true;
+    changed({ document, contentChanges: [] });
     return document;
   }
 
@@ -207,7 +215,7 @@ function createStub() {
 
   return {
     ...{ providers, collections, workspaceFolders },
-    ...{ open, edit, close, setLanguage, changedOnDisk, configure },
+    ...{ open, restore, edit, close, setLanguage, changedOnDisk, configure },
   };
 }
 

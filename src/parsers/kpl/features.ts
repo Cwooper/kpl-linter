@@ -88,10 +88,10 @@ function commentOf(node: AstNode, analysis: Analysis): string {
   }
   const lines = text.split(/\r?\n/);
   const line = text.slice(0, span.start).split("\n").length - 1;
-  // What is above a line is about the names that start it, as in "x, y: int",
-  // and not about a parameter further on.
+  // What is above a line is about each name in "x, y: int" or "enum A = 1, B",
+  // but not about a parameter.
   const startOfLine = text.lastIndexOf("\n", span.start - 1) + 1;
-  if (!/^[\s\w,]*$/.test(text.slice(startOfLine, span.start))) {
+  if (/[([:]/.test(text.slice(startOfLine, span.start))) {
     return "";
   }
   const isComment = (i: number) => /^\s*--/.test(lines[i] ?? "");
