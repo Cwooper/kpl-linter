@@ -227,7 +227,6 @@ export function typesEqual(t1: Type, t2: Type): boolean {
         rf1 = rf1.next as RecordField;
         rf2 = rf2.next as RecordField;
       }
-      return true;
     }
 
     case Op.NAMED_TYPE: {
@@ -255,7 +254,6 @@ export function typesEqual(t1: Type, t2: Type): boolean {
           typeArg1 = typeArg1.next;
           typeArg2 = typeArg2.next;
         }
-        return true;
       } else {
         return false;
       }
@@ -363,7 +361,6 @@ export function isSubType(
         rf1 = rf1.next as RecordField;
         rf2 = rf2.next as RecordField;
       }
-      return true;
     }
 
     case Op.ARRAY_TYPE: {
@@ -479,7 +476,6 @@ export function isSubType(
           typeArg1 = typeArg1.next;
           typeArg2 = typeArg2.next;
         }
-        programLogicError("The above infinite loop terminates with returns");
       } else {
         if (namedType1.myDef.op === Op.CLASS_DEF) {
           const classDef1 = namedType1.myDef as ClassDef;
@@ -668,7 +664,6 @@ export function assignable(t1: Type, t2: Type): boolean {
         rf1 = rf1.next as RecordField;
         rf2 = rf2.next as RecordField;
       }
-      return true;
     }
 
     case Op.ARRAY_TYPE: {
@@ -750,7 +745,6 @@ export function assignable(t1: Type, t2: Type): boolean {
         typeArg1 = typeArg1.next;
         typeArg2 = typeArg2.next;
       }
-      programLogicError("The above infinite loop terminates with returns");
     }
 
     default:

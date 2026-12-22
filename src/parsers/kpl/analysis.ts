@@ -25,7 +25,7 @@ export interface AnalysisOptions {
   packageName: string;
   unsafe: boolean;
   /** Returns the text of a file such as "List.h", or undefined. */
-  readFile(name: string): string | undefined;
+  readonly readFile: (name: string) => string | undefined;
 }
 
 /** A span of a file, in UTF-16 offsets. */

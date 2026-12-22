@@ -19,7 +19,7 @@ export class BlitzLanguageService {
     this.parser = parser;
   }
 
-  private async validateDocument(document: vscode.TextDocument) {
+  private validateDocument(document: vscode.TextDocument): void {
     if (document.languageId !== "blitz-asm") return;
 
     // Check if we need to validate

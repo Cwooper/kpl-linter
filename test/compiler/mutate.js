@@ -7,7 +7,7 @@ const TOKENS =
   /--[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z]\w*|\d[\w.]*|[-+*/\\!@#$%^&~`|?<>=]+|\S/g;
 const OPERATORS =
   "= + - * / & | == != < <= > >= << >> >>> && || ! % ^ @@".split(" ");
-const PUNCTUATION = [..."(){}[],.:;", ...OPERATORS];
+const PUNCTUATION = "(){}[],.:;".split("").concat(OPERATORS);
 const TYPES = [
   ...["int", "char", "bool", "double", "void", "anyType", "typeOfNull"],
   ...["Object", "NoSuchType", "List [int]", "ptr to int", "ptr to void"],

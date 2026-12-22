@@ -133,7 +133,8 @@ function firstSyntaxError(file: string, text: string): Token | undefined {
   state.maxErrors = 1;
   try {
     if (initScanner(file, text)) {
-      file.endsWith(".h") ? parseHeader() : parseCode();
+      const parse = file.endsWith(".h") ? parseHeader : parseCode;
+      parse();
     }
   } catch (e) {
     if (!(e instanceof CompilerStopped) && !(e instanceof RangeError)) {
@@ -288,7 +289,8 @@ function closeKeywords(
 function isMisspelling(word: string, keyword: string): boolean {
   // Any three letters are close to some keyword, as "foo" is to "for".
   const isOther = word.length <= 3 && word.length === keyword.length;
-  const letters = (text: string) => [...text.toLowerCase()].sort().join("");
+  const letters = (text: string) =>
+    text.toLowerCase().split("").sort().join("");
   return (
     closestName(word, [keyword], word.length > 5 ? 2 : 1) !== undefined &&
     !(isOther && letters(word) !== letters(keyword))

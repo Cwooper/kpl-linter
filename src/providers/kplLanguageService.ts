@@ -178,7 +178,7 @@ export class KplLanguageService implements vscode.Disposable {
     const wanted = new Set(
       [...this.packages.values()]
         .flatMap(({ directory, searchPrefix }) =>
-          candidates(directory, "x.h", searchPrefix).map(path.dirname)
+          candidates(directory, "x.h", searchPrefix).map((p) => path.dirname(p))
         )
         .filter((d) => !vscode.workspace.getWorkspaceFolder(vscode.Uri.file(d)))
     );

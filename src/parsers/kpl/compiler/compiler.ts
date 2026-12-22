@@ -55,7 +55,7 @@ export interface CompileOptions {
    */
   keepGoing?: boolean;
   /** Returns the text of a file such as "List.h", or undefined. */
-  readFile(name: string): string | undefined;
+  readonly readFile: (name: string) => string | undefined;
 }
 
 /**

@@ -272,5 +272,5 @@ export enum Op {
  * and the port keeps that: whatever its type says, a field may hold NULL, for
  * an empty list, for something optional that is absent, or after an error.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 export const NULL: any = null;
