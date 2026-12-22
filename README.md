@@ -134,7 +134,6 @@ Basic `kpl` parsing and validation
 
 Added `kpl` autocompletion features, fixed `clr` command
 
-
 ### 0.0.9
 
 Added constants checking to the KPL language syntax highlighting
@@ -158,6 +157,7 @@ Added CI/CD for faster development
 ### 0.0.4
 
 Added Blitz Assembly formatter with support for:
+
 - Comment alignment and label-based indentation
 - Formatting instructions, labels, and comments with customizable tab spacing
 - Automatic handling of label lines and in-line comments
@@ -173,6 +173,7 @@ Fixed package extensions
 ### 0.0.1
 
 Initial release of KPL Language Support:
+
 - Basic syntax highlighting
 - Code block detection
 - Smart indentation
