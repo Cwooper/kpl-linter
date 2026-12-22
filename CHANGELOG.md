@@ -37,6 +37,11 @@ this file.
   is used
 - Blitz assembly files get a line break at the end when they are saved, which the
   assembler needs; a missing one is only an error if saving does not add it
+- The formatter for Blitz assembly is new: op-codes, operands, comments, equates,
+  and tables of data line up, and what the assembler writes stays the same. It no
+  longer splits a label from the operation on its line
+- Blitz assembly files use tabs, unless the settings for `[blitz-asm]` say
+  otherwise
 
 ### Fixed
 
