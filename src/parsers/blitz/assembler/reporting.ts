@@ -17,6 +17,7 @@
 //   04/25/07 - Harry H. Porter III - Support for little endian added
 //   12/22/26 - Cooper Morgan - Ported to TypeScript for the kpl-linter extension
 
+import type { BinaryExpression, UnaryExpression } from "./expressions";
 import type { Token } from "./lexer";
 import type { Statement } from "./parser";
 
@@ -142,11 +143,35 @@ export interface Report extends Span {
   readonly text: string;
   /** For a syntax error: the token that is there instead. */
   readonly found?: Token;
+  /** For an error in an expression: the operator that it is about. */
+  readonly operator?: UnaryExpression | BinaryExpression;
   /** Not there for an illegal character on a line without a statement. */
   readonly statement?: Statement;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** A binary file has millions of these, so the text is only made if needed. */
+class LineReport implements Report {
+  operator?: Report["operator"];
+
+  constructor(
+    readonly severity: Report["severity"],
+    readonly message: Message,
+    readonly inserted: string,
+    readonly line: number,
+    readonly found: Token | undefined,
+    public statement: Statement | undefined,
+    public start: number,
+    public end: number
+  ) {}
+
+  get text(): string {
+    const prefix = this.severity === "error" ? "Error" : "Warning";
+    const said = this.message.replace("%s", () => this.inserted);
+    return `${prefix} on line ${this.line}: ${said}`;
+  }
+}
 
 /** Collects the reports, in the order in which the assembler prints them. */
 export class Reporter {
@@ -156,44 +181,37 @@ export class Reporter {
   line = 1;
   statement: Statement | undefined;
 
+  constructor(private readonly keepsReports = true) {}
+
   error(
     message: Message,
-    { start, end }: Span,
+    span: Span,
     inserted = "",
     found?: Token
   ): Mutable<Report> {
     this.errorsDetected++;
-    return this.add("error", message, start, end, inserted, found);
+    return this.add("error", message, span, inserted, found);
   }
 
-  warning(message: Message, { start, end }: Span, inserted = ""): void {
-    this.add("warning", message, start, end, inserted);
+  warning(message: Message, span: Span, inserted = ""): void {
+    this.add("warning", message, span, inserted);
   }
 
   private add(
     severity: "error" | "warning",
     message: Message,
-    start: number,
-    end: number,
+    { start, end }: Span,
     inserted: string,
     found?: Token
   ): Mutable<Report> {
     const { line, statement } = this;
-    const prefix = severity === "error" ? "Error" : "Warning";
-    const said = message.replace("%s", () => inserted);
-    const text = `${prefix} on line ${line}: ${said}`;
-    const report: Mutable<Report> = {
-      severity,
-      message,
-      inserted,
-      line,
-      text,
-      found,
-      statement,
-      start,
-      end,
-    };
-    this.reports.push(report);
+    const report = new LineReport(
+      ...([severity, message, inserted, line] as const),
+      ...([found, statement, start, end] as const)
+    );
+    if (this.keepsReports) {
+      this.reports.push(report);
+    }
     return report;
   }
 }

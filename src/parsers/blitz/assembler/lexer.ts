@@ -481,7 +481,7 @@ export function tokenize(text: string): {
   readonly tokens: readonly Token[];
   readonly comments: readonly Span[];
 } {
-  const lexer = new Lexer(text, new Reporter(), true);
+  const lexer = new Lexer(text, new Reporter(false), true);
   const tokens = [lexer.next()];
   while (tokens[tokens.length - 1].kind !== "endOfFile") {
     tokens.push(lexer.next());

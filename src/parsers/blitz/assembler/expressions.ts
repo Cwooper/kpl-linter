@@ -170,12 +170,15 @@ function evaluateUnary(
     expression.base = base;
     expression.value = operator === "-" ? -value | 0 : ~value;
   } else if (base !== undefined) {
-    reporter?.error(
+    const report = reporter?.error(
       operator === "-"
         ? "The unary - operator requires operand to be an absolute value"
         : "The ~ operator requires its operand to be an absolute value",
       operand
     );
+    if (report) {
+      report.operator = expression;
+    }
   } else if (operator === "-") {
     expression.base = "absolute";
     expression.ignoresOperand = true;
@@ -187,8 +190,12 @@ function evaluateBinary(
   reporter: Reporter | undefined
 ): void {
   const { operator, left, right } = expression;
-  const error = (message: Message, span: Span, inserted?: string) =>
-    reporter?.error(message, span, inserted);
+  const error = (message: Message, span: Span, inserted?: string) => {
+    const report = reporter?.error(message, span, inserted);
+    if (report) {
+      report.operator = expression;
+    }
+  };
 
   if (left.base === "absolute" && right.base === "absolute") {
     const [a, b] = [left.value, right.value];
