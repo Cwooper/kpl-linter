@@ -226,7 +226,7 @@ function membersBeforePeriod(
 
   // That fails when the rest of the function is half finished, so make the
   // send the only statement in it.
-  const routine = enclosingRoutine(analysis, file, text, before);
+  const routine = enclosingRoutine(analysis, file, before);
   if (!routine) {
     return [];
   }
@@ -314,7 +314,7 @@ function matchingOpen(tokens: readonly Token[], close: number): number {
   return 0;
 }
 
-interface Routine {
+interface Limits {
   readonly bodyStart: number;
   /** The keyword that ends it. */
   readonly end: string;
@@ -329,50 +329,27 @@ interface Routine {
 function enclosingRoutine(
   analysis: Analysis,
   file: string,
-  text: string,
   before: readonly Token[]
-): Routine | undefined {
-  const isStart = (tokens: readonly Token[], i: number) =>
-    tokens[i].type === Op.METHOD ||
-    (tokens[i].type === Op.FUNCTION && tokens[i + 1]?.type === Op.ID);
-
-  let i = before.length - 1;
-  while (i >= 0 && !isStart(before, i)) {
-    i--;
-  }
-  if (i < 0) {
+): Limits | undefined {
+  const source = sourceTokens(analysis, file);
+  const routine = source.routineAt(before.length - 1);
+  if (!routine) {
     return undefined;
   }
-  const isMethod = before[i].type === Op.METHOD;
   const parsed = analysis.state.parsedNodes.find(
     (node: AstNode) =>
       (node.op === Op.FUNCTION || node.op === Op.METHOD) &&
       analysis.state.files[extractFileIndex(node.tokn)]?.name === file &&
-      node.tokn.start > before[i].start
+      node.tokn.start > source.tokens[routine.start].start
   ) as MethOrFunction | undefined;
   if (!parsed?.bodyTokn) {
     return undefined;
   }
-
-  const all = sourceTokens(analysis, file).tokens;
-  const closer = isMethod ? Op.END_METHOD : Op.END_FUNCTION;
-  let after = text.length;
-  for (let j = before.length; j < all.length; j++) {
-    // That of a closure does as well: the parser recovers from what follows.
-    if (all[j].type === closer) {
-      after = all[j].end;
-      break;
-    } else if (
-      isStart(all, j) ||
-      [Op.END_BEHAVIOR, Op.END_CODE, Op.BEHAVIOR].includes(all[j].type)
-    ) {
-      after = all[j].start;
-      break;
-    }
-  }
+  const last = source.tokens[routine.end];
+  const isEnd = [Op.END_METHOD, Op.END_FUNCTION].includes(last?.type);
   return {
     bodyStart: parsed.bodyTokn.start,
-    end: isMethod ? "endMethod" : "endFunction",
-    after,
+    end: source.type(routine.start) === Op.METHOD ? "endMethod" : "endFunction",
+    after: (isEnd ? last.end : last?.start) ?? source.text.length,
   };
 }

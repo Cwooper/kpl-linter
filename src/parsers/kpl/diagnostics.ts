@@ -329,8 +329,17 @@ function isAboutHeading(
 
 /** Whether the parser missed the end of a routine and took a later one. */
 function swallowsAnother({ file, start, end }: Span, analysis: Analysis) {
-  const text = analysis.source(file)?.text.slice(start, end) ?? "";
-  return /^\s*(method\b|function\s+\w)/m.test(text);
+  const source = analysis.source(file);
+  const inFile = sourceTokens(analysis, file);
+  return inFile.tokens.some((token, i) => {
+    const offset = source?.offsetOf(token.start) ?? 0;
+    return (
+      start <= offset &&
+      offset < end &&
+      inFile.startsRoutine(i) &&
+      inFile.startsLine(i)
+    );
+  });
 }
 
 function contains(outer: Span, inner: Span): boolean {
