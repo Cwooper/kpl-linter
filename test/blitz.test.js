@@ -309,7 +309,11 @@ const FOLLOWED = [
   ["load SIZE(r2),r1", "'[r2+SIZE]'", "load [r2+SIZE],r1"],
   ["mov r1,[r2]", "'store'", "store r1,[r2]"],
   ["set r1,r2", "'mov'", "mov r1,r2"],
-  ["set R1,r2", "'mov'", "mov r1,r2"],
+  [
+    "set sp,r2",
+    "'mov' to copy a register. The stack pointer is 'r15'",
+    "mov r15,r2",
+  ],
   ["fadd F1,f2,f3", "'f1'?", "fadd f1,f2,f3"],
   ["be r1,r2,x", "an earlier 'cmp'", "cmp r1,r2\nbe x"],
   ["bic r1,r2,x", "one operand, where to jump", "bic x"],

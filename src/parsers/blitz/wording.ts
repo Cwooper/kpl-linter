@@ -753,7 +753,7 @@ function nameMeant(p: Place, name: string): string | undefined {
     ) {
       return hint;
     } else if (operation?.shape === "set" && kind === "register") {
-      return COPY_REGISTER;
+      return `${COPY_REGISTER}. ${hint}`;
     } else if (/\d/.test(name)) {
       return "A register cannot be here";
     }
