@@ -2,7 +2,7 @@ import {
   illegalCharacter,
   illegalInString,
   LEXICAL as SHARED,
-} from "../shared/lexicalWording";
+} from "../shared/wording";
 import type { Report } from "./compiler/reporting";
 
 /** By the exact words of the compiler. */

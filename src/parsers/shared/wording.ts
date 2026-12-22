@@ -24,11 +24,18 @@ const PLAIN: Record<string, string | undefined> = {
   "\u2014": "-",
 };
 
+const PLAIN_NAMES: Record<string, string> = {
+  '"': `'"'`,
+  "'": `"'"`,
+  "-": "'-'",
+  " ": "space",
+};
+
 /** "code" is how it is reported, for a character that cannot be shown. */
 export function illegalCharacter(char: string, code: string): string {
-  const plain = PLAIN[char];
+  const plain = /[^\S\ufeff]/.test(char) && char > "\x7f" ? " " : PLAIN[char];
   return plain
-    ? `Use a plain ${plain === "'" ? `"'"` : `'${plain}'`}, not '${char}'`
+    ? `Use a plain ${PLAIN_NAMES[plain]}, not ${shown(char, code)}`
     : `The character ${shown(char, code)} is not allowed here`;
 }
 
@@ -37,6 +44,10 @@ export function illegalInString(char: string, code: string): string {
 }
 
 function shown(char: string, code: string): string {
+  if (char > "\x7f" && /[\s\p{Cc}\p{Cf}]/u.test(char)) {
+    const hex = char.codePointAt(0)!.toString(16).toUpperCase();
+    return `U+${hex.padStart(4, "0")}`;
+  }
   return /^[^\x00-\x20\x7f]/.test(char) ? `'${char}'` : code;
 }
 
@@ -46,4 +57,10 @@ export function byteOrderMark(program: "compiler" | "assembler"): string {
     "'Illegal character 0xef ignored' for it; save the file with the " +
     "encoding 'UTF-8', not 'UTF-8 with BOM'"
   );
+}
+
+/** A string can be long, or go on for many lines if its end is missing. */
+export function quoted(text: string): string {
+  const short = text.split("\n")[0].slice(0, 30);
+  return short === text ? `'${text}'` : `'${short}...'`;
 }

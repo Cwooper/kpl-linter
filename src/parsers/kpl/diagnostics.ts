@@ -1,4 +1,4 @@
-import { byteOrderMark } from "../shared/lexicalWording";
+import { byteOrderMark } from "../shared/wording";
 import { Analysis, Span } from "./analysis";
 import { MethOrFunction } from "./compiler/ast";
 import { Report } from "./compiler/reporting";
