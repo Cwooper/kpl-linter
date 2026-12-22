@@ -65,7 +65,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
     const { report, details, span, repeats } = problem;
     const { message, open } = wordingOf(problem, problems, analysis);
     const current: Draft = {
-      span,
+      span: firstLineOf(span, analysis),
       message,
       severity: "error",
       unnecessary: UNUSED.test(report.message),
@@ -119,6 +119,13 @@ function addDetail(to: Draft, detail: Report, analysis: Analysis): void {
   ) {
     to.related.push({ span, message: relatedWording(detail) });
   }
+}
+
+/** A string that is never closed goes on to the end of the file. */
+function firstLineOf(span: Span, analysis: Analysis): Span {
+  const text = analysis.source(span.file)?.text.slice(span.start, span.end);
+  const length = text?.search(/\r?\n/) ?? -1;
+  return length < 0 ? span : { ...span, end: span.start + length };
 }
 
 function sameSpan(a: Span, b: Span): boolean {

@@ -54,7 +54,6 @@ import {
 import { g } from "./state";
 import { NULL, Op } from "./symbols";
 import {
-  AstNode,
   Header,
   Code,
   Uses,
@@ -175,19 +174,12 @@ export function mustHaveID(msg: string): string {
 /**
  * Scans this token, or reports that it is missing.  It may then scan no tokens,
  * so a loop that calls this must scan at least one itself.
- *
- * "opener" is not in the C++: it is the node that the missing token should end,
- * for a syntax error to refer back to.
  */
-export function mustHave(
-  tok: number,
-  msg: string,
-  opener: AstNode = NULL
-): void {
+export function mustHave(tok: number, msg: string): void {
   if (tokenType() === tok) {
     scan();
   } else {
-    syntaxError(msg, opener);
+    syntaxError(msg);
     if (token2Type() === tok) {
       scan();
       scan();
@@ -681,7 +673,7 @@ export function parseStmt(
         0
       );
     }
-    mustHave(Op.END_IF, "Expecting 'endIf'", firstIfStmt);
+    mustHave(Op.END_IF, "Expecting 'endIf'");
     return firstIfStmt;
   } else if (tokenType() === Op.WHILE) {
     const whileStmt = new WhileStmt();
@@ -693,13 +685,13 @@ export function parseStmt(
       enclosingMethOrFunction,
       0
     );
-    mustHave(Op.END_WHILE, "Expecting 'endWhile'", whileStmt);
+    mustHave(Op.END_WHILE, "Expecting 'endWhile'");
     return whileStmt;
   } else if (tokenType() === Op.DO) {
     const doStmt = new DoStmt();
     scan();
     doStmt.stmts = parseStmtList(doStmt, doStmt, enclosingMethOrFunction, 0);
-    mustHave(Op.UNTIL, "Expecting 'until' in 'do StmtList until Expr'", doStmt);
+    mustHave(Op.UNTIL, "Expecting 'until' in 'do StmtList until Expr'");
     doStmt.expr = parseExpr("Expecting a boolean expression after 'until'");
     return doStmt;
   } else if (tokenType() === Op.FOR && token2Type() === Op.L_PAREN) {
@@ -745,8 +737,7 @@ export function parseStmt(
     );
     mustHave(
       Op.END_FOR,
-      "Expecting in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'",
-      whileStmt
+      "Expecting in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'"
     );
     whileStmt.stmts = appendStmtLists(bodyStmts, incrStmts);
     return appendStmtLists(initStmts, whileStmt);
@@ -769,7 +760,7 @@ export function parseStmt(
       );
     }
     forStmt.stmts = parseStmtList(forStmt, forStmt, enclosingMethOrFunction, 0);
-    mustHave(Op.END_FOR, "Expecting 'endFor'", forStmt);
+    mustHave(Op.END_FOR, "Expecting 'endFor'");
     return forStmt;
   } else if (tokenType() === Op.SWITCH) {
     const switchStmt = new SwitchStmt();
@@ -805,7 +796,7 @@ export function parseStmt(
         0
       );
     }
-    mustHave(Op.END_SWITCH, "Expecting 'endSwitch'", switchStmt);
+    mustHave(Op.END_SWITCH, "Expecting 'endSwitch'");
     return switchStmt;
   } else if (tokenType() === Op.TRY) {
     const tryStmt = new TryStmt();
@@ -849,7 +840,7 @@ export function parseStmt(
       cat.nextInMethOrFunction = enclosingMethOrFunction.catchList;
       enclosingMethOrFunction.catchList = cat;
     }
-    mustHave(Op.END_TRY, "Expecting 'endTry'", tryStmt);
+    mustHave(Op.END_TRY, "Expecting 'endTry'");
     return tryStmt;
   } else if (tokenType() === Op.BREAK) {
     let breakStmt = new BreakStmt();
@@ -1104,7 +1095,7 @@ export function parseFunction(expectingID: number): FunctionDef {
     fun, // enclosingMethOrFunction
     0
   );
-  mustHave(Op.END_FUNCTION, "Expecting 'endFunction'", fun);
+  mustHave(Op.END_FUNCTION, "Expecting 'endFunction'");
   fun.endTokn = g.tokenMinusOne;
   return fun;
 }
@@ -1188,7 +1179,7 @@ export function parseMethod(): Method {
     meth, // enclosingMethOrFunction
     0
   );
-  mustHave(Op.END_METHOD, "Expecting 'endMethod'", meth);
+  mustHave(Op.END_METHOD, "Expecting 'endMethod'");
   meth.endTokn = g.tokenMinusOne;
   return meth;
 }
@@ -1882,7 +1873,7 @@ export function parseInterface(): Interface {
       }
     }
   }
-  mustHave(Op.END_INTERFACE, "Expecting endInterface", inter);
+  mustHave(Op.END_INTERFACE, "Expecting endInterface");
   inter.endTokn = g.tokenMinusOne;
   return inter;
 }
@@ -2089,7 +2080,7 @@ export function parseClass(): ClassDef {
       }
     }
   }
-  mustHave(Op.END_CLASS, "Expecting END_CLASS in a class definition", cl);
+  mustHave(Op.END_CLASS, "Expecting END_CLASS in a class definition");
   cl.endTokn = g.tokenMinusOne;
   return cl;
 }

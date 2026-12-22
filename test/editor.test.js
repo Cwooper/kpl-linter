@@ -388,6 +388,11 @@ test("a character that is not ASCII is one error, at that character", () => {
   ]);
 });
 
+test("a string that is never closed is marked to the end of its line", () => {
+  const [[text]] = errors(edited("Zoo.k", "put: 'x'", 'put: "x'));
+  assert.equal(text, '"x');
+});
+
 test("CRLF line endings are one error, and positions stay right", () => {
   const files = edited("Zoo.k", "legs = n\n", "legs = m\n");
   files["Zoo.k"] = files["Zoo.k"].replace(/\n/g, "\r\n");
