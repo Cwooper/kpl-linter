@@ -110,7 +110,7 @@ test("an error about a constant is shown where the constant is used", () => {
 test("a missing end refers back to what it should end", () => {
   const files = edited("Zoo.k", "endIf\n", "\n");
   const [missing] = diagnosticsOf(analyze(files));
-  assert.equal(missing.message, "Missing 'endIf' before this 'endFunction'");
+  assert.equal(missing.message, "Expected 'endIf', but found 'endFunction'");
   const [{ span, message }] = missing.related;
   assert.equal(message, "The 'if' starts here");
   assert.equal(files["Zoo.k"].slice(span.start, span.end), "if");
@@ -121,24 +121,32 @@ function firstError(file, from, to) {
   return errors(edited(file, from, to))[0]?.[1];
 }
 
-test("an end is missing or too many, by what is open around it", () => {
+test("an end that does not fit is told from one too many", () => {
   const cases = [
     ["return sum", "endIf", "This 'endIf' has no matching 'if'"],
+    // The wrong word reads the same as a missing one.
+    ["endIf", "endFunction", "Expected 'endIf', but found 'endFunction'"],
+    ["endIf", "endWhile", "Expected 'endIf', but found 'endWhile'"],
+    [
+      "endMethod",
+      "endFunction",
+      "Expected 'endMethod', but found 'endFunction'",
+    ],
     // The "if" is around the loop that is not closed.
     [
       "throw ZooFull (total)",
       "while a",
-      "Missing 'endWhile' before this 'endIf'",
+      "Expected 'endWhile', but found 'endIf'",
     ],
     [
       "return self\n      endMethod",
       "return self",
-      "Missing 'endMethod' before this 'method'",
+      "Expected 'endMethod', but found 'method'",
     ],
     [
       "return sum\n    endFunction",
       "return sum",
-      "Missing 'endFunction' before this 'behavior'",
+      "Expected 'endFunction', but found 'behavior'",
     ],
     [
       "return sum\n",
@@ -151,7 +159,7 @@ test("an end is missing or too many, by what is open around it", () => {
     [
       "throw ZooFull (total)",
       "a = null else if a a = null",
-      "Missing 'endIf' before this 'endFunction'",
+      "Expected 'endIf', but found 'endFunction'",
     ],
   ];
   for (const [from, to, expected] of cases) {
@@ -164,7 +172,7 @@ test("nothing is said to be unmatched after an earlier syntax error", () => {
   files["Zoo.k"] = files["Zoo.k"].replace("return sum", "endIf");
   assert.deepEqual(
     errors(files).map(([, message]) => message),
-    ["Missing ')' before 'a'", "'endIf' is not expected here"]
+    ["Expected ',' or ')', but found 'a'", "'endIf' is not expected here"]
   );
 });
 
@@ -179,17 +187,30 @@ test("the words depend on what is around an error", () => {
     ],
     ["endCode", "x = 5\nendCode", "Statements must be inside a function"],
     ["> MAX_ANIMALS", "= MAX_ANIMALS", "Use '==' to compare"],
-    ["> MAX_ANIMALS", ">", "Missing a value after '>'"],
-    ["> MAX_ANIMALS", "> ) MAX_ANIMALS", "')' is not expected here"],
+    ["> MAX_ANIMALS", ">", "Expected a value after '>', but found 'throw'"],
+    [
+      "> MAX_ANIMALS",
+      "> ) MAX_ANIMALS",
+      "Expected a value after '>', but found ')'",
+    ],
     ["legs = n", "legs == n", "Use '=' to assign a value"],
     [
       "a at: 1 put: 'x'",
       "countLegs",
       "'countLegs' is not a statement by itself",
     ],
-    ["total: int", "type: int", "'type' is a KPL keyword; choose another name"],
+    [
+      "total: int",
+      "type: int",
+      "'type' is a KPL keyword, so it cannot be a name",
+    ],
     ["total = countLegs (a)", "return 1", "This function has no 'returns'"],
     ["return sum", "return sum sum", "This is not a statement"],
+    [
+      "countLegs (first: ptr to Animal) returns int\n    var\n      sum: int = 0",
+      "countLegs (first: ptr to Animal)\n      return 1",
+      "Expected 'returns' and a type, but found 'return'",
+    ],
     // It is the parser that decides whether a keyword was meant.
     ["endIf", "endif", "'endif' is not a keyword"],
     ["first: ptr", "first: prt", "'prt' is not a keyword"],
@@ -271,6 +292,17 @@ test("one mistake is one error, at the place the compiler names first", () => {
     const found = errors(files).map(([text]) => text);
     assert.deepEqual(found, [at], `${from} -> ${to}`);
   }
+});
+
+test("a method where it belongs is no error after a broken one", () => {
+  const files = edited(
+    "Zoo.k",
+    "legs = legs + place\n      endMethod",
+    "if place > 1\n legs = place\n endMethod\n endIf"
+  );
+  assert.deepEqual(errors(files), [
+    ["endMethod", "Expected 'endIf', but found 'endMethod'"],
+  ]);
 });
 
 test("a name that is wrong again in a function is part of the first error", () => {

@@ -232,14 +232,9 @@ const parameterName = (where: string) => (m: Mistake) =>
     m.detail(/^Here is the name used/)?.value
   }' ${where}`;
 
-const missingArgument = (m: Mistake) =>
-  // The types of functions have no names for their parameters.
-  m.detail(/^Here is a parameter/)?.type === Op.ID
-    ? `The argument for '${m.detail(/^Here is a parameter/)?.value}' is missing`
-    : "This call has too few arguments";
+const missingArgument = "This call has too few arguments";
 const extraArgument = "This call has too many arguments";
-const unusedResult = (m: Mistake) =>
-  `The result of '${m.name}' is not used; assign it to a variable`;
+const unusedResult = (m: Mistake) => `The result of '${m.name}' is not used`;
 const recursiveType = "This type contains itself";
 const unknownArraySize = "The compiler cannot tell the size of this array";
 const operatorTaken = (m: Mistake) =>
@@ -249,7 +244,7 @@ const missingField = (m: Mistake) =>
 const wrongOverride = "in the class it overrides";
 const inInterface = "in the interface";
 const conflict =
-  "This gets the same method from two unrelated classes or interfaces of another package, which put it in different places; there, add a class or interface that extends both";
+  "This gets the same method from two unrelated classes or interfaces of another package, which put it in different places";
 const constantOutOfRange = "This is too large for an 'int'";
 const notANumber = "The result of this is not a number";
 const shiftAmount = "A shift must be by 0 to 31 bits";
@@ -300,9 +295,9 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "The name used here must match the name of a class": (m) =>
     `'${m.name}' is not a class`,
   "This variable was never used in this function; please eliminate it or comment it out":
-    (m) => `'${m.name}' is never used; remove it or comment it out`,
+    (m) => `'${m.name}' is never used`,
   "This variable was never used in this method; please eliminate it or comment it out":
-    (m) => `'${m.name}' is never used; remove it or comment it out`,
+    (m) => `'${m.name}' is never used`,
   "Something is wrong with this expression; there should be another error message concerning the problem":
     "This has a problem that another error explains",
 
@@ -466,9 +461,9 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "Super may only be used within a method, not within a function":
     "'super' can only be used in a method",
   "Super may only be used as the target of a message send; use 'self' instead":
-    "'super' can only be used to call a method; use 'self' here",
+    "'super' can only be used to call a method",
   "Dereferencing super is not allowed; either use '* self' or use super directly, as in 'super.meth (x)' or 'super at: x put: y' or 'super ++ x'":
-    "'*' cannot be used on 'super'; use 'self' here",
+    "'*' cannot be used on 'super'",
   "This message was not overridden in this class; use 'self' not 'super'": (
     m
   ) => `This class has no '${m.name}' of its own; use 'self', not 'super'`,
@@ -613,9 +608,9 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "This interface extends two other interfaces; both contain the same message but the messages do not have the same number of parameters":
     "Two interfaces that this one extends have the same method, but with a different number of parameters",
   "This interface extends two other interfaces and both contain the same message; since there is no corresponding message in this interface, the types of the parameters must match exactly, but they do not (You might consider adding a message in this interface with a parameter type that is more general)":
-    "Two interfaces that this one extends have the same method, but with different types of parameters; list the method here too",
+    "Two interfaces that this one extends have the same method, but with different types of parameters",
   "This interface extends two other interfaces and both contain the same message; since there is no corresponding message in this interface, the return types of must match exactly, but they do not (You might consider adding a message in this interface with a more specific return type)":
-    "Two interfaces that this one extends have the same method, but with different results; list the method here too",
+    "Two interfaces that this one extends have the same method, but with different results",
   "Circularity in superclass hierarchy (this class appears to be a subclass of itself, possibly indirectly)":
     "This class is its own superclass",
   "Circularity in interface-extends hierarchy (this interface appears to extend itself, possibly indirectly)":
@@ -655,7 +650,7 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "The constraint on this type parameter is a basic type; this is meaningless, since this parameter can only be instantiated by that type itself":
     (m) => `'${m.name}' must be limited to a class, an interface, or 'anyType'`,
   "This Type Parameter is used in way that requires its size to be known, but it cannot be known at compile-time":
-    (m) => `The size of '${m.name}' must be known here; use 'ptr to ${m.name}'`,
+    (m) => `The size of '${m.name}' must be known here`,
   "The array size expression must have type 'int'":
     "The size of an array must be 'int'",
   "The array size expression must be an integer value determinable at compile-time":
@@ -671,11 +666,11 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
         ? `'${m.name}' returns nothing, so its result cannot be used`
         : "A variable cannot be 'void'",
   "You may not have a variable with type 'anyType' since it has no specific size (Perhaps you can use a 'ptr to anyType'...)":
-    "A variable cannot be 'anyType'; use 'ptr to anyType'",
+    "A variable cannot be 'anyType'",
   "You may not have a variable with type 'function' since it has no specific size (Perhaps you can use a 'ptr to function'...)":
-    "A variable cannot be a function; use 'ptr to function'",
+    "A variable cannot be a function",
   "You may not have a variable whose type is an interface since I cannot determine the size of the object (Perhaps you can use a ptr to it...)":
-    "A variable cannot be an interface; use a pointer to it",
+    "A variable cannot be an interface",
   "I am unable to determine the size of this variable since the number of array elements is unspecified; use something like 'array [100] of ...'":
     "This array needs a size, as in 'array [100] of int'",
   "I am unable to determine the size of this variable since the number of array elements cannot be determined at compile time; try using a constant integer value":
@@ -725,7 +720,7 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
       }`;
     },
   "A NEW ARRAY constructor requires that the number of array elements be computable at compile-time":
-    "The size of a 'new' array must be a constant; use 'alloc' for another size",
+    "The size of a 'new' array must be a constant",
   "The type in a constructor must be either a class, record, or array type": (
     m
   ) =>

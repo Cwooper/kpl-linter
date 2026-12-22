@@ -336,6 +336,16 @@ function hasErrorInArraySize(
   );
 }
 
+/**
+ * After an error, the parser can miss the end of a method and then stop at the
+ * next one, which is where it should be.
+ */
+function isMethodInPlace({ report, span }: Problem, analysis: Analysis) {
+  const source = sourceTokens(analysis, span.file);
+  const open = source.openBlocks(source.indexOf(report.token)).pop();
+  return report.token.type === Op.METHOD && open?.token.type === Op.BEHAVIOR;
+}
+
 function withoutFollowingSyntax(
   problems: readonly Problem[],
   analysis: Analysis
@@ -380,7 +390,11 @@ function withoutFollowingSyntax(
           other.span.start <= span.start &&
           !hasLineBreakBetween(other.span, span, analysis)
       );
-      if (!isMistake || isAfterLexical) {
+      if (
+        !isMistake ||
+        isAfterLexical ||
+        (i > 0 && isMethodInPlace(problem, analysis))
+      ) {
         followOns.add(problem);
       }
     });
