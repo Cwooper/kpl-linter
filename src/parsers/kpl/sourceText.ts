@@ -57,8 +57,11 @@ export class SourceText {
     let byte = 0;
     let offset = 0;
     for (const char of this.text) {
-      const dropped = char === "\r" && this.text[offset + 1] === "\n";
-      if (!dropped) {
+      if (char === "\n" && this.text[offset - 1] === "\r") {
+        // The compiler's newline is where the CRLF starts, so that a token
+        // before it does not end inside of it.
+        offsets[byte++] = offset - 1;
+      } else if (char !== "\r" || this.text[offset + 1] !== "\n") {
         const bytes = Buffer.byteLength(char, "utf8");
         offsets.fill(offset, byte, byte + bytes);
         byte += bytes;

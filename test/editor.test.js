@@ -1,0 +1,279 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const KPL = "../out/parsers/kpl";
+const { Analysis } = require(`${KPL}/analysis`);
+const { optionsFromMakefile } = require(`${KPL}/buildOptions`);
+const { completionsAt } = require(`${KPL}/completion`);
+const { diagnosticsOf } = require(`${KPL}/diagnostics`);
+const { definitionAt, hoverAt, outlineOf } = require(`${KPL}/features`);
+const { SourceText } = require(`${KPL}/sourceText`);
+const { closestName } = require(`${KPL}/spelling`);
+
+const ZOO = {};
+for (const name of fs.readdirSync(path.join(__dirname, "fixtures"))) {
+  const file = path.join(__dirname, "fixtures", name);
+  ZOO[name] = fs.readFileSync(file, "utf8");
+}
+
+/** The zoo with one piece of a file replaced. */
+function edited(file, from, to) {
+  assert.ok(ZOO[file].includes(from), `${file} has "${from}"`);
+  return { ...ZOO, [file]: ZOO[file].replace(from, () => to) };
+}
+
+function analyze(files) {
+  return new Analysis({
+    packageName: "Zoo",
+    unsafe: false,
+    readFile: (name) => files[name],
+  });
+}
+
+/** Each error as [text under it, ...lines of the message]. */
+function errors(files) {
+  return diagnosticsOf(analyze(files)).map(({ span, message }) => [
+    files[span.file].slice(span.start, span.end),
+    ...message.split("\n"),
+  ]);
+}
+
+/** Calls "ask" where the "|" is in "marked", a piece of a file. */
+function at(file, marked, ask) {
+  const offset =
+    ZOO[file].indexOf(marked.replace("|", "")) + marked.indexOf("|");
+  return ask(analyze(ZOO), file, offset);
+}
+
+/** The names offered at the "|" after replacing a piece of Zoo.k. */
+function complete(from, to) {
+  const files = edited("Zoo.k", from, to.replace("|", ""));
+  const offset = ZOO["Zoo.k"].indexOf(from) + to.indexOf("|");
+  const { context, names } = completionsAt(analyze(files), "Zoo.k", offset);
+  return { context, names: names.map(({ name }) => name) };
+}
+
+test("a correct program has no errors", () => {
+  assert.deepEqual(errors(ZOO), []);
+});
+
+test("a type error shows both types and where they come from", () => {
+  const files = edited("Zoo.k", "countLegs (a)", "countLegs (total)");
+  const [{ message, related }] = diagnosticsOf(analyze(files));
+  assert.deepEqual(message.split("\n"), [
+    "The type of this argument is not assignable to the type of the corresponding parameter",
+    "The type of the expression is: int",
+    "The expected type is: ptr to Animal",
+  ]);
+  assert.deepEqual(
+    related.map(({ span }) => span.file),
+    ["Zoo.k", "Zoo.h"]
+  );
+});
+
+test("a misspelled name comes with the name that was meant", () => {
+  const cases = [
+    ["Zoo.k", "sum = sum", "sum = smu", "Did you mean 'sum'?"],
+    ["Zoo.k", "alloc Animal", "alloc Aminal", "Did you mean 'Animal'?"],
+    ["Zoo.k", "first.legs", "first.lges", "Did you mean 'legs'?"],
+    ["Zoo.k", "a.init (4)", "a.innit (4)", "Did you mean 'init'?"],
+  ];
+  for (const [file, from, to, hint] of cases) {
+    const [first] = errors(edited(file, from, to));
+    assert.ok(first.includes(hint), `${to}: ${first}`);
+  }
+});
+
+test("a missing end refers back to what it should end", () => {
+  const files = edited("Zoo.k", "endIf\n", "\n");
+  const [missing] = diagnosticsOf(analyze(files));
+  assert.equal(missing.message, "Expecting 'endIf'\nFound 'endFunction'");
+  const [{ span, message }] = missing.related;
+  assert.equal(message, "The 'if' statement starts here");
+  assert.equal(files["Zoo.k"].slice(span.start, span.end), "if");
+});
+
+test("a syntax error does not hide errors in other functions", () => {
+  const files = edited("Zoo.k", "total > MAX_ANIMALS", "total >");
+  files["Zoo.k"] = files["Zoo.k"].replace("legs = n", "legs = 'n' && 1");
+  const found = errors(files).map(([text]) => text);
+  assert.equal(found[0], "throw");
+  assert.ok(found.includes("&&"));
+  // Nothing about the function with the syntax error but that error.
+  assert.equal(found.length, 2);
+});
+
+test("a syntax error outside of a function hides what may follow from it", () => {
+  const files = edited("Zoo.h", "legs: int", "legs int");
+  const found = errors(files);
+  assert.equal(found.length, 1);
+  assert.match(found[0][1], /^Expecting ': Type' in field decl/);
+});
+
+test("errors in a header are referred to from the package that uses it", () => {
+  const files = edited("Base.h", "endClass", "");
+  const found = diagnosticsOf(analyze(files));
+  assert.ok(found.some(({ span }) => span.file === "Base.h"));
+  const { span, severity } = found[found.length - 1];
+  assert.equal(files["Zoo.h"].slice(span.start, span.end), "Base");
+  assert.equal(severity, "warning");
+});
+
+test("a missing package is reported where it is used", () => {
+  const { "Base.h": _, ...files } = ZOO;
+  const [[text, message]] = errors(files);
+  assert.equal(text, "Base");
+  assert.equal(message, "Base.h: File could not be opened for reading");
+});
+
+test("a character that is not ASCII is one error, at that character", () => {
+  const files = edited("Zoo.k", "'x'", "\u201cx\u201d");
+  const illegal = errors(files).filter(([, m]) => m.startsWith("Illegal"));
+  assert.deepEqual(illegal, [
+    ["\u201c", "Illegal character '\u201c' ignored"],
+    ["\u201d", "Illegal character '\u201d' ignored"],
+  ]);
+});
+
+test("CRLF line endings are one error, and positions stay right", () => {
+  const files = edited("Zoo.k", "legs = n\n", "legs = m\n");
+  files["Zoo.k"] = files["Zoo.k"].replace(/\n/g, "\r\n");
+  const found = errors(files);
+  assert.equal(found[0][0], "m");
+  assert.match(found[1][1], /^This file has CRLF line endings/);
+  assert.equal(found.length, 2);
+});
+
+test("offsets map back through CRLF and longer characters", () => {
+  const source = new SourceText("a\r\n\u201cb\u{1f600}c");
+  assert.equal(source.forCompiler, "a\n\u201cb\u{1f600}c");
+  // Bytes: a, \n, 3 for the quote, b, 4 for the emoji, c.
+  assert.deepEqual(
+    [0, 1, 2, 4, 5, 6, 9, 10, 11].map((byte) => source.offsetOf(byte)),
+    [0, 1, 3, 3, 4, 5, 5, 7, 8]
+  );
+  assert.deepEqual(source.positionAt(4), { line: 1, character: 1 });
+});
+
+test("hover shows the declaration, where it is, and its comment", () => {
+  const init = at("Zoo.k", "a.in|it (4)", hoverAt);
+  assert.equal(init.signature, "method init (n: int) returns ptr to Animal");
+  assert.equal(init.comment, "Sets the number of legs.");
+  assert.equal(init.declaredAt.file, "Zoo.h");
+
+  const legs = at("Zoo.k", "count|Legs (a)", hoverAt);
+  assert.equal(legs.comment, "Counts the legs of every animal in the list.");
+  const max = at("Zoo.k", "total > MAX|_ANIMALS", hoverAt);
+  assert.equal(max.signature, "const MAX_ANIMALS = 10");
+  assert.equal(max.kind, "constant");
+  const send = at("Zoo.k", "a a|t: 1 put", hoverAt);
+  assert.equal(
+    send.signature,
+    "method at: (place: int) put: (food: char)"
+  );
+  const local = at("Zoo.k", "if to|tal", hoverAt);
+  assert.equal(local.signature, "total: int");
+  assert.equal(local.kind, "local variable");
+  assert.equal(at("Zoo.k", "e|ndIf", hoverAt), undefined);
+});
+
+test("definition goes to the body, and from the body to the header", () => {
+  const target = (marked) => {
+    const span = at("Zoo.k", marked, definitionAt);
+    const before = ZOO[span.file].slice(0, span.start);
+    return `${span.file}:${before.split("\n").length}`;
+  };
+  const line = (file, text) =>
+    `${file}:${ZOO[file].slice(0, ZOO[file].indexOf(text)).split("\n").length}`;
+  assert.equal(target("a.in|it (4)"), line("Zoo.k", "method init"));
+  assert.equal(target("method in|it"), line("Zoo.h", "init (n: int)"));
+  assert.equal(target("sum + first.le|gs"), line("Zoo.h", "legs: int"));
+  assert.equal(target("while fir|st"), line("Zoo.k", "function countLegs"));
+  assert.equal(target("behavior An|imal"), line("Zoo.h", "class Animal"));
+  assert.equal(target("throw Zoo|Full"), line("Zoo.h", "ZooFull"));
+});
+
+test("the outline nests methods and fields", () => {
+  const names = (items) =>
+    items.map((i) =>
+      i.children.length ? { [i.name]: names(i.children) } : i.name
+    );
+  const analysis = analyze(ZOO);
+  assert.deepEqual(names(outlineOf(analysis, "Zoo.k")), [
+    "cages",
+    "main",
+    "countLegs",
+    { Animal: ["init", "at:put:", "feed"] },
+  ]);
+  assert.deepEqual(names(outlineOf(analysis, "Zoo.h")), [
+    ...["MAX_ANIMALS", "ZooFull", "Cage", "main", "countLegs"],
+    { Animal: ["legs", "next", "init", "at:put:", "feed"] },
+  ]);
+});
+
+test("completion after a period offers the members", () => {
+  const animal = ["legs", "next", "init", "feed"];
+  for (const [from, to] of [
+    ["a = a.init (4)", "a.|"],
+    ["a = a.init (4)", "a = a.in|"],
+    ["a = a.init (4)", "a = a.init (4).next.|"],
+    ["a = a.init (4)", "a = cages [0].animal.|"],
+    ["a = a.init (4)", "(a.next).|"],
+    // The rest of the function is broken too.
+    ["if total > MAX_ANIMALS\n", "if a.|\n while ( \n"],
+    ["self.next = null", "self.|"],
+  ]) {
+    assert.deepEqual(
+      complete(from, to),
+      { context: "member", names: animal },
+      to
+    );
+  }
+  assert.deepEqual(complete("a = a.init (4)", "cages [1].|").names, [
+    "number",
+    "animal",
+  ]);
+});
+
+test("completion offers the names that fit the place", () => {
+  const inMain = complete("a = a.init (4)", "|");
+  assert.equal(inMain.context, "any");
+  for (const name of ["a", "total", "cages", "countLegs", "MAX_ANIMALS"]) {
+    assert.ok(inMain.names.includes(name), name);
+  }
+  assert.ok(!inMain.names.includes("sum"));
+  assert.ok(complete("legs = n", "|").names.includes("legs"));
+
+  const type = complete("total: int", "total: |");
+  assert.equal(type.context, "type");
+  assert.deepEqual(type.names.sort(), ["Animal", "Cage", "Object"]);
+  assert.equal(complete("a at: 1", "a at: |").context, "any");
+  assert.deepEqual(complete("throw ZooFull", "throw |").names, ["ZooFull"]);
+  assert.equal(complete("function main", "function |").context, "none");
+  assert.equal(complete("-- Sets", "-- |").context, "none");
+});
+
+test("a makefile says how a package is compiled", () => {
+  const makefile = [
+    "System.s: System.h System.k",
+    "\tkpl System -unsafe",
+    "Main.s: Main.h Main.k",
+    "\tkpl Main -d ../lib/ -o Main.s",
+  ].join("\n");
+  assert.deepEqual(optionsFromMakefile(makefile, "System"), {
+    unsafe: true,
+    searchPrefix: undefined,
+  });
+  assert.deepEqual(optionsFromMakefile(makefile, "Main"), {
+    unsafe: false,
+    searchPrefix: "../lib/",
+  });
+  assert.equal(optionsFromMakefile(makefile, "Lib"), undefined);
+});
+
+test("only a close name is suggested", () => {
+  assert.equal(closestName("cuont", ["amount", "count"]), "count");
+  assert.equal(closestName("thread", ["Thread", "threads"]), "Thread");
+  assert.equal(closestName("x", ["foo", "bar"]), undefined);
+});
