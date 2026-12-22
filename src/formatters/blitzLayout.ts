@@ -197,12 +197,12 @@ export class BlitzLayout {
   /**
    * Places the comments on lines of their own.  Those in the first column stay
    * there.  Others that are right below each other move as one, so that a
-   * drawing stays one, to what was nearest: the comment behind the code on the
-   * line above, the next op-code, or the last one.  That is then still the
-   * nearest, so that they stay there the next time.
+   * drawing stays one, to what was nearest: the op-code above or below, the
+   * comment behind the code on the line above, or one that they were level with.
+   * That is then still the nearest, so that they stay there the next time.
    *
-   * If they go to an op-code, the first ones can still continue that comment, if
-   * they are not to the left of it.
+   * If they go elsewhere, the first ones can still continue the comment behind
+   * the code on the line above, if they are not to the left of it.
    */
   private placeOwnComments(run: readonly Line[]): void {
     const operations = run.map((line) =>
@@ -210,13 +210,22 @@ export class BlitzLayout {
         ? this.placeOf(line, line.code.operation)
         : undefined
     );
+    const comments = run.map((line) =>
+      line.code && line.source.comment
+        ? this.placeOf(line, line.source.comment)
+        : undefined
+    );
     const below = [...operations];
+    const commentBelow = [...comments];
     for (let i = run.length - 2; i >= 0; i--) {
       below[i] ??= below[i + 1];
+      commentBelow[i] ??= commentBelow[i + 1];
     }
     let above: Place | undefined;
+    let commentAbove: Place | undefined;
     for (let i = 0, end = 0; i < run.length; i = end) {
       above = operations[i] ?? above;
+      commentAbove = comments[i] ?? commentAbove;
       end = i + 1;
       if (!isIndentedComment(run[i])) {
         const { code, source } = run[i];
@@ -233,10 +242,13 @@ export class BlitzLayout {
         this.columnOf(source, source.comment.start)
       );
       const least = columns.reduce((a, b) => Math.min(a, b));
-      const { code, source } = run[i - 1] ?? {};
-      const behind =
-        code && source.comment && this.placeOf(run[i - 1], source.comment);
-      const nearest = [behind, below[i] ?? above ?? this.firstStop, above]
+      const behind = comments[i - 1];
+      const nearest = [
+        behind,
+        ...[below[i] ?? above ?? this.firstStop, above],
+        // One further away is only near by chance, unless they are level.
+        ...[commentAbove, commentBelow[i]].filter((c) => c?.before === least),
+      ]
         .filter((place) => place !== undefined)
         .reduce((a, b) =>
           Math.abs(b.before - least) < Math.abs(a.before - least) ? b : a

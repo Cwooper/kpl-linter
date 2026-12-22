@@ -346,6 +346,37 @@ test("comments on their own lines go to the nearest code or comment", () => {
               jmp     ThreadHang
     `
   );
+  // Level with comments that are not on the line above.
+  checkColumns(
+    dedent`
+              load    [r1],r2         ! Get x
+              cmp     r2,0
+                                      ! If it is 0
+              be      done            ! .  go to done
+
+                                      ! Else
+              nop
+      ! -
+      ! -
+                                      ! r1 = count
+              mov     r1,r2           ! Copy
+              set     aNameThatIsQuiteLongToo,r1 ! .
+    `,
+    dedent`
+              load    [r1],r2                 ! Get x
+              cmp     r2,0
+                                              ! If it is 0
+              be      done                    ! .  go to done
+
+                                              ! Else
+              nop
+      ! -
+      ! -
+                                                      ! r1 = count
+              mov     r1,r2                           ! Copy
+              set     aNameThatIsQuiteLongToo,r1      ! .
+    `
+  );
   // A line with a mistake keeps its comment, and so the one below it.
   check("loop    ! LOOP\n        ! .\n", "loop    ! LOOP\n\t! .\n");
   // To the assembler this comment is behind ".byte", but not to the reader.
