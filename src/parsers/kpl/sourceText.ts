@@ -85,6 +85,8 @@ export class SourceText {
         // The compiler's newline is where the CRLF starts, so that a token
         // before it does not end inside of it.
         offsets[byte++] = offset - 1;
+      } else if (char < "\x80" && char !== "\r") {
+        offsets[byte++] = offset; // Only for speed: most are like this.
       } else if (char !== "\r" || this.text[offset + 1] !== "\n") {
         const bytes = Buffer.byteLength(char, "utf8");
         offsets.fill(offset, byte, byte + bytes);
