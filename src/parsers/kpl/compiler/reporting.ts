@@ -32,8 +32,7 @@ import { extractFileIndex, extractLineNumber, Token } from "./lexer";
 import { g } from "./state";
 import { NULL, Op } from "./symbols";
 
-// During parsing errors, tokens may be skipped in an attempt to recover.
-// This constant is the threshold for printing a message about it.
+// Skipping more tokens than this to recover from a syntax error is reported.
 const TOKEN_SKIP_COUNT = 1;
 
 export type ReportKind =
@@ -100,7 +99,6 @@ export function error2(node: AstNode, message: string): void {
   doMessage("detail", node.tokn, "            ", message);
 }
 
-/** A syntax error at the current token. */
 export function syntaxError(message: string, opener: AstNode = NULL): void {
   syntaxErrorWithToken(g.token, message, opener);
 }
@@ -110,7 +108,6 @@ export function syntaxErrorWithToken(
   message: string,
   opener: AstNode = NULL
 ): void {
-  // If the last message was on this token, then suppress this message.
   if (token.tokenPos !== g.tokenPosOfLastError) {
     g.errorsDetected++;
     doMessage("syntax", token, "*****  SYNTAX ERROR", message, {
@@ -191,7 +188,6 @@ function doMessage(
   }
 }
 
-/** The way the compiler names a token in its messages. */
 export function describeToken(token: Token): string {
   switch (token.type) {
     case Op.ID:
@@ -227,10 +223,7 @@ export function errorWithType(message: string, type: Type): void {
   );
 }
 
-/**
- * "count" is the number of tokens we just skipped over; the current token is
- * the position of the message.  Also watches out for hitting EOF.
- */
+/** Reports that "count" tokens were skipped, and stops the compiler at EOF. */
 export function checkTokenSkipping(count: number): void {
   if (count > TOKEN_SKIP_COUNT) {
     const message = `Skipping ${count} tokens...`;

@@ -74,12 +74,12 @@ Please report any issues on the [GitHub repository](https://github.com/Cwooper/k
 Contributions are welcome! Please feel free to submit a Pull Request.
 
 `src/parsers/kpl/compiler` is a port of the compiler's C++ source, function by
-function and with its names and comments, so that the two can be read side by
-side. Its errors are meant to be exactly the compiler's: anything the compiler
-does not say belongs outside of that directory. `syntaxWording.ts`,
-`typeWording.ts`, and `lexicalWording.ts` have our words for each error, by the
-compiler's text; `followOn.ts` and `syntaxMistakes.ts` find the errors that
-only follow from an earlier one.
+function and with its names, so that the two can be read side by side. The
+comments are our own. Its errors are meant to be exactly the compiler's:
+anything the compiler does not say belongs outside of that directory.
+`syntaxWording.ts`, `typeWording.ts`, and `lexicalWording.ts` have our words
+for each error, by the compiler's text; `followOn.ts` and `syntaxMistakes.ts`
+find the errors that only follow from an earlier one.
 
 `npm test` compares the port with recorded output of the original compiler and
 does not need the compiler. To change a case in `test/compiler/cases`, or to

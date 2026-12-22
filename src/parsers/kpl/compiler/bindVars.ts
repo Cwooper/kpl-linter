@@ -81,33 +81,10 @@ import {
   FieldInit,
 } from "./ast";
 
-// bindVarNames (node, varMapping)
-//
-// This routine walks the entire Abstract Syntax Tree, visiting every node.
-// It looks for every "Variable" node and fills in its "myDef", which will
-// point to one of the following:
-//    Local
-//    Global
-//    Parameter
-//    ClassField
-//    FunctionProto
-//    ConstDecl
-//
-// It catches the following errors:
-//         Undefined variable name
-//         This name already in use in this scope
-//         This variable names something that is not global, local, parm, etc.
-//         This variable was never used in this Function / Method
-//         Attempt to invoke something that is not a function (or variable)
-//
-// This routine also fills in the "myDef" field in CallExprs.
-//
-// This routine sets "fourByteRestricted" whenever a TypeParm is used as the
-// type of a local, parameter, record field, or class field.
-//
-// The "varMapping" is a Mapping in which to look up variable names.
-// It will be NULL only for Headers.
-//
+/**
+ * Sets the "myDef" of every variable and call, and enters the variables into
+ * their scopes.  A Header needs no "varMapping", since it has its own.
+ */
 export function bindVarNames(
   node: AstNode,
   varMapping: Mapping<string, AstNode>
@@ -132,7 +109,6 @@ export function bindVarNames(
     }
 
     case Op.CODE: {
-      // All this stuff has been moved into the main header, and we'll do it there.
       return;
     }
 
@@ -160,7 +136,6 @@ export function bindVarNames(
 
     case Op.CLASS_DEF: {
       const cl = node as ClassDef;
-      // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         varMapping
       );
@@ -186,13 +161,11 @@ export function bindVarNames(
       bindVarNames(cl.fields, varMapping);
       bindVarNames(cl.methodProtos, newMap);
       bindVarNames(cl.methods, newMap);
-      // Okay to delete newMap here, but don't waste the time.
       bindVarNames(cl.next, varMapping);
       return;
     }
 
     case Op.BEHAVIOR:
-      // The methods have been moved into their classes and we'll do them there.
       return;
 
     case Op.TYPE_DEF: {
@@ -211,7 +184,6 @@ export function bindVarNames(
 
     case Op.ERROR_DECL: {
       const errorDecl = node as ErrorDecl;
-      // Make sure that each parm has a distinct name...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         varMapping
       );
@@ -231,7 +203,6 @@ export function bindVarNames(
           newMap.enter(parm.id, parm);
         }
       }
-      // Okay to delete newMap here, but don't waste the time.
       bindVarNames(errorDecl.parmList, varMapping);
       bindVarNames(errorDecl.next, varMapping);
       return;
@@ -240,7 +211,6 @@ export function bindVarNames(
     case Op.FUNCTION_PROTO: {
       const functionProto = node as FunctionProto;
 
-      // Make sure that each parm has a distinct name...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         varMapping
       );
@@ -266,7 +236,6 @@ export function bindVarNames(
           }
         }
       }
-      // Okay to delete newMap here, but don't waste the time.
       bindVarNames(functionProto.parmList, varMapping);
       bindVarNames(functionProto.retType, varMapping);
       bindVarNames(functionProto.next, varMapping);
@@ -276,7 +245,6 @@ export function bindVarNames(
     case Op.FUNCTION: {
       const fun = node as FunctionDef;
 
-      // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         varMapping
       );
@@ -303,15 +271,11 @@ export function bindVarNames(
         }
       }
 
-      // Now walk the sub-trees...
       bindVarNames(fun.parmList, varMapping);
       bindVarNames(fun.retType, varMapping);
       bindVarNames(fun.locals, newMap);
       bindVarNames(fun.stmts, newMap);
 
-      // Okay to delete newMap here, but don't waste the time.
-
-      // Run through the locals and make sure each got used...
       for (let local: Local = fun.locals; local; local = local.next as Local) {
         if (!local.wasUsed) {
           error(
@@ -327,7 +291,6 @@ export function bindVarNames(
     case Op.METHOD_PROTO: {
       const methodProto = node as MethodProto;
 
-      // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         varMapping
       );
@@ -353,9 +316,6 @@ export function bindVarNames(
           }
         }
       }
-      // Okay to delete newMap here, but don't waste the time.
-
-      // The locals will be added as they are encountered...
 
       bindVarNames(methodProto.parmList, varMapping);
       bindVarNames(methodProto.retType, varMapping);
@@ -365,7 +325,6 @@ export function bindVarNames(
 
     case Op.METHOD: {
       const meth = node as Method;
-      // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         varMapping
       );
@@ -396,9 +355,6 @@ export function bindVarNames(
       bindVarNames(meth.locals, newMap);
       bindVarNames(meth.stmts, newMap);
 
-      // Okay to delete newMap here, but don't waste the time.
-
-      // Run through the locals and make sure each got used...
       for (let local: Local = meth.locals; local; local = local.next as Local) {
         if (!local.wasUsed) {
           error(
@@ -457,7 +413,6 @@ export function bindVarNames(
       bindVarNames(aType.sizeExpr, varMapping);
       bindVarNames(aType.baseType, varMapping);
 
-      // If the baseType is a TypeParm, then set 'fourByteRestricted'...
       setFourByteRestricted(aType.baseType);
       return;
     }
@@ -544,7 +499,6 @@ export function bindVarNames(
       const returnStmt = node as ReturnStmt;
       bindVarNames(returnStmt.expr, varMapping);
       bindVarNames(returnStmt.next, varMapping);
-      // Testing...
       return;
     }
 
@@ -606,7 +560,6 @@ export function bindVarNames(
 
     case Op.CATCH: {
       const cat = node as Catch;
-      // Run through our parameters and add them to the mapping...
       const newMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
         varMapping
       );
@@ -634,7 +587,6 @@ export function bindVarNames(
       }
       bindVarNames(cat.parmList, varMapping);
       bindVarNames(cat.stmts, newMap);
-      // Okay to delete newMap here, but don't waste the time.
       bindVarNames(cat.next, varMapping);
       return;
     }
@@ -650,14 +602,11 @@ export function bindVarNames(
     case Op.LOCAL: {
       const local = node as Local;
       bindVarNames(local.type, varMapping);
-      // If the type is a TypeParm, then set 'fourByteRestricted'...
       setFourByteRestricted(local.type);
 
-      // Look at the initializing expression first, since it must not contain
-      // any uses of the variable being defined...
+      // The initial value must not use the variable being defined.
       bindVarNames(local.initExpr, varMapping);
 
-      // Now add this variable to the mapping...
       const def: AstNode = varMapping.find(local.id);
       if (def) {
         error(
@@ -682,7 +631,6 @@ export function bindVarNames(
       const parm = node as Parameter;
       bindVarNames(parm.type, varMapping);
 
-      // If the type is a TypeParm, then set 'fourByteRestricted'...
       setFourByteRestricted(parm.type);
       bindVarNames(parm.next, varMapping);
       return;
@@ -692,7 +640,6 @@ export function bindVarNames(
       const classField = node as ClassField;
       bindVarNames(classField.type, varMapping);
 
-      // If the type is a TypeParm, then set 'fourByteRestricted'...
       setFourByteRestricted(classField.type);
       bindVarNames(classField.next, varMapping);
       return;
@@ -702,7 +649,6 @@ export function bindVarNames(
       const recordField = node as RecordField;
       bindVarNames(recordField.type, varMapping);
 
-      // If the type is a TypeParm, then set 'fourByteRestricted'...
       setFourByteRestricted(recordField.type);
       bindVarNames(recordField.next, varMapping);
       return;
@@ -730,10 +676,9 @@ export function bindVarNames(
       const callExpr = node as CallExpr;
       bindVarNames(callExpr.argList, varMapping);
 
-      // In "foo(...)" find the definition of "foo" and set "myDef" to it...
       const def: AstNode = varMapping.find(callExpr.id);
       if (def === NULL) {
-        // Ignore "undefined name" error here, since it could be a primitive...
+        // It may be a primitive; "checkTypes" reports it if not.
       } else {
         if (
           def.op === Op.LOCAL ||
@@ -795,14 +740,13 @@ export function bindVarNames(
     }
 
     case Op.CLOSURE_EXPR: {
-      // Skip this, since we'll walk the function when we do header->closures...
+      // Its function is in "header.closures".
       return;
     }
 
     case Op.VARIABLE_EXPR: {
       const varExpr = node as VariableExpr;
 
-      // Look this variable up and set its "myDef" to point to the definition...
       const def: AstNode = varMapping.find(varExpr.id);
       if (def === NULL) {
         error(varExpr, "This variable name is undefined at this point");
@@ -896,11 +840,7 @@ export function bindVarNames(
   }
 }
 
-// setFourByteRestricted (type)
-//
-// This routine is passed a type.  If that type is a type parameter,
-// it will set the "fourByteRestricted" field in the type parameter.
-//
+/** Notes that a type parameter is the type of a local, parameter, or field. */
 export function setFourByteRestricted(t: Type): void {
   const nType: NamedType = t as NamedType;
 

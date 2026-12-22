@@ -32,15 +32,11 @@ import {
   NamedType,
 } from "./ast";
 
-// isCharType (type)
-//
-// This routine returns true if the given type is "char" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "char"; the actual type may be a
-// subtype of this.  However, the only subtype of "char" is itself.
-//
+/**
+ * This and the "is" functions after it are also true if the type is missing
+ * because of an error, to avoid a second error.  Of a type parameter they test
+ * the constraint; the only subtype of such a basic type is itself.
+ */
 export function isCharType(type: Type): boolean {
   if (type === NULL || type.op === Op.CHAR_TYPE) return true;
   type = resolveNamedType(type);
@@ -48,15 +44,6 @@ export function isCharType(type: Type): boolean {
   return false;
 }
 
-// isIntType (type)
-//
-// This routine returns true if the given type is "int" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "int"; the actual type may be a
-// subtype of this.  However, the only subtype of "int" is itself.
-//
 export function isIntType(type: Type): boolean {
   if (type === NULL || type.op === Op.INT_TYPE) return true;
   type = resolveNamedType(type);
@@ -64,15 +51,6 @@ export function isIntType(type: Type): boolean {
   return false;
 }
 
-// isDoubleType (type)
-//
-// This routine returns true if the given type is "double" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "double"; the actual type may be a
-// subtype of this.  However, the only subtype of "double" is itself.
-//
 export function isDoubleType(type: Type): boolean {
   if (type === NULL || type.op === Op.DOUBLE_TYPE) return true;
   type = resolveNamedType(type);
@@ -80,15 +58,6 @@ export function isDoubleType(type: Type): boolean {
   return false;
 }
 
-// isBoolType (type)
-//
-// This routine returns true if the given type is "bool" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "bool"; the actual type may be a
-// subtype of this.  However, the only subtype of "bool" is itself.
-//
 export function isBoolType(type: Type): boolean {
   if (type === NULL || type.op === Op.BOOL_TYPE) return true;
   type = resolveNamedType(type);
@@ -96,15 +65,6 @@ export function isBoolType(type: Type): boolean {
   return false;
 }
 
-// isVoidType (type)
-//
-// This routine returns true if the given type is void or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "void"; the actual type may be a
-// subtype of this.  However, the only subtype of "void" is itself.
-//
 export function isVoidType(type: Type): boolean {
   if (type === NULL || type.op === Op.VOID_TYPE) return true;
   type = resolveNamedType(type);
@@ -112,15 +72,6 @@ export function isVoidType(type: Type): boolean {
   return false;
 }
 
-// isTypeOfNullType (type)
-//
-// This routine returns true if the given type is "NULL_TYPE" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "typeOfNull"; the actual type may be a
-// subtype of this.  However, the only subtype of "typeOfNull" is itself.
-//
 export function isTypeOfNullType(type: Type): boolean {
   if (type === NULL || type.op === Op.TYPE_OF_NULL_TYPE) return true;
   type = resolveNamedType(type);
@@ -128,15 +79,8 @@ export function isTypeOfNullType(type: Type): boolean {
   return false;
 }
 
-// isAnyType (type)
-//
-// This routine returns true if the given type is "ANY_TYPE" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "anyType"; the actual type may be a
-// subtype of this!
-//
+// Of a type parameter this tests the constraint, so the actual type may be some
+// other type.
 export function isAnyType(type: Type): boolean {
   programLogicError("NOTE: isAnyType is never invoked");
 
@@ -146,41 +90,23 @@ export function isAnyType(type: Type): boolean {
   return false;
 }
 
-// isPtrType (type)
-//
-// This routine returns true if the given type is a "PTR_TYPE" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is a ptr type; Since the actual type must be a
-// subtype of this, we know the actual type must be a ptr type (or typeOfNull).
-//
+/**
+ * False if the type is missing because of an error.  Also true of a type
+ * parameter whose constraint is a pointer; the actual type is then a pointer
+ * too, or that of "null".
+ */
 export function isPtrType(type: Type): boolean {
   if (getPtrType(type) === NULL) return false;
   return true;
 }
 
-// isPtrToVoidType (type)
-//
-// This routine returns true if the given type is "ptr to void" or if there is
-// a problem.
-//
 export function isPtrToVoidType(type: Type): boolean {
   const pType: PtrType = getPtrType(type);
   if (pType === NULL) return false;
   return isVoidType(pType.baseType);
 }
 
-// getPtrType (type) --> PtrType
-//
-// If this type is a ptr type, then we return the PTR_TYPE node.  If not, we return
-// NULL.
-//
-// NOTE: The arg may be a TypeParm, in which case we are returning the PTR_TYPE
-// describing the CONSTRAINT type; the actual type could be any subtype of this!
-//
-// Returns NULL if any problems.
-//
+/** NULL if it is not a pointer.  For a type parameter, its constraint. */
 export function getPtrType(type: Type): PtrType {
   if (type === NULL || type.op === Op.PTR_TYPE) return type as PtrType;
   type = resolveNamedType(type);
@@ -188,15 +114,6 @@ export function getPtrType(type: Type): PtrType {
   return type as PtrType;
 }
 
-// isRecordType (type)
-//
-// This routine returns true if the given type is a "RECORD_TYPE" or if there is
-// a problem.
-//
-// NOTE: The argument "type" may be a TypeParm, in which case we are asking
-// whether the CONSTRAINT type is "record"; the actual type may be a
-// subtype of this.  However, the only subtype of "record" is itself.
-//
 export function isRecordType(type: Type): boolean {
   if (type === NULL || type.op === Op.RECORD_TYPE) return true;
   type = resolveNamedType(type);
@@ -204,26 +121,13 @@ export function isRecordType(type: Type): boolean {
   return false;
 }
 
-// isArrayType (type)
-//
-// This routine returns true if the given type is a "ARRAY_TPYE" or if there is
-// a problem.
-//
+/** False if the type is missing because of an error. */
 export function isArrayType(type: Type): boolean {
   if (getArrayType(type) === NULL) return false;
   return true;
 }
 
-// getArrayType (type) --> ArrayType
-//
-// If this type is a array type, then we return the ARRAY_TYPE node.  If not, we
-// return NULL.
-//
-// NOTE: The arg may be a TypeParm, in which case we are returning the ARRAY_TYPE
-// describing the CONSTRAINT type; the actual type may be a subtype of this.
-//
-// Returns NULL if any problems.
-//
+/** NULL if it is not an array.  For a type parameter, its constraint. */
 export function getArrayType(type: Type): ArrayType {
   if (type === NULL || type.op === Op.ARRAY_TYPE) return type as ArrayType;
   type = resolveNamedType(type);
@@ -231,16 +135,10 @@ export function getArrayType(type: Type): ArrayType {
   return type as ArrayType;
 }
 
-// getFunctionType (type) --> FunctionType
-//
-// If this type is 'ptr to function', then we return the FUNCTION_TYPE node.
-// If not, we return NULL.
-//
-// NOTE: The arg may be a TypeParm, in which case we are returning the FUNCTION_TYPE
-// describing the CONSTRAINT type; the actual type will be any subtype of this!
-//
-// Returns NULL if any problems.
-//
+/**
+ * The function type if this is a pointer to a function, else NULL.  For a type
+ * parameter, its constraint.
+ */
 export function getFunctionType(type: Type): FunctionType {
   const pType: PtrType = getPtrType(type);
   if (pType === NULL) return NULL;
@@ -251,13 +149,7 @@ export function getFunctionType(type: Type): FunctionType {
   return t as FunctionType;
 }
 
-// isExactClass (type) --> bool
-//
-// If this type is a class, return TRUE.
-// Returns FALSE if any problems.
-//
-// Note: calls resolveNamedType2; constraint types are not exact.
-//
+/** A type parameter is not exact, even if its constraint is a class. */
 export function isExactClass(type: Type): boolean {
   programLogicError(
     "This routine tested, no longer used. Was used for isInstanceOf"
@@ -271,11 +163,10 @@ export function isExactClass(type: Type): boolean {
   return false;
 }
 
-// isObjectType (type) --> bool
-//
-// If this type is a class or interface, return TRUE.
-// Returns FALSE if any problems.
-//
+/**
+ * Whether it is a class or interface, or a type parameter constrained to one.
+ * False if the type is missing because of an error.
+ */
 export function isObjectType(type: Type): boolean {
   type = resolveNamedType(type);
   if (type === NULL || type.op !== Op.NAMED_TYPE) return false;
@@ -286,16 +177,9 @@ export function isObjectType(type: Type): boolean {
   return false;
 }
 
-// getClassDef (type) --> ClassDef
-//
-// If this type names a specific class, then return the ClassDef it names.
-// Otherwise, return NULL.
-//
-// If this type names a type parameter, e.g.,
-//      t: Person
-// then return NULL, since we are looking for a specific class,
-// not a constraint.
-//
+/**
+ * NULL if it is not a class; a type parameter is not, whatever its constraint.
+ */
 export function getClassDef(type: Type): ClassDef {
   type = resolveNamedType2(type);
   if (type === NULL || type.op !== Op.NAMED_TYPE) return NULL;
@@ -305,16 +189,10 @@ export function getClassDef(type: Type): ClassDef {
   return NULL;
 }
 
-// getInterface (type) --> Interface
-//
-// If this type names a specific class, then return the Interface it names.
-// Otherwise, return NULL.
-//
-// If this type names a type parameter, e.g.,
-//      t: Person
-// then return NULL, since we are looking for a specific interface,
-// not a constraint.
-//
+/**
+ * NULL if it is not an interface; a type parameter is not, whatever its
+ * constraint.
+ */
 export function getInterface(type: Type): Interface {
   type = resolveNamedType2(type);
   if (type === NULL || type.op !== Op.NAMED_TYPE) return NULL;
@@ -324,16 +202,10 @@ export function getInterface(type: Type): Interface {
   return NULL;
 }
 
-// resolveNamedType (type) --> type
-//
-// If this type is a NamedType, this routine tries to determine the underlying type.
-//   If it names a Typedef (e.g., "type T = ptr to int") we return the underlying type.
-//   If it names a TypeParm, then we return the constraint type.
-//   If it names a ClassDef or Interface, we return a ptr to the NamedType.
-//   If it is another type (IntType, PtrType, etc.), it returns that.
-//
-// If there are problems, it returns NULL.
-//
+/**
+ * The type behind a typedef name, and the constraint of a type parameter.  The
+ * name of a class or interface stays as it is.  NULL after an error.
+ */
 export function resolveNamedType(type: Type): Type {
   if (type === NULL) return NULL;
   if (type.op !== Op.NAMED_TYPE) return type;
@@ -356,16 +228,7 @@ export function resolveNamedType(type: Type): Type {
   }
 }
 
-// resolveNamedType2 (type) --> type
-//
-// If this type is a NamedType, this routine tries to determine the underlying type.
-//   If it names a Typedef (e.g., "type T = ptr to int") we return the underlying type.
-//   If it names a TypeParm, return the NamedType.
-//   If it names a ClassDef or Interface, return the NamedType.
-//   If it is another type (IntType, PtrType, etc.), it returns that.
-//
-// If there are problems, it returns NULL.
-//
+/** Like "resolveNamedType", but a type parameter stays as it is. */
 export function resolveNamedType2(type: Type): Type {
   if (type === NULL) return NULL;
   if (type.op !== Op.NAMED_TYPE) return type;
@@ -386,30 +249,19 @@ export function resolveNamedType2(type: Type): Type {
   }
 }
 
-// checkConcreteClass (type, errorNode, errorMsg)
-//
-// This routine checks to make sure that "type" does not contain
-// any Type Parameters.
-//
-// It also ensures that "type" is a class (not an interface).
-// However, it may be an instantiated class:
-//
-// It is used in the following contexts:
-//        new <type>
-//        EXPR isInstanceOf TYPE
-//
-// Here are some examples of what is allowed:
-//                int              -- Error
-//                Person           -- Okay (where Person is a class)
-//                Taxable          -- Error (where Taxable is an interface)
-//                List [Person]    -- Okay (where List is a class)
-//                List [Taxable]   -- Okay
-//                Coll [Person]    -- Error (where Coll is an interface)
-//                List [T1]        -- Error
-//                T1               -- Error (where T1 is a TypeParm)
-//
-// If the type has a problem, then the "errorMsg" is printed out.
-//
+/**
+ * Reports "errorMsg" unless this is a class, with no type parameters in its
+ * arguments.  It is used for "new" and "isInstanceOf".
+ *
+ *     int              -- error
+ *     Person           -- OK
+ *     Taxable          -- error (an interface)
+ *     List [Person]    -- OK
+ *     List [Taxable]   -- OK
+ *     Coll [Person]    -- error (an interface)
+ *     List [T1]        -- error (T1 is a type parameter)
+ *     T1               -- error
+ */
 export function checkConcreteClass(
   type: Type,
   errorNode: AstNode,
@@ -428,7 +280,6 @@ export function checkConcreteClass(
 
   switch (def.op) {
     case Op.CLASS_DEF:
-      // Check the type arguments if any...
       for (
         let typeArg: TypeArg = namedType.typeArgs;
         typeArg;
@@ -457,28 +308,10 @@ export function checkConcreteClass(
   }
 }
 
-// checkConcreteClassOrInterface (type, errorNode, errorMsg)
-//
-// This routine checks to make sure that "type" does not contain
-// any Type Parameters.
-//
-// It also ensures that "type" is a class or an interface.
-//
-// It is used to check:
-//        ... isKindOf <type>
-//
-// Here are some examples of what is allowed:
-//                int              -- Error
-//                Person           -- Okay (where Person is a class)
-//                Taxable          -- Okay (where Taxable is an interface)
-//                List [Person]    -- Okay (where List is a class)
-//                List [Taxable]   -- Okay
-//                Coll [Person]    -- Okay (where Coll is an interface)
-//                List [T1]        -- Error
-//                T1               -- Error (where T1 is a TypeParm)
-//
-// If the type has a problem, then the "errorMsg" is printed out.
-//
+/**
+ * Reports "errorMsg" unless this is a class or interface without type
+ * arguments. It is used for "isKindOf".
+ */
 export function checkConcreteClassOrInterface(
   type: Type,
   errorNode: AstNode,
@@ -497,14 +330,12 @@ export function checkConcreteClassOrInterface(
 
   switch (def.op) {
     case Op.CLASS_DEF:
-      // Check the type arguments if any...
       for (
         let typeArg: TypeArg = namedType.typeArgs;
         typeArg;
         typeArg = typeArg.next
       ) {
         checkConcreteType(typeArg.type, errorNode, errorMsg);
-        // IMPLEMENTATION RESTRICTION: The type must not be parameterized:
         error(errorNode, errorMsg);
         errorWithType(
           "IMPLEMENTATION RESTRICTION: The type in IS-KIND-OF must not be parameterized",
@@ -514,14 +345,12 @@ export function checkConcreteClassOrInterface(
       return;
 
     case Op.INTERFACE:
-      // Check the type arguments if any...
       for (
         let typeArg: TypeArg = namedType.typeArgs;
         typeArg;
         typeArg = typeArg.next
       ) {
         checkConcreteType(typeArg.type, errorNode, errorMsg);
-        // IMPLEMENTATION RESTRICTION: The type must not be parameterized:
         error(errorNode, errorMsg);
         errorWithType(
           "IMPLEMENTATION RESTRICTION: The type in IS-KIND-OF must not be parameterized",
@@ -546,24 +375,10 @@ export function checkConcreteClassOrInterface(
   }
 }
 
-// checkConcreteType (type, errorNode, errorMsg)
-//
-// This routine checks to make sure that "type" does not contain
-// any Type Parameters.
-//
-// Here are some examples of what is allowed:
-//                int              -- Okay
-//                Person           -- Okay (where Person is a class)
-//                Taxable          -- Okay (where Taxable is an interface)
-//                List [Person]    -- Okay (where List is a class)
-//                List [Taxable]   -- Okay
-//                Coll [Person]    -- Okay (where Coll is an interface)
-//                T1               -- Error (where T1 is a TypeParm)
-//                List [T1]        -- Error
-//                Coll [T1]        -- Error
-//
-// If the type has a problem, then the "errorMsg" is printed out.
-//
+/**
+ * Reports "errorMsg" if there is a type parameter in this type, as in "T1",
+ * "List [T1]", or "Coll [T1]".
+ */
 export function checkConcreteType(
   type: Type,
   errorNode: AstNode,
@@ -578,7 +393,6 @@ export function checkConcreteType(
 
   switch (def.op) {
     case Op.CLASS_DEF:
-      // Check the type arguments if any...
       for (
         let typeArg: TypeArg = namedType.typeArgs;
         typeArg;
@@ -589,7 +403,6 @@ export function checkConcreteType(
       return;
 
     case Op.INTERFACE:
-      // Check the type arguments if any...
       for (
         let typeArg: TypeArg = namedType.typeArgs;
         typeArg;

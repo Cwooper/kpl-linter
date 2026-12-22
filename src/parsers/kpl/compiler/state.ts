@@ -27,7 +27,7 @@ import { NULL, Op } from "./symbols";
  * with a fresh object (see "resetState"), so nothing leaks between runs.
  */
 export class CompilerState {
-  // Scanner position.
+  // The current token, the four after it, and the one before it.
   token: Token = NULL;
   token2: Token = NULL;
   token3: Token = NULL;
@@ -40,32 +40,29 @@ export class CompilerState {
   /** Token types of names first seen as something other than an ID. */
   internedTypes = new Map<string, Op>();
 
-  // Reporting.
   reports: Report[] = [];
   errorsDetected = 0;
-  /** Used to suppress extraneous syntax errors. */
+  /** A second syntax error at this position is suppressed. */
   tokenPosOfLastError = -1;
 
-  /** True: only allow safe constructs. */
   safe = true;
   headerList: ast.Header = NULL;
   headerListLast: ast.Header = NULL;
   headerMapping: Mapping<string, ast.Header> = NULL;
-  /** The thing being compiled, and the corresponding header. */
+  /** The package being compiled. */
   code: ast.Code = NULL;
   mainHeader: ast.Header = NULL;
-  /** Used in topoProcessInterfaces and topoProcessClasses. */
+  /** Results of topoProcessInterfaces and topoProcessClasses. */
   tempInterList: ast.Interface = NULL;
   tempClassList: ast.ClassDef = NULL;
-  /** Set when constant folding changed something; another pass is needed. */
+  /** Set when folding a constant changed something; another pass is needed. */
   changed = false;
-  /** What we are currently processing. */
   currentClass: ast.ClassDef = NULL;
   currentHeader: ast.Header = NULL;
   currentFunOrMeth: ast.MethOrFunction = NULL;
-  /** Used to detect recursive types. */
+  /** How deep a walk over types is, to stop on recursive types. */
   recursionCounter = 0;
-  /** 4, 8, 12, 16, ... */
+  /** The chain of every offset used so far: 4, 8, 12, ... */
   firstDispatchOffset: ast.Offset = NULL;
 
   /**
@@ -111,7 +108,6 @@ export function resetState(): CompilerState {
   return g;
 }
 
-/** Creates the nodes for the basic types, positioned at line 0. */
 function initializeConstants(): void {
   const at = (type: Op) => {
     g.token = { type, value: NULL, tokenPos: 0, start: 0, end: 0 };

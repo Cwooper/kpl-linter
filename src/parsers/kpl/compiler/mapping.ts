@@ -48,7 +48,6 @@ export class Mapping<Key, Value> {
     return NULL;
   }
 
-  /** Searches this scope only; NULL if not found. */
   findInTopScope(key: Key): Value {
     return this.entries.get(key) ?? NULL;
   }

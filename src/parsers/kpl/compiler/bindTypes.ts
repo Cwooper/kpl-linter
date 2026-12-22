@@ -84,22 +84,16 @@ import {
   FieldInit,
 } from "./ast";
 
-// bindTypeNames (node, typeMapping)
-//
-// This routine walks the entire Abstract Syntax Tree, visiting every node.
-// It looks for every "NamedType" node and fills in its "myDef", which can
-// point to either a ClassDef, Interface, TypeDef, or TypeParm.
-//
-// The "typeMapping" is a Mapping in which to look up type names.
-// It will be NULL only for Headers.
-//
+/**
+ * Sets the "myDef" of every NamedType to a ClassDef, Interface, TypeDef, or
+ * TypeParm, and collects the closures into the main header.  A Header needs no
+ * "typeMapping", since it has its own.
+ */
 export function bindTypeNames(
   node: AstNode,
   typeMapping: Mapping<string, AstNode>
 ): void {
   let newMap: Mapping<string, AstNode>;
-
-  // Mapping <TypeParm, Type> * testingMap;
 
   if (node === NULL) return;
 
@@ -120,7 +114,7 @@ export function bindTypeNames(
     }
 
     case Op.CODE:
-      // We have added all this stuff to the header, so skip doing it a second time.
+      // All of it has been moved into the main header.
       return;
 
     case Op.USES: {
@@ -138,7 +132,6 @@ export function bindTypeNames(
 
     case Op.INTERFACE: {
       const inter = node as Interface;
-      // Run through our type parms and add them to the mapping...
       if (inter.typeParms) {
         newMap = new Mapping<string, AstNode>(typeMapping);
         for (
@@ -175,11 +168,8 @@ export function bindTypeNames(
 
     case Op.CLASS_DEF: {
       const cl = node as ClassDef;
-      // Run through our type parms and add them to the mapping...
       if (cl.typeParms) {
         newMap = new Mapping<string, AstNode>(typeMapping);
-
-        // testing:
 
         for (
           let typeParm: TypeParm = cl.typeParms;
@@ -201,8 +191,6 @@ export function bindTypeNames(
                 "This item happens to have the same name as that of a built-in primitive function; please select a different name"
               );
             }
-
-            // testing:
           }
         }
       } else {
@@ -215,17 +203,6 @@ export function bindTypeNames(
       bindTypeNames(cl.methodProtos, newMap);
       bindTypeNames(cl.methods, newMap);
       bindTypeNames(cl.next, typeMapping);
-
-      //---------- This is for testing only ------------------
-      //
-      //  To use this code, use something like this:
-      //           class C [T1: int, T2: double]
-      //             superclass Object
-      //             fields
-      //               x: ptr to T2
-      //           endClass
-      //
-      //--------------------------------------------------------
 
       return;
     }
@@ -374,7 +351,7 @@ export function bindTypeNames(
               );
             }
           } else {
-            // We'll check for this error in checkTypes, so don't do it here...
+            // "checkTypes" reports a wrong number of type arguments.
             nType.myDef = def;
           }
         } else {
@@ -639,7 +616,6 @@ export function bindTypeNames(
     case Op.CLOSURE_EXPR: {
       const closureExpr = node as ClosureExpr;
       bindTypeNames(closureExpr.function, typeMapping);
-      // Add this closure to the list of closures...
       if (g.mainHeader === NULL) {
         programLogicError("mainHeader should not be NULL");
       }
@@ -723,33 +699,26 @@ export function bindTypeNames(
   }
 }
 
-// checkTypeDefCircularity (hdr)
-//
-// This routine checks that for the following sort of error:
-//     type S = T
-//          T = U
-//          U = S
-// Also, in cases like this:
-//     type T = S
-//          S = record...
-// it redirects the typedef for T to point straight to the underlying type.
-//
-// Note that it does nothing for typedefs like this:
-//     type T = S[U,V]
-//
+/**
+ * Reports typedefs that are defined by each other, as in:
+ *
+ *     type S = T
+ *          T = U
+ *          U = S
+ *
+ * Any other typedef of a mere name is changed to the type behind that name. One
+ * with type arguments, such as "type T = S[U,V]", is left alone.
+ */
 export function checkTypeDefCircularity(hdr: Header): void {
-  // Run through all typedefs...
   for (let typeDef: TypeDef = hdr.typeDefs; typeDef; typeDef = typeDef.next) {
     typeDef.type = findCoreType(typeDef.type);
   }
 }
 
-// findCoreType (typ)
-//
-// This routine is passed a type.  If there are indirections (due to aliasing)
-// it returns the underlying type.  If there are problems due to cirularity,
-// it returns VoidType.
-//
+/**
+ * The type behind any number of typedef names, or VoidType if they are circular
+ * or undefined.
+ */
 export function findCoreType(typ: Type): Type {
   if (typ === NULL) {
     programLogicError("In findCoreType, 'typ' should never be NULL");
@@ -788,7 +757,6 @@ export function findCoreType(typ: Type): Type {
             return typeDef.type;
           }
         } else {
-          // it is CLASS, INTERFACE, TYPE_PARM
           return typ;
         }
       }

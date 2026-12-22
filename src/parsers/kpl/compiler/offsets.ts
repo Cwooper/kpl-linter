@@ -83,58 +83,34 @@ import {
 import { evalExprsIn } from "./evalExprs";
 import { isVoidType } from "./typeQueries";
 
-// assignOffsetsAndEvalExprs (hdr)
-//
-// This routine runs through all classes and assigns offsets
-// to each class and record field and computes the size of each class object.
-//
-// This routine also evaluates all static expressions.
-//
-// This routine catches...
-//    Errors related to problems evaluating static expressions (eg, 4/0)
-//    Errors in determining the size of fields, locals, and parms
-//    Errors in assigning offsets to fields, locals, and parms
-//    Errors in determining the size of classes or records
-//
-// NOTE: We have a chicken-and-egg problem.  Sizes of types can depend on expressions
-// and expressions can depend on the sizes of types.  Here is an example:
-//        const MAX = 1000
-//        type T1 = array [MAX+1] of char
-//        const SIZ = (sizeOf T1) - 4
-//        type T2 = array [SIZ] of int
-// Therefore, we use an iterative approach, which keeps processing until there are
-// no further changes.  Then, in a final pass, it prints errors.
-//
+/**
+ * Folds constant expressions, and lays out the classes, records, and
+ * parameters.  Sizes depend on expressions and expressions on sizes, as in:
+ *
+ *     const MAX = 1000
+ *     type T1 = array [MAX+1] of char
+ *     const SIZ = (sizeOf T1) - 4
+ *     type T2 = array [SIZ] of int
+ *
+ * So this makes passes until nothing changes, and then one more that reports
+ * what is still unknown.
+ */
 export function assignOffsetsAndEvalExprs(hdr: Header): void {
-  // Keep making passes until we are not making any progress.
   g.changed = true;
   while (g.changed) {
     g.changed = false;
-    assignOffsets2(hdr, 0); // wantPrinting = false
+    assignOffsets2(hdr, 0);
     evalExprsIn(hdr);
   }
 
-  // Make one more pass to print any errors.
-  assignOffsets2(hdr, 1); // wantPrinting = true
+  assignOffsets2(hdr, 1);
 }
 
-// assignOffsets2 (node, wantPrinting)
-//
-// This routine visits all nodes.
-//
-// For each class, it attempts to assign offsets to each field and to compute the
-// size of each class object.
-//
-// For each record, it attempts to assign offsets to each field and to compute the
-// size of each record object.
-//
-// It also attempts to assign offsets to parameters and local variables.
-//
-// This routine is passed "wantPrinting".  If true, any errors are reported.
-// If false, errors are not printed.
-//
-// This routine sets 'changed' if anything was changed.
-//
+/**
+ * One pass over the sizes and offsets.  Sets "changed" if it found any, and
+ * reports errors only if "wantPrinting" is set.  Locals get no offsets here,
+ * since "checkTypes" may still add temporaries.
+ */
 export function assignOffsets2(node: AstNode, wantPrinting: number): void {
   if (node === NULL) return;
 
@@ -165,8 +141,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       return;
     }
 
-    //    case CODE:
-
     case Op.USES: {
       const uses = node as Uses;
       assignOffsets2(uses.renamings, wantPrinting);
@@ -192,7 +166,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     case Op.CLASS_DEF: {
       const cl = node as ClassDef;
 
-      // Assign offsets to the fields...
       assignOffsetsInClass(cl, wantPrinting);
 
       assignOffsets2(cl.typeParms, wantPrinting);
@@ -204,8 +177,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(cl.next, wantPrinting);
       return;
     }
-
-    //    case BEHAVIOR:
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
@@ -225,13 +196,11 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const errorDecl = node as ErrorDecl;
       assignOffsets2(errorDecl.parmList, wantPrinting);
       assignOffsets2(errorDecl.next, wantPrinting);
-      // Assign offsets to the parameters...
       errorDecl.totalParmSize = assignOffsetsInParmList(
         errorDecl.parmList,
         wantPrinting,
         8
       );
-      // starting offset = 8
 
       return;
     }
@@ -239,13 +208,11 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     case Op.FUNCTION_PROTO: {
       const functionProto = node as FunctionProto;
       assignOffsets2(functionProto.parmList, wantPrinting);
-      // Assign offsets to the parameters...
       functionProto.totalParmSize = assignOffsetsInParmList(
         functionProto.parmList,
         wantPrinting,
         8
       );
-      // starting offset = 8
       assignOffsets2(functionProto.retType, wantPrinting);
       assignOffsets2(functionProto.next, wantPrinting);
       return;
@@ -255,17 +222,14 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const fun = node as FunctionDef;
       assignOffsets2(fun.parmList, wantPrinting);
 
-      // Assign offsets to the parameters...
       fun.totalParmSize = assignOffsetsInParmList(
         fun.parmList,
         wantPrinting,
         8
       );
-      // starting offset = 8
 
       assignOffsets2(fun.retType, wantPrinting);
       assignOffsets2(fun.locals, wantPrinting);
-      // Offsets for locals will be assigned later, since tems may get added later...
       assignOffsets2(fun.stmts, wantPrinting);
       assignOffsets2(fun.next, wantPrinting);
       return;
@@ -275,11 +239,9 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const methodProto = node as MethodProto;
       assignOffsets2(methodProto.parmList, wantPrinting);
 
-      // Assign offsets to the parameters...
       methodProto.totalParmSize =
-        4 + // Space for receiver
+        4 + // space for the receiver
         assignOffsetsInParmList(methodProto.parmList, wantPrinting, 12);
-      // starting offset = 12
       assignOffsets2(methodProto.retType, wantPrinting);
       assignOffsets2(methodProto.next, wantPrinting);
       return;
@@ -289,15 +251,12 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const meth = node as Method;
       assignOffsets2(meth.parmList, wantPrinting);
 
-      // Assign offsets to the parameters...
       meth.totalParmSize =
-        4 + // Space for receiver
+        4 + // space for the receiver
         assignOffsetsInParmList(meth.parmList, wantPrinting, 12);
-      // starting offset = 12
 
       assignOffsets2(meth.retType, wantPrinting);
       assignOffsets2(meth.locals, wantPrinting);
-      // Offsets will be assigned to the locals, since temps may get added later...
       assignOffsets2(meth.stmts, wantPrinting);
       assignOffsets2(meth.next, wantPrinting);
       return;
@@ -348,11 +307,9 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const aType = node as ArrayType;
       assignOffsets2(aType.sizeExpr, wantPrinting);
       assignOffsets2(aType.baseType, wantPrinting);
-      // Compute the size of the array, if we can.  If not, no problem...
       if (aType.sizeInBytes < 0) {
         aType.sizeInBytes = sizeInBytesOfWhole(aType, node, 0); // wantPrinting = 0
         aType.sizeOfElements = sizeInBytesOfWhole(aType.baseType, node, 0);
-        // wantPrinting = 0
       }
       sizeInBytesOfWhole(aType.baseType, aType.baseType, wantPrinting);
       return;
@@ -361,7 +318,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     case Op.RECORD_TYPE: {
       const rType = node as RecordType;
 
-      // Assign offsets to the fields...
       assignOffsetsInRecord(rType, wantPrinting);
 
       assignOffsets2(rType.fields, wantPrinting);
@@ -507,8 +463,7 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       const cat = node as Catch;
       assignOffsets2(cat.parmList, wantPrinting);
 
-      // Assign offsets to the parameters...
-      assignOffsetsInParmList(cat.parmList, wantPrinting, 0); // starting offset = 0
+      assignOffsetsInParmList(cat.parmList, wantPrinting, 0);
 
       assignOffsets2(cat.stmts, wantPrinting);
       assignOffsets2(cat.next, wantPrinting);
@@ -613,7 +568,7 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     }
 
     case Op.CLOSURE_EXPR: {
-      // Skip this, since we'll walk the function when we do header->closures...
+      // Its function is in "header.closures".
       return;
     }
 
@@ -686,40 +641,28 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
   }
 }
 
-// assignOffsetsInClass (cl, wantPrinting)
-//
-// This routine attempts to assign offsets in a class and sets 'changed' if
-// anything was changed.
-//
 export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
-  // We start numbering class fields at 4.  (The class ptr is at offset 0.)
+  // The class pointer is at offset 0.
   const STARTING_CLASS_OFFSET = 4;
 
   if (wantPrinting && cl.sizeInBytes < 0) {
     error(cl, "I am unable to determine the size of this class");
   }
 
-  // Print the class layout, if desired...
-
-  // If we have not already done this class...
   if (cl.sizeInBytes !== -1) return;
 
-  // Initialize "nextOffset"...
   let nextOffset: number = STARTING_CLASS_OFFSET;
 
-  // Look at each field...
   for (
     let classField: ClassField = cl.fields;
     classField !== NULL;
     classField = classField.next as ClassField
   ) {
-    // Insert padding bytes, if necessary...
     if (needsAlignment(classField.type)) {
       const padding: number = 3 - ((nextOffset + 3) % 4);
       nextOffset += padding;
     }
 
-    // Determine size, set "offset", and increment "nextOffset"...
     classField.offset = nextOffset;
     const incr: number = sizeInBytesOfWhole(
       classField.type,
@@ -734,7 +677,6 @@ export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
     nextOffset = (nextOffset + incr) | 0;
   }
 
-  // Fill in the size of this class...
   if (nextOffset >= 0) {
     const padding: number = 3 - ((nextOffset + 3) % 4);
     nextOffset += padding;
@@ -743,26 +685,16 @@ export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
   }
 }
 
-// assignOffsetsInRecord (recordType, wantPrinting)
-//
-// This routine attempts to assign offsets in a record and sets 'changed' if
-// anything was changed.
-//
 export function assignOffsetsInRecord(
   recordType: RecordType,
   wantPrinting: number
 ): void {
-  // We start numbering record fields at 4.
   const STARTING_RECORD_OFFSET = 0;
 
   if (wantPrinting && recordType.sizeInBytes < 0) {
     error(recordType, "I am unable to determine the size of this record");
   }
 
-  // Print the record layout, if desired...
-
-  // If this is the last time through and we have not already created the field
-  // mapping, then do so...
   if (wantPrinting && recordType.fieldMapping === NULL) {
     recordType.fieldMapping = new Mapping<string, RecordField>(NULL);
     for (
@@ -779,25 +711,20 @@ export function assignOffsetsInRecord(
     }
   }
 
-  // Initialize "nextOffset"...
   let nextOffset: number = STARTING_RECORD_OFFSET;
 
-  // If we have not already done this record...
   if (recordType.sizeInBytes !== -1) return;
 
-  // Look at each field...
   for (
     let recordField: RecordField = recordType.fields;
     recordField !== NULL;
     recordField = recordField.next as RecordField
   ) {
-    // Insert padding bytes, if necessary...
     if (needsAlignment(recordField.type)) {
       const padding: number = 3 - ((nextOffset + 3) % 4);
       nextOffset += padding;
     }
 
-    // Determine size, set "offset", and increment "nextOffset"...
     recordField.offset = nextOffset;
     const incr: number = sizeInBytesOfWhole(
       recordField.type,
@@ -812,7 +739,6 @@ export function assignOffsetsInRecord(
     nextOffset = (nextOffset + incr) | 0;
   }
 
-  // Fill in the size of this record.
   if (nextOffset >= 0) {
     const padding: number = 3 - ((nextOffset + 3) % 4);
     nextOffset += padding;
@@ -821,39 +747,32 @@ export function assignOffsetsInRecord(
   }
 }
 
-// assignOffsetsInParmList (parmList, wantPrinting, startingOffset) --> int
-//
-// This routine attempts to assign offsets to the parameters in a list
-// and sets 'changed' if anything was changed.
-//
-// It returns the total size of the parameters, including padding.
-//
+/**
+ * Returns the total size of the parameters, including padding.  The parameters
+ * of a function start at offset 8; those of a method at 12, after the receiver.
+ */
 export function assignOffsetsInParmList(
   parmList: Parameter,
   wantPrinting: number,
   startingOffset: number
 ): number {
-  // We start numbering parameters at the 'startingOffset'...
   let nextOffset: number = startingOffset;
 
-  // Look at each field...
   for (
     let parm: Parameter = parmList;
     parm !== NULL;
     parm = parm.next as Parameter
   ) {
-    // Insert padding bytes, if necessary...
     if (needsAlignment(parm.type)) {
       const padding: number = 3 - ((nextOffset + 3) % 4);
       nextOffset += padding;
     }
 
-    // Determine size, set "offset", and increment "nextOffset"...
     const incr: number = sizeInBytesOfWhole(parm.type, parm, wantPrinting);
     if (parm.offset !== nextOffset) {
       if (incr < 0) {
         if (wantPrinting) {
-          // Need this message for cyclic problems...
+          // Needed where a type contains itself.
           error(parm, "Unable to determine the size of this parameter");
         }
         nextOffset = -1;
@@ -867,7 +786,6 @@ export function assignOffsetsInParmList(
     nextOffset = (nextOffset + incr) | 0;
   }
 
-  // Figure out the padding (if necessary)...
   if (nextOffset >= 0) {
     const padding: number = 3 - ((nextOffset + 3) % 4);
     nextOffset += padding;
@@ -875,53 +793,40 @@ export function assignOffsetsInParmList(
   return nextOffset - startingOffset;
 }
 
-// setParmSizeInFunctionType (fType)
-//
-// This routine computes the total size of all of the parameters and the
-// size of the return value.  It then fills in "totalParmSize" in the
-// FunctionType with whichever is greater.  Later, this will become the
-// amount of space needed to call this type of function.
-//
-// If problems arise, this routine will print errors.
-//
+/**
+ * Sets "totalParmSize" to the space needed to call such a function: the size of
+ * its parameters or of its result, whichever is greater.
+ */
 export function setParmSizeInFunctionType(fType: FunctionType): void {
   let nextOffset: number = 0;
 
   let incr: number;
 
-  // We start numbering function parameters at offset 8.
+  // The same as for a function; see "assignOffsetsInParmList".
   const STARTING_FUNCTION_OFFSET = 8;
 
-  // If we have already done the work, return immediately...
   if (fType.totalParmSize >= 0) return;
 
-  // Look at each parameter...
   for (let parm: TypeArg = fType.parmTypes; parm !== NULL; parm = parm.next) {
-    // Insert padding bytes, if necessary...
     if (needsAlignment(parm.type)) {
       const padding: number = 3 - ((nextOffset + 3) % 4);
       nextOffset += padding;
     }
 
-    // Determine the size of this parameter...
     incr = sizeInBytesOfWhole(parm.type, parm, 1); // wantPrinting = 1
     if (incr < 0) {
       return;
     }
 
-    // Set the offset and sizeInBytes
     parm.offset = nextOffset + STARTING_FUNCTION_OFFSET;
     parm.sizeInBytes = incr;
 
-    // Increment the running sum...
     nextOffset = (nextOffset + incr) | 0;
   }
 
-  // Figure out the padding (if necessary)...
   const padding: number = 3 - ((nextOffset + 3) % 4);
   nextOffset += padding;
 
-  // Figure out the size of the return value...
   if (isVoidType(fType.retType)) {
     incr = 0;
     fType.retSize = -1;
@@ -937,7 +842,6 @@ export function setParmSizeInFunctionType(fType: FunctionType): void {
     }
   }
 
-  // Set "totalParmSize" to whichever is greater...
   if (nextOffset > incr) {
     fType.totalParmSize = nextOffset;
   } else {
@@ -947,11 +851,7 @@ export function setParmSizeInFunctionType(fType: FunctionType): void {
   return;
 }
 
-// needsAlignment (type) --> boolean
-//
-// This routine returns true if variables of this type will need to
-// be word aligned; and false otherwise.
-//
+/** Whether variables of this type must start at a multiple of 4. */
 export function needsAlignment(type: Type): number {
   const node: AstNode = getTypeDef(type);
   if (node === NULL) return 0;
@@ -990,26 +890,11 @@ export function needsAlignment(type: Type): number {
   }
 }
 
-// getTypeDef (type) --> node
-//
-// This routine handles cases where the type is a NamedType, which will name
-//        TypeDef
-//        ClassDef
-//        Interface
-//        TypeParm
-// This routine returns a ptr to the underlying definition, i.e., to a...
-//        xxxx_TYPE
-//        CLASS_DEF
-//        INTERFACE
-//        TYPE_PARM
-//
-// If it names a TypeDef, e.g., "type T = ptr to int", we return the underlying type.
-// If it names a ClassDef or Interface, we return a ptr to the definition.
-// It it names a TypeParm; then we return a ptr to the TYPE_PARM node itself, not the
-// constraint type.
-//
-// This routine returns NULL if problems occur.
-//
+/**
+ * The definition of a class, interface, or type parameter if the type is the
+ * name of one, and otherwise the type itself, without typedef names.  NULL
+ * after an error.
+ */
 export function getTypeDef(type: Type): AstNode {
   if (type === NULL) return NULL;
   if (type.op !== Op.NAMED_TYPE) return type;
@@ -1028,19 +913,10 @@ export function getTypeDef(type: Type): AstNode {
   }
 }
 
-// sizeInBytesOfWhole (type, errNode, wantPrinting) --> int
-//
-// This routine returns the size of objects of the given type.  It returns -1
-// if there is a problem or the size cannot be determined.
-//
-// If "wantPrinting" is true, then we will also print an error message
-// if we run into problems.
-//
-// When passed a NULL, it indicates that previous errors have occured; this
-// routine will simply return -1 without printing anything.
-//
-// This routine sets 'changed' if anything was changed.
-//
+/**
+ * The size of a variable of this type, or -1 if it is not known (yet), which is
+ * reported only if "wantPrinting" is set.
+ */
 export function sizeInBytesOfWhole(
   type: Type,
   errNode: AstNode,
@@ -1088,14 +964,13 @@ export function sizeInBytesOfWhole(
 
     case Op.ARRAY_TYPE: {
       const arrayType = node as ArrayType;
-      // See if we've already done the work...
       if (arrayType.sizeInBytes >= 0) {
         return arrayType.sizeInBytes;
       }
       if (g.recursionCounter++ > 100) {
         error(arrayType, "This type appears to be recursively defined");
         g.recursionCounter--;
-        arrayType.sizeInBytes = 100; // Save an arbitrary size to suppress other errors
+        arrayType.sizeInBytes = 100; // arbitrary, to suppress other errors
         return -1;
       }
       const elementSize: number = sizeInBytesOfWhole(
@@ -1132,7 +1007,7 @@ export function sizeInBytesOfWhole(
         }
         return -1;
       }
-      let size: number = (Math.imul(intConst.ivalue, elementSize) + 4) | 0; // 4 bytes for "number of elements"
+      let size: number = (Math.imul(intConst.ivalue, elementSize) + 4) | 0; // 4 bytes for the number of elements
       if (intConst.ivalue <= 0) {
         if (wantPrinting) {
           error(
@@ -1148,7 +1023,6 @@ export function sizeInBytesOfWhole(
         }
         return -1;
       }
-      // Pad to a multiple of 4...
       const padding: number = 3 - ((size + 3) % 4);
       size += padding;
       arrayType.sizeInBytes = size;

@@ -78,17 +78,12 @@ import {
 } from "./ast";
 import { isVoidType } from "./typeQueries";
 
-// fallsThru (node)
-//
-// This routine is passed a pointer to a fragment of the AST.  It walks
-// walks this branch of the AST.
-//
-// If this branch is a statement, it returns TRUE if it might possibly fall through,
-// and FALSE if it will never fall through.
-//
-// If this branch is not a statement, it doesn't really matter what we return;
-// but we will return FALSE.
-//
+/**
+ * Reports unreachable statements, loops that never iterate, and functions that
+ * can end without a RETURN; where the function is void it adds the RETURN.
+ * Returns whether execution may continue after a statement; the result means
+ * nothing for other nodes.
+ */
 export function fallsThru(node: AstNode): number {
   let stmt: Statement;
 
@@ -109,8 +104,6 @@ export function fallsThru(node: AstNode): number {
       fallsThru(header.classes);
       return 0;
     }
-
-    //    case CODE:
 
     case Op.USES: {
       const uses = node as Uses;
@@ -145,8 +138,6 @@ export function fallsThru(node: AstNode): number {
       fallsThru(cl.next);
       return 0;
     }
-
-    //    case BEHAVIOR:
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
@@ -408,6 +399,8 @@ export function fallsThru(node: AstNode): number {
       let falls: number = fallsThruStmtList(tryStmt.stmts);
       for (let cat: Catch = tryStmt.catchList; cat; cat = cat.next) {
         fallsThru(cat.parmList);
+        // As in the C++, this skips the CATCH if "falls" is already set, so
+        // unreachable statements in it are not reported.
         falls = falls || fallsThruStmtList(cat.stmts);
       }
       return falls;
@@ -523,7 +516,7 @@ export function fallsThru(node: AstNode): number {
     }
 
     case Op.CLOSURE_EXPR:
-      // Skip this, since we'll fallsThru any functions when we do header->closures...
+      // Its function is in "header.closures".
       return 0;
 
     case Op.VARIABLE_EXPR:
@@ -601,12 +594,7 @@ export function fallsThru(node: AstNode): number {
   }
 }
 
-// fallsThruStmtList (stmtList) --> bool
-//
-// Go through all the statements in the given statement list and make sure
-// that there are no unreachable statements.  Return TRUE if execution can
-// fall out the bottom of the statement list, and FALSE otherwise.
-//
+/** Whether execution can leave the bottom of the list. */
 export function fallsThruStmtList(stmtList: Statement): number {
   let falls: number = 1;
 

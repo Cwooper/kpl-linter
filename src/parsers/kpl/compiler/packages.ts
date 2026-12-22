@@ -40,24 +40,19 @@ import {
   Global,
 } from "./ast";
 
-// topoProcessAllPackages ()
-//
-// This function runs through all packages and reorders the header list so that
-// all packages come before their sub-packages.  It also sets the "myDef" field
-// for each header.
-//
+/**
+ * Orders the headers so that each comes after the ones it uses, and sets the
+ * "myDef" of each Uses.
+ */
 export function topoProcessAllPackages(): void {
   let tempList: Header = NULL;
 
   let next: Header;
 
-  // This mapping is from package names to packages.  It is used to make
-  // sure each package has a distinct name.
   const tempMapping: Mapping<string, AstNode> = new Mapping<string, AstNode>(
     NULL
   );
 
-  // Run through all headers and put them on a temp list.
   for (let hdr: Header = g.headerList; hdr !== NULL; hdr = next) {
     const def: AstNode = tempMapping.find(hdr.packageName);
     if (def === NULL) {
@@ -73,14 +68,12 @@ export function topoProcessAllPackages(): void {
   }
   g.headerList = NULL;
 
-  // Run through all headers and call topoProcessOnePackage on each.
   for (let hdr: Header = tempList; hdr !== NULL; hdr = next) {
     next = hdr.tempNext;
     hdr.tempNext = NULL;
     topoProcessOnePackage(hdr);
   }
 
-  // Reverse the headerList.
   let hdr: Header = g.headerList;
   g.headerList = NULL;
   while (hdr !== NULL) {
@@ -91,17 +84,10 @@ export function topoProcessAllPackages(): void {
   }
 }
 
-// topoProcessOnePackage (hdr)
-//
-// Mark this package as "in process".  Then call self recursively to process
-// all super-packages.  Finally mark this package as "done" and add it to
-// the growing list of packages.  Also check for cycles.
-//
+/** Adds the headers this one uses to the list, then this one. */
 export function topoProcessOnePackage(hdr: Header): void {
-  // This header may have been done earlier in the topoProcessing...
   if (hdr.mark === 2) return;
 
-  // Check for circularity...
   if (hdr.mark === 1) {
     error(
       hdr,
@@ -110,10 +96,8 @@ export function topoProcessOnePackage(hdr: Header): void {
     return;
   }
 
-  // Set mark to "processing"...
   hdr.mark = 1;
 
-  // Process all super-packages first
   for (let uses: Uses = hdr.uses; uses !== NULL; uses = uses.next) {
     const superHeader: Header = g.headerMapping.find(uses.id);
     if (superHeader) {
@@ -122,18 +106,17 @@ export function topoProcessOnePackage(hdr: Header): void {
     }
   }
 
-  // Set mark to "done"...
   hdr.mark = 2;
 
-  // Put this one on the headerList
   hdr.next = g.headerList;
   g.headerList = hdr;
 }
 
-// buildPackageMapping (Header * hdr)
-//
-// Run through all packages and build their symbol tables.
-//
+/**
+ * Builds the symbol table of a package: first the packages it uses, then its
+ * header.  For the main package, moves the contents of the code file into the
+ * header and gives each class the methods of its behavior.
+ */
 export function buildPackageMapping(hdr: Header): void {
   let nextCon: ConstDecl;
 
@@ -152,15 +135,11 @@ export function buildPackageMapping(hdr: Header): void {
   hdr.packageMapping = new Mapping<string, AstNode>(NULL);
   hdr.errorMapping = new Mapping<string, ErrorDecl>(NULL);
 
-  // This mapping is from package names to anything.  It is used to make
-  // sure each use clause has a different package name.
   const tempMapping: Mapping<string, AstNode> = new Mapping<string, AstNode>(
     NULL
   );
 
-  // Run through the uses list...
   for (let uses: Uses = hdr.uses; uses; uses = uses.next) {
-    // Build the renaming map...
     const renaming: Mapping<string, string> = new Mapping<string, string>(NULL);
     for (let ren: Renaming = uses.renamings; ren; ren = ren.next) {
       if (renaming.alreadyDefined(ren.from)) {
@@ -179,7 +158,6 @@ export function buildPackageMapping(hdr: Header): void {
       }
     }
 
-    // Check to make sure this package is only used once...
     let oldDef: AstNode = tempMapping.find(uses.id);
     if (oldDef === NULL) {
       tempMapping.enter(uses.id, uses);
@@ -190,7 +168,6 @@ export function buildPackageMapping(hdr: Header): void {
 
     const superHeader: Header = uses.myDef;
     if (superHeader) {
-      // Run through the super's package mapping.  Add everything there to this package...
       const superMapping: Mapping<string, AstNode> = superHeader.packageMapping;
       for (
         let val: AstNode = superMapping.getFirst();
@@ -198,12 +175,10 @@ export function buildPackageMapping(hdr: Header): void {
         val = superMapping.getNext()
       ) {
         key = superMapping.getItsKey();
-        // See if we are renaming this thing...
         const newStr: string = renaming.find(key);
         if (newStr) {
           key = newStr;
         }
-        // See if it is already defined and has a different definition...
         oldDef = hdr.packageMapping.find(key);
         if (oldDef && oldDef !== val) {
           error(
@@ -216,7 +191,6 @@ export function buildPackageMapping(hdr: Header): void {
           hdr.packageMapping.enter(key, val);
         }
       }
-      // Run through the super's "errors" and add these to this package...
       for (
         let errorDecl: ErrorDecl = superHeader.errors;
         errorDecl;
@@ -228,7 +202,6 @@ export function buildPackageMapping(hdr: Header): void {
         } else {
           key = errorDecl.id;
         }
-        // See if it is already defined and has a different definition...
         const otherErrorDecl: ErrorDecl = hdr.errorMapping.find(key);
         if (otherErrorDecl && otherErrorDecl !== errorDecl) {
           error(
@@ -244,7 +217,6 @@ export function buildPackageMapping(hdr: Header): void {
     }
   }
 
-  // Run through the constants and add them...
   for (let con: ConstDecl = hdr.consts; con; con = con.next) {
     const oldDef: AstNode = hdr.packageMapping.find(con.id);
     if (oldDef) {
@@ -255,7 +227,6 @@ export function buildPackageMapping(hdr: Header): void {
     }
   }
 
-  // Run through the errors and add them...
   for (
     let errorDecl: ErrorDecl = hdr.errors;
     errorDecl;
@@ -273,7 +244,6 @@ export function buildPackageMapping(hdr: Header): void {
     }
   }
 
-  // Run through the globals and add them...
   for (
     let global: Global = hdr.globals;
     global;
@@ -288,7 +258,6 @@ export function buildPackageMapping(hdr: Header): void {
     }
   }
 
-  // Run through the typeDefs and add them...
   for (let typeDef: TypeDef = hdr.typeDefs; typeDef; typeDef = typeDef.next) {
     const oldDef: AstNode = hdr.packageMapping.find(typeDef.id);
     if (oldDef) {
@@ -299,7 +268,6 @@ export function buildPackageMapping(hdr: Header): void {
     }
   }
 
-  // Run through the functionProtos and add them...
   for (
     let functionProto: FunctionProto = hdr.functionProtos;
     functionProto;
@@ -315,7 +283,6 @@ export function buildPackageMapping(hdr: Header): void {
     functionProto.myHeader = hdr;
   }
 
-  // Run through the interfaces and add them...
   for (let inter: Interface = hdr.interfaces; inter; inter = inter.next) {
     const oldDef: AstNode = hdr.packageMapping.find(inter.id);
     if (oldDef) {
@@ -326,7 +293,6 @@ export function buildPackageMapping(hdr: Header): void {
     }
   }
 
-  // Run through the classDefs and add them...
   for (let cl: ClassDef = hdr.classes; cl; cl = cl.next) {
     const oldDef: AstNode = hdr.packageMapping.find(cl.id);
     if (oldDef) {
@@ -337,13 +303,12 @@ export function buildPackageMapping(hdr: Header): void {
     }
   }
 
-  // If this is the package we are compiling, keep going.  Else, return now.
+  // Only the main package has a code file.
   if (hdr !== g.mainHeader) return;
   if (g.code === NULL) {
     programLogicError("Should have quit before now if no code file");
   }
 
-  // Check that the code and header have the same package name...
   if (g.code.packageName !== hdr.packageName) {
     error(
       g.code,
@@ -352,7 +317,6 @@ export function buildPackageMapping(hdr: Header): void {
     error2(hdr, "Here is the name used in the header file");
   }
 
-  // Run though the const's and add them to this header...
   for (let con: ConstDecl = g.code.consts; con; con = nextCon) {
     nextCon = con.next;
     const oldDef: AstNode = hdr.packageMapping.find(con.id);
@@ -363,12 +327,10 @@ export function buildPackageMapping(hdr: Header): void {
       addToPackage(hdr, con.id, con);
     }
     con.isPrivate = 1;
-    // Add this constant to mainHeader's constList...
     con.next = hdr.consts;
     hdr.consts = con;
   }
 
-  // Run though the errorDecl's and add them to this header...
   for (
     let errorDecl: ErrorDecl = g.code.errors;
     errorDecl;
@@ -385,12 +347,10 @@ export function buildPackageMapping(hdr: Header): void {
     } else {
       hdr.errorMapping.enter(errorDecl.id, errorDecl);
     }
-    // Add this errorDecl to mainHeader's "errors" list...
     errorDecl.next = hdr.errors;
     hdr.errors = errorDecl;
   }
 
-  // Run though the globals and add them to this header...
   let lastGlobal: Global = hdr.globals;
   if (lastGlobal) {
     while (lastGlobal.next) {
@@ -407,7 +367,6 @@ export function buildPackageMapping(hdr: Header): void {
       addToPackage(hdr, global.id, global);
     }
     global.isPrivate = 1;
-    // Add this global to the end of the mainHeader's global list...
     if (lastGlobal) {
       lastGlobal.next = global;
     } else {
@@ -417,7 +376,6 @@ export function buildPackageMapping(hdr: Header): void {
     global.next = NULL;
   }
 
-  // Run though the typeDef's and add them to this header...
   for (let typeDef: TypeDef = g.code.typeDefs; typeDef; typeDef = nextTypeDef) {
     nextTypeDef = typeDef.next;
     const oldDef: AstNode = hdr.packageMapping.find(typeDef.id);
@@ -427,12 +385,10 @@ export function buildPackageMapping(hdr: Header): void {
     } else {
       addToPackage(hdr, typeDef.id, typeDef);
     }
-    // Add this typeDef to mainHeader's typeDef List...
     typeDef.next = hdr.typeDefs;
     hdr.typeDefs = typeDef;
   }
 
-  // Run though the functions and add match them to their prototypes...
   for (let fun: FunctionDef = g.code.functions; fun; fun = fun.next) {
     let proto = hdr.packageMapping.find(fun.id) as FunctionProto;
     if (proto) {
@@ -456,13 +412,11 @@ export function buildPackageMapping(hdr: Header): void {
           );
           error2(proto, "Here is a matching prototype from other package");
         } else {
-          // Link this function to its prototype...
           proto.myFunction = fun;
           fun.myProto = proto;
         }
       }
     } else {
-      // Create a new prototype and link it to this function...
       proto = new FunctionProto();
       proto.positionAt(fun);
       proto.id = fun.id;
@@ -477,7 +431,6 @@ export function buildPackageMapping(hdr: Header): void {
       addToPackage(hdr, proto.id, proto);
     }
   }
-  // Make sure all prototypes have functions...
   for (
     let proto: FunctionProto = hdr.functionProtos;
     proto;
@@ -489,10 +442,8 @@ export function buildPackageMapping(hdr: Header): void {
       }
     }
   }
-  // Move all functions into the header...
   hdr.functions = g.code.functions;
 
-  // Run though the interface's and add them to this header...
   for (let inter: Interface = g.code.interfaces; inter; inter = nextInterface) {
     nextInterface = inter.next;
     const oldDef: AstNode = hdr.packageMapping.find(inter.id);
@@ -503,12 +454,10 @@ export function buildPackageMapping(hdr: Header): void {
       addToPackage(hdr, inter.id, inter);
       inter.isPrivate = 1;
     }
-    // Add this interface to mainHeader's interface List...
     inter.next = hdr.interfaces;
     hdr.interfaces = inter;
   }
 
-  // Run though the classes and add them to this header...
   for (let cl: ClassDef = g.code.classes; cl; cl = nextClass) {
     nextClass = cl.next;
     const oldDef: AstNode = hdr.packageMapping.find(cl.id);
@@ -519,19 +468,15 @@ export function buildPackageMapping(hdr: Header): void {
       addToPackage(hdr, cl.id, cl);
       cl.isPrivate = 1;
     }
-    // Add this class to mainHeader's class List...
     cl.next = hdr.classes;
     hdr.classes = cl;
   }
 
-  // Run though the behaviors and add their methods to the
-  // corresponding classes...
   const behaviorMapping: Mapping<string, AstNode> = new Mapping<
     string,
     AstNode
   >(NULL);
   for (let behav: Behavior = g.code.behaviors; behav; behav = behav.next) {
-    // Make sure their is a corresponding class...
     const cl = hdr.packageMapping.find(behav.id) as ClassDef;
     if (cl) {
       if (cl.op !== Op.CLASS_DEF) {
@@ -541,13 +486,11 @@ export function buildPackageMapping(hdr: Header): void {
           "Here is another item with the same name which is not a class"
         );
       } else {
-        // Make sure this behavior does not occur more than once...
         const oldDef: AstNode = behaviorMapping.find(behav.id);
         if (oldDef) {
           error(behav, "There must not be multiple behaviors for any class");
           error2(oldDef, "Here is another behavior for this class");
         } else {
-          // Make a note of this behavior and add its methods to the class...
           behaviorMapping.enter(behav.id, behav);
           if (primitiveSymbolOf(behav.id)) {
             error(
@@ -556,7 +499,6 @@ export function buildPackageMapping(hdr: Header): void {
             );
           }
           cl.methods = behav.methods;
-          // Set all methods to point to their "owning" class...
           for (let meth: Method = cl.methods; meth; meth = meth.next) {
             meth.myClass = cl;
           }
@@ -568,10 +510,6 @@ export function buildPackageMapping(hdr: Header): void {
   }
 }
 
-// addToPackage (hdr, id, item)
-//
-// This routine adds this item to the packageMapping in this header.
-//
 export function addToPackage(hdr: Header, id: string, item: AstNode): void {
   hdr.packageMapping.enter(id, item);
   if (primitiveSymbolOf(id)) {
@@ -582,29 +520,23 @@ export function addToPackage(hdr: Header, id: string, item: AstNode): void {
   }
 }
 
-// topoProcessInterfaces (hdr)
-//
-// Run through all interfaces in this package.  Reorder the interface
-// list so that all interfaces come after interfaces they use.  Also set
-// the myDef field for every "typeArg" encountered.
-//
+/**
+ * Orders the interfaces so that each comes after the ones it extends, and sets
+ * the "myDef" of those.
+ */
 export function topoProcessInterfaces(hdr: Header): void {
   let next: Interface;
 
-  // Run through all interfaces and set their "myHeader" field.
   for (let inter: Interface = hdr.interfaces; inter; inter = inter.next) {
     inter.myHeader = hdr;
   }
 
-  // Run through all interfaces in this hdr and call topoProcessOneInterface on each.
   g.tempInterList = NULL;
   for (let inter: Interface = hdr.interfaces; inter; inter = inter.next) {
     topoProcessOneInterface(inter);
   }
 
-  // The tempInterList now contains all the interfaces, in order.  Go through it.
-  // For each interface, if it is in this header, put it on our "interfaces" list.
-  // The order will be reversed.
+  // The list is in reverse order, and includes interfaces of other packages.
   hdr.interfaces = NULL;
   for (let inter: Interface = g.tempInterList; inter; inter = next) {
     next = inter.tempNext;
@@ -616,17 +548,10 @@ export function topoProcessInterfaces(hdr: Header): void {
   }
 }
 
-// topoProcessOneInterface (inter)
-//
-// Mark this interface as "in process".  Then call self recursively to process
-// all super-interfaces.  Finally mark this interface as "done" and add it to
-// the growing list of interfaces.  Also check for cycles.
-//
+/** Adds the interfaces this one extends to the list, then this one. */
 export function topoProcessOneInterface(inter: Interface): void {
-  // This interface may have been done earlier in the topoProcessing...
   if (inter.mark === 2) return;
 
-  // Check for circularity...
   if (inter.mark === 1) {
     error(
       inter,
@@ -635,10 +560,8 @@ export function topoProcessOneInterface(inter: Interface): void {
     return;
   }
 
-  // Set mark to "processing"...
   inter.mark = 1;
 
-  // Process all super-interfaces first...
   for (let typeArg: TypeArg = inter.extends; typeArg; typeArg = typeArg.next) {
     const namedType = typeArg.type as NamedType;
     if (namedType === NULL || namedType.op !== Op.NAMED_TYPE) {
@@ -662,37 +585,29 @@ export function topoProcessOneInterface(inter: Interface): void {
     }
   }
 
-  // Set mark to "done"...
   inter.mark = 2;
 
-  // Put this one on the tempInterList...
   inter.tempNext = g.tempInterList;
   g.tempInterList = inter;
 }
 
-// topoProcessClasses (hdr)
-//
-// Run through all classes in this package.  Reorder the class
-// list so that all classes come after their superclass.  Also set
-// the myDef fields in the superclass and implements "namedType"s encountered.
-//
+/**
+ * Orders the classes so that each comes after its superclass, and sets the
+ * "myDef" of the superclass and of the interfaces it implements.
+ */
 export function topoProcessClasses(hdr: Header): void {
   let next: ClassDef;
 
-  // Run through all classes and set their "myHeader" field.
   for (let cl: ClassDef = hdr.classes; cl; cl = cl.next) {
     cl.myHeader = hdr;
   }
 
-  // Run through all classes in this hdr and call topoProcessOneClass on each.
   g.tempClassList = NULL;
   for (let cl: ClassDef = hdr.classes; cl; cl = cl.next) {
     topoProcessOneClass(cl);
   }
 
-  // The tempClassList now contains all the classes, in order.  Go through it.
-  // For each class, if it is in this header, put it on our "classes" list.
-  // The order will be reversed.
+  // The list is in reverse order, and includes classes of other packages.
   hdr.classes = NULL;
   for (let cl: ClassDef = g.tempClassList; cl; cl = next) {
     next = cl.tempNext;
@@ -704,17 +619,10 @@ export function topoProcessClasses(hdr: Header): void {
   }
 }
 
-// topoProcessOneClass (cl)
-//
-// Mark this class as "in process".  Then call self recursively to process
-// the super-class.  Finally mark this class as "done" and add it to
-// the growing list of classes.  Also check for cycles.
-//
+/** Adds the superclass of this one to the list, then this one. */
 export function topoProcessOneClass(cl: ClassDef): void {
-  // This class may have been done earlier in the topoProcessing...
   if (cl.mark === 2) return;
 
-  // Check for circularity...
   if (cl.mark === 1) {
     error(
       cl,
@@ -723,10 +631,8 @@ export function topoProcessOneClass(cl: ClassDef): void {
     return;
   }
 
-  // Set mark to "processing"...
   cl.mark = 1;
 
-  // Process the superclass first...
   if (cl.superclass !== NULL) {
     const superclass = cl.myHeader.packageMapping.find(
       cl.superclass.id
@@ -744,7 +650,6 @@ export function topoProcessOneClass(cl: ClassDef): void {
     }
   }
 
-  // Run through all the interfaces this class implements and set "myDef"...
   for (let typeArg: TypeArg = cl.implements; typeArg; typeArg = typeArg.next) {
     const namedType = typeArg.type as NamedType;
     if (namedType === NULL || namedType.op !== Op.NAMED_TYPE) {
@@ -767,10 +672,8 @@ export function topoProcessOneClass(cl: ClassDef): void {
     }
   }
 
-  // Set mark to "done"...
   cl.mark = 2;
 
-  // Put this one on the tempClassList...
   cl.tempNext = g.tempClassList;
   g.tempClassList = cl;
 }

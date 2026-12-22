@@ -45,7 +45,7 @@ export interface SourceFile {
   readonly bytes: string;
 }
 
-const MAX_STR_LEN = 2000; // Strings and IDs are limited to 2000 chars.
+const MAX_STR_LEN = 2000;
 const MAX_INPUT_FILES = 255;
 const MAX_LINE = 65535;
 const MAX_CHAR_POS = 255;
@@ -173,7 +173,6 @@ const ESCAPES = new Map<number, number>([
   [code("\\"), code("\\")],
 ]);
 
-// Position in the file being scanned.
 let bytes = "";
 let offset = 0;
 let fileIndex = -1;
@@ -243,7 +242,7 @@ export function tokenize(name: string, text: string): Token[] {
   return tokens;
 }
 
-/** Advances to the next token.  At EOF, all the tokens will be EOF. */
+/** At EOF, all the tokens will be EOF. */
 export function scan(): void {
   g.tokenMinusOne = g.token;
   g.token = g.token2;
@@ -607,10 +606,7 @@ function scanHex(): Op {
   return Op.INT_CONST;
 }
 
-/**
- * Called after a back-slash.  Reads whatever follows and returns the
- * character, or '?' after reporting a problem.
- */
+/** Reads the rest of an escape; returns '?' after reporting a problem. */
 function scanEscape(): number {
   const PROBLEM = 63;
   const ch2 = getNextChar();
