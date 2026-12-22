@@ -535,12 +535,8 @@ test("the answers for a Blitz file are from that file, as it is now", () => {
     ask("symbols").map(({ name }) => name),
     ["main"]
   );
-  const word = ask("completion", 3, 4).find(({ label }) => label === ".word");
-  const { inserting } = word.range;
-  assert.deepEqual(
-    [inserting.start.character, inserting.end.character],
-    [1, 4]
-  );
+  const labels = ask("completion", 3, 4).map(({ label }) => label);
+  assert.ok(labels.includes(".word"));
   editor.close(a);
   editor.close(b);
 });

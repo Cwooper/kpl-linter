@@ -747,14 +747,38 @@ test("the outline has the labels with what belongs to them", () => {
   ]);
 });
 
+test("a label at the end of a segment is like the others in it", () => {
+  const text =
+    "\t.text\nf:\tret\nend:\n\t.data\n\t.byte\t1\nstop:\n\t.text\n\tret\n";
+  assert.deepEqual(
+    outlineOf(new Analysis(text)).map(({ name, kind }) => [name, kind]),
+    [
+      ["f", "code"],
+      ["end", "code"],
+      ["stop", "data"],
+    ]
+  );
+});
+
+test("the comment of a name is without the lines around a heading", () => {
+  const comment = (line) =>
+    hoverAt(new Analysis(`${line}\nx = 1\n`), line.length + 1).text;
+  assert.equal(comment("! ---- Size -- of a page ===="), "Size -- of a page");
+  assert.equal(comment("!!  Size -"), "Size -");
+  assert.equal(comment("! ========"), "");
+  const start = performance.now();
+  const spaces = " ".repeat(200000);
+  assert.equal(comment(`! a${spaces}b`), `a${spaces}b`);
+  assert.ok(performance.now() - start < 1000);
+});
+
 test("completion offers what fits at the cursor", () => {
-  const offered = (line) => {
+  const names = (line) => {
     const text = `${NAMES}${line}\n`;
     const offset = text.indexOf("|", NAMES.length);
     const analysis = new Analysis(text.replace("|", ""));
-    return completionsAt(analysis, offset);
+    return completionsAt(analysis, offset).map(({ name }) => name);
   };
-  const names = (line) => offered(line).items.map(({ name }) => name);
   const registers = Array.from({ length: 16 }, (_, i) => `r${i}`);
   const defined = ["print", "main", "SIZE", "text", "again"];
 
@@ -781,11 +805,15 @@ test("completion offers what fits at the cursor", () => {
     assert.deepEqual(names(nothing), [], nothing);
   }
 
-  const { typed, replaced } = offered("\t.wo|rd");
-  assert.deepEqual(
-    [typed.end - typed.start, replaced.end - replaced.start],
-    [3, 5]
-  );
+  const inBss = [
+    ...[".text", ".data", ".bss", ".export", ".import", ".align", ".skip"],
+  ];
+  assert.deepEqual(names("\t.bss\n|"), inBss);
+  assert.deepEqual(names("\t.bss\n\t.sk|"), inBss);
+  assert.deepEqual(names("\t.bss\nx: |"), [".skip"]);
+  assert.deepEqual(names("\t.bss\n\t.skip |"), defined);
+  assert.ok(names("\t.bss\n\t.text\n|").includes("add"));
+  assert.ok(names("|\n\t.bss").includes("add"));
 });
 
 test("the op-codes that are highlighted are those there are", () => {

@@ -8,6 +8,7 @@ import {
   outlineOf,
 } from "../parsers/blitz/features";
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
+import { asMarkdown } from "./hoverText";
 
 const COMPLETION_KINDS: Record<Completion["kind"], vscode.CompletionItemKind> =
   {
@@ -41,8 +42,7 @@ export class BlitzHoverProvider implements vscode.HoverProvider {
     content.appendCodeblock(info.code, "blitz-asm");
     content.appendMarkdown(`*${info.kind}*`);
     if (info.text) {
-      content.appendMarkdown("\n\n");
-      content.appendText(info.text);
+      content.appendMarkdown(`\n\n${asMarkdown(info.text)}`);
     }
     return new vscode.Hover(content, rangeOf(document, info.span));
   }
@@ -94,17 +94,11 @@ export class BlitzCompletionProvider implements vscode.CompletionItemProvider {
       return [];
     }
     const offset = document.offsetAt(position);
-    const { typed, replaced, items } = completionsAt(analysis, offset);
-    // The editor's own idea of a word leaves out a period that is alone.
-    const range = {
-      inserting: rangeOf(document, typed),
-      replacing: rangeOf(document, replaced),
-    };
-    return items.map(({ name, kind, detail, text }, i) => {
+    return completionsAt(analysis, offset).map((completion, i) => {
+      const { name, kind, detail, text } = completion;
       const item = new vscode.CompletionItem(name, COMPLETION_KINDS[kind]);
       item.detail = detail;
       item.documentation = text;
-      item.range = range;
       item.sortText = String(i).padStart(6, "0");
       return item;
     });

@@ -1,5 +1,5 @@
 import { Analysis, firstIndex } from "./analysis";
-import type { AsmSymbol } from "./assembler/expressions";
+import type { AsmSymbol, Segment } from "./assembler/expressions";
 import type { Token, TokenKind } from "./assembler/lexer";
 import {
   FLOAT_REGISTERS,
@@ -90,7 +90,7 @@ function describeOperation({ name, kind, shape, description }: Operation) {
 }
 
 const SPECIAL_REGISTERS = new Map([
-  ["r0", "Always 0; an instruction that puts a value into it has no effect."],
+  ["r0", "Always 0; a value that is put into it is lost."],
   ["r14", "The frame pointer, in the code of the KPL compiler."],
   ["r15", "The stack pointer, which push, pop, call, and ret use."],
 ]);
@@ -173,13 +173,22 @@ function commentOf(statement: Statement, analysis: Analysis): string {
 function withoutMarks(lines: string[]): string {
   return lines
     .map((line) =>
-      line
-        .replace(/^!+[ \t]?/, "")
-        .replace(/^\s*[=*-]{3,}\s*|\s*[=*-]{3,}\s*$/g, "")
-        .trimEnd()
+      withoutLineAtEnd(
+        line.replace(/^!+[ \t]?/, "").replace(/^\s*[=*-]{3,}\s*/, "")
+      )
     )
     .join("\n")
     .trim();
+}
+
+/** Not a regular expression, which would try every space of a long run. */
+function withoutLineAtEnd(line: string): string {
+  const text = line.trimEnd();
+  let end = text.length;
+  while (end > 0 && "=*-".includes(text[end - 1])) {
+    end--;
+  }
+  return text.length - end < 3 ? text : text.slice(0, end).trimEnd();
 }
 
 // ------------------------------------------------------------ Definition
@@ -216,24 +225,26 @@ export interface OutlineItem {
   readonly nameSpan: Span;
 }
 
+const SEGMENTS = new Set([".text", ".data", ".bss"]);
+
 export function outlineOf(analysis: Analysis): OutlineItem[] {
   const { statements } = analysis.assembly;
   const items: OutlineItem[] = [];
-  /** Up to the next label or segment. */
+  // Of what is up to the next label or segment.
   let end = 0;
-  let kind: OutlineItem["kind"] = "code";
+  let kind: OutlineItem["kind"] | undefined;
   for (let i = statements.length - 1; i >= 0; i--) {
     const { token, operation, segment, ...statement } = statements[i];
-    const isSegment = [".text", ".data", ".bss"].includes(
-      operation?.name ?? ""
-    );
+    const isSegment = SEGMENTS.has(operation?.name ?? "");
     if (statement.kind === "equate" || statement.kind === "label") {
       const isLabel = statement.kind === "label";
       const { start } = statement;
       items.push({
         name: token.text,
         detail: isLabel ? segment ?? "" : equal(statement, analysis),
-        kind: isLabel ? kind : "constant",
+        kind: !isLabel
+          ? "constant"
+          : kind ?? (segment === ".text" ? "code" : "data"),
         span: toEditor(analysis, {
           start,
           end: isLabel ? Math.max(end, statement.end) : statement.end,
@@ -243,7 +254,10 @@ export function outlineOf(analysis: Analysis): OutlineItem[] {
     } else if (operation && !isSegment) {
       kind = operation.kind === "directive" ? "data" : "code";
     }
-    if (statement.kind === "label" || isSegment) {
+    if (isSegment) {
+      kind = undefined;
+      end = 0;
+    } else if (statement.kind === "label") {
       end = 0;
     } else {
       end = Math.max(end, statement.end);
@@ -269,15 +283,11 @@ export interface Completion {
   readonly text: string;
 }
 
-export interface Completions {
-  /** The word that is there already, up to the cursor and all of it. */
-  readonly typed: Span;
-  readonly replaced: Span;
-  readonly items: readonly Completion[];
-}
-
 /** What can be at an offset, or go on from there. */
-export function completionsAt(analysis: Analysis, offset: number): Completions {
+export function completionsAt(
+  analysis: Analysis,
+  offset: number
+): Completion[] {
   const { source, tokens, assembly } = analysis;
   const at = source.byteOffsetOf(offset);
   // The first token that is not all before the cursor.
@@ -285,8 +295,6 @@ export function completionsAt(analysis: Analysis, offset: number): Completions {
   const touched = tokens[i].start < at ? tokens[i] : undefined;
   const isWord = touched && WORDS.has(touched.kind);
   const word = isWord && touched.kind !== "integer" ? touched : undefined;
-  const typed = { start: word?.start ?? at, end: at };
-  const none = { typed: toEditor(analysis, typed), items: [] };
   const comment = assembly.comments.length
     ? assembly.comments[firstIndex(assembly.comments, ({ end }) => end >= at)]
     : undefined;
@@ -294,7 +302,7 @@ export function completionsAt(analysis: Analysis, offset: number): Completions {
   const isInLiteral =
     touched && !word && ["integer", "real", "string"].includes(touched.kind);
   if (isInComment || isInLiteral) {
-    return { ...none, replaced: none.typed };
+    return [];
   }
   // A token that ends at the cursor, such as a comma, is before it.
   const next = touched && !word ? i + 1 : i;
@@ -302,24 +310,39 @@ export function completionsAt(analysis: Analysis, offset: number): Completions {
   while (first > 0 && tokens[first - 1].kind !== "endOfLine") {
     first--;
   }
-  return {
-    ...none,
-    replaced: toEditor(analysis, word ?? typed),
-    items: itemsAfter(tokens.slice(first, next), analysis, word),
-  };
+  const before = tokens.slice(first, next);
+  const segment = segmentAt(analysis, before[0]?.start ?? at);
+  return itemsAfter(before, analysis, word, segment);
+}
+
+const IN_BSS = new Set([
+  ...[...SEGMENTS, ".skip", ".align", ".import", ".export"],
+]);
+
+/** The segment that a new statement would be in. */
+function segmentAt(
+  { assembly: { statements } }: Analysis,
+  start: number
+): Segment | undefined {
+  const i = firstIndex(statements, (statement) => statement.start >= start);
+  return statements[i]?.start < start
+    ? statements[i].segment
+    : statements[i - 1]?.segment;
 }
 
 /** What can come after the tokens at the start of a line. */
 function itemsAfter(
   before: readonly Token[],
   analysis: Analysis,
-  word: Token | undefined
+  word: Token | undefined,
+  segment: Segment | undefined
 ): Completion[] {
   const hasLabel = before[0]?.kind === "name" && before[1]?.kind === ":";
   const [operation, ...written] = hasLabel ? before.slice(2) : before;
   if (!operation) {
     return [...OPERATIONS.values()]
       .filter(({ name }) => !hasLabel || !NO_LABEL.has(name))
+      .filter(({ name }) => segment !== ".bss" || IN_BSS.has(name))
       .map(operationItem);
   }
   // The word at the cursor is not a name to offer, unless it is elsewhere too.
