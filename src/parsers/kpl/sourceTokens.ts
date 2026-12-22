@@ -32,8 +32,6 @@ export const OPENERS = new Map(
   [...ENDS.values()].map(({ end, opener }) => [end, opener])
 );
 
-const CLOSERS = new Set([...ENDS.values()].map(({ end }) => end));
-
 /** Before "function" when it is a type and has no "endFunction". */
 const BEFORE_FUNCTION_TYPE = new Set([Op.TO, Op.OF, Op.COLON, Op.RETURNS]);
 
@@ -75,7 +73,8 @@ export class SourceTokens {
   private blocks: (Block | undefined)[] | undefined;
 
   /**
-   * "text" has one character per byte, as the compiler counts them.
+   * "text" is ASCII.  A caller replaces any other characters so that the
+   * offsets are the ones it needs: in bytes, or as in the editor.
    * "functionTypes" are the offsets of the words "function" that are types; it
    * takes a parser to know them all.
    */
@@ -147,6 +146,13 @@ export class SourceTokens {
   private findBlocks(): (Block | undefined)[] {
     const blocks: (Block | undefined)[] = [undefined];
     let open: Block | undefined;
+    /** How many blocks each token would end, to not look for one in vain. */
+    const waiting = new Map<Op | undefined, number>();
+    const count = (block: Block, by: 1 | -1) => {
+      const end = ENDS.get(block.token.type)?.end;
+      waiting.set(end, (waiting.get(end) ?? 0) + by);
+      return end;
+    };
     this.tokens.forEach((token, at) => {
       const { type } = token;
       const ends = ENDS.get(type);
@@ -156,18 +162,21 @@ export class SourceTokens {
           [Op.CLASS, Op.INTERFACE, Op.BEHAVIOR].includes(type)
         ) {
           open = undefined; // It cannot be inside of anything.
+          waiting.clear();
         } else if (type === Op.METHOD) {
           while (open && open.token.type !== Op.BEHAVIOR) {
+            count(open, -1);
             open = open.outer;
           }
         }
         open = { token, closer: ends.closer, at, outer: open };
-      } else if (CLOSERS.has(type)) {
-        let closed = open;
-        while (closed && ENDS.get(closed.token.type)?.end !== type) {
-          closed = closed.outer;
+        count(open, 1);
+      } else if (waiting.get(type)) {
+        let ended: Op | undefined;
+        while (open && ended !== type) {
+          ended = count(open, -1);
+          open = open.outer;
         }
-        open = closed ? closed.outer : open;
       }
       blocks.push(open);
     });

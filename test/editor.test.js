@@ -528,7 +528,10 @@ test("a file full of errors does not hold up the editor", () => {
   assert.ok(timed("\0\n".repeat(5000)) < 1000);
   assert.ok(timed(`a = "\n${"\t\ta\n".repeat(5000)}`) < 1000);
 
-  const nested = new SourceTokens("T.k", "if a + b > c\n".repeat(20000));
+  const nested = new SourceTokens(
+    "T.k",
+    "if a + b > c\n".repeat(20000) + "endWhile\n".repeat(20000)
+  );
   const start = performance.now();
   assert.equal(nested.openBlocks(nested.tokens.length).length, 20000);
   assert.ok(performance.now() - start < 500);
