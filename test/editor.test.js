@@ -601,6 +601,24 @@ test("separate mistakes are all shown", () => {
   }
 });
 
+test("separate mistakes show whatever is between them", () => {
+  const correct = "var f: ptr to function () = function () endFunction\n f ()";
+  const bodies = Array.from({ length: 24 }, () => correct);
+  bodies[4] = "return = 1";
+  bodies[5] = "var x: int\n if x == 1 x = 2";
+  bodies[13] = "while true endIf";
+  // The compiler takes an operator for a name once it is in a string.
+  bodies[9] = 'var s: ptr to array of char = "@@"\n s = s';
+  bodies[17] = "var i: int\n i = 1 @@ 2";
+  bodies[23] = "return )";
+  const code = bodies.map((body, i) => `function f${i} () ${body} endFunction`);
+  const text = `code Zoo\n${code.join("\n-- between\n")}\nendCode\n`;
+  const found = diagnosticsOf(analyze({ ...ZOO, "Zoo.k": text }))
+    .filter(({ span }) => span.file === "Zoo.k")
+    .map(({ span }) => /.*function f(\d+) /s.exec(text.slice(0, span.end))[1]);
+  assert.deepEqual(found, ["4", "5", "13", "17", "23"]);
+});
+
 // Each of these alone, as [file, from, to].  They are in different places and
 // not about the same names, so none is the result of another.  The names that
 // they add are not close to each other.
