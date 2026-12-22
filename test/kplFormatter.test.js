@@ -2,7 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { applyEdits, formatKpl } = require("../out/formatters/kplFormatter");
+const { applyEdits } = require("../out/formatters/edits");
+const { formatKpl } = require("../out/formatters/kplFormatter");
 const { compile } = require("../out/parsers/kpl/compiler/compiler");
 const {
   BLOCK_STATEMENTS,
