@@ -214,7 +214,6 @@ export function checkForPrimitive3(
         sendExpr.primitiveSymbol = PRIMITIVE_D_OP;
         return g.basicBoolType;
         //    Implicit ptr->int coercion is no longer allowed...
-        //          error (sendExpr, "Comparing ints to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this");
       } else {
         error(
           sendExpr,
@@ -223,7 +222,6 @@ export function checkForPrimitive3(
         return g.basicBoolType;
       }
     } else if (isPtrType(recvrType)) {
-      //          error (sendExpr, "Comparing ptrs to ints is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this");
       //      } else
       if (isPtrType(t2)) {
         if (g.safe) {
@@ -376,7 +374,6 @@ export function checkForPrimitive5(
         sendExpr.primitiveSymbol = PRIMITIVE_D_OP;
         return g.basicBoolType;
         //    Implicit int->ptr coercion is no longer allowed
-        //          error (sendExpr, "Comparing ints to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this");
       } else if (isTypeOfNullType(t2)) {
         sendExpr.argList.expr = insertZero(sendExpr.argList.expr);
         sendExpr.primitiveSymbol = PRIMITIVE_I_OP;
@@ -443,7 +440,6 @@ export function checkForPrimitive5(
         sendExpr.primitiveSymbol = PRIMITIVE_B_OP;
         return g.basicBoolType;
         //    Implicit int->ptr coercion is no longer allowed
-        //          error (sendExpr, "Comparing ints to ptrs is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this");
       } else if (isPtrType(t2)) {
         sendExpr.primitiveSymbol = PRIMITIVE_I_OP;
         return g.basicBoolType;

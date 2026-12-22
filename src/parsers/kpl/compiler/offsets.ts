@@ -167,18 +167,10 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(header.closures, wantPrinting);
       assignOffsets2(header.interfaces, wantPrinting);
       assignOffsets2(header.classes, wantPrinting);
-      // assignOffsets2 (header->next, wantPrinting);
       return;
     }
 
     //    case CODE:
-    //      assignOffsets2 (code->consts, wantPrinting);
-    //      assignOffsets2 (code->globals, wantPrinting);
-    //      assignOffsets2 (code->typeDefs, wantPrinting);
-    //      assignOffsets2 (code->functions, wantPrinting);
-    //      assignOffsets2 (code->interfaces, wantPrinting);
-    //      assignOffsets2 (code->classes, wantPrinting);
-    //      assignOffsets2 (code->behaviors, wantPrinting);
 
     case Op.USES: {
       const uses = node as Uses;
@@ -211,7 +203,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(cl.typeParms, wantPrinting);
       assignOffsets2(cl.implements, wantPrinting);
       assignOffsets2(cl.superclass, wantPrinting);
-      //      assignOffsets2 (cl->renamings, wantPrinting);
       assignOffsets2(cl.fields, wantPrinting);
       assignOffsets2(cl.methodProtos, wantPrinting);
       assignOffsets2(cl.methods, wantPrinting);
@@ -220,8 +211,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     }
 
     //    case BEHAVIOR:
-    //      assignOffsets2 (behavior->methods, wantPrinting);
-    //      assignOffsets2 (behavior->next, wantPrinting);
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
@@ -528,8 +517,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
       assignOffsets2(cat.parmList, wantPrinting);
 
       // Assign offsets to the parameters...
-      //    printString (stdout, cat->id);
-      //               extractFilename (cat->tokn),
       assignOffsetsInParmList(cat.parmList, wantPrinting, 0); // starting offset = 0
 
       assignOffsets2(cat.stmts, wantPrinting);
@@ -639,7 +626,6 @@ export function assignOffsets2(node: AstNode, wantPrinting: number): void {
     case Op.CLOSURE_EXPR: {
       const closureExpr = node as ClosureExpr;
       // Skip this, since we'll walk the function when we do header->closures...
-      // assignOffsets2 (closureExpr->function, wantPrinting);
       return;
     }
 
@@ -730,8 +716,6 @@ export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
   // If we have not already done this class...
   if (cl.sizeInBytes !== -1) return;
 
-  // printString (stdout, cl->id);
-
   // Initialize "nextOffset"...
   let nextOffset: number = STARTING_CLASS_OFFSET;
 
@@ -760,8 +744,6 @@ export function assignOffsetsInClass(cl: ClassDef, wantPrinting: number): void {
       break;
     }
     nextOffset = nextOffset + incr;
-
-    // printString (stdout, classField->id);
   }
 
   // Fill in the size of this class...
@@ -1188,7 +1170,6 @@ export function sizeInBytesOfWhole(
       // Pad to a multiple of 4...
       const padding: number = 3 - ((size + 3) % 4);
       size += padding;
-      //           size-padding, padding, size);
       arrayType.sizeInBytes = size;
       arrayType.sizeOfElements = elementSize;
       g.changed = true;

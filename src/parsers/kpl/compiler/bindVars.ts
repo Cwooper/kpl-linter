@@ -130,20 +130,12 @@ export function bindVarNames(
       bindVarNames(header.closures, header.packageMapping);
       bindVarNames(header.interfaces, header.packageMapping);
       bindVarNames(header.classes, header.packageMapping);
-      // bindVarNames (header->next, varMapping);
       return;
     }
 
     case Op.CODE: {
       const code = node as Code;
       // All this stuff has been moved into the main header, and we'll do it there.
-      // bindVarNames (code->consts, varMapping);
-      // bindVarNames (code->globals, varMapping);
-      // bindVarNames (code->typeDefs, varMapping);
-      // bindVarNames (code->functions, varMapping);
-      // bindVarNames (code->interfaces, varMapping);
-      // bindVarNames (code->classes, varMapping);
-      // bindVarNames (code->behaviors, varMapping);
       return;
     }
 
@@ -204,8 +196,6 @@ export function bindVarNames(
 
     case Op.BEHAVIOR:
       // The methods have been moved into their classes and we'll do them there.
-      // bindVarNames (behavior->methods, varMapping);
-      // bindVarNames (behavior->next, varMapping);
       return;
 
     case Op.TYPE_DEF: {
@@ -747,7 +737,6 @@ export function bindVarNames(
       const def: AstNode = varMapping.find(callExpr.id);
       if (def === NULL) {
         // Ignore "undefined name" error here, since it could be a primitive...
-        // error (callExpr, "There is no function with this name (nor is there a variable with this name known at this point)");
       } else {
         if (
           def.op === Op.LOCAL ||
@@ -811,7 +800,6 @@ export function bindVarNames(
     case Op.CLOSURE_EXPR: {
       const closureExpr = node as ClosureExpr;
       // Skip this, since we'll walk the function when we do header->closures...
-      // bindVarNames (closureExpr->function, varMapping);
       return;
     }
 

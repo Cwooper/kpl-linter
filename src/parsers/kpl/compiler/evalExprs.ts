@@ -181,16 +181,16 @@ export function evalExprsIn(node: AstNode): AstNode {
   switch (node.op) {
     case Op.HEADER: {
       const header = node as Header;
-      let x: AstNode = evalExprsIn(header.uses);
-      x = evalExprsIn(header.consts);
-      x = evalExprsIn(header.errors);
-      x = evalExprsIn(header.globals);
-      x = evalExprsIn(header.typeDefs);
-      x = evalExprsIn(header.functionProtos);
-      x = evalExprsIn(header.functions);
-      x = evalExprsIn(header.closures);
-      x = evalExprsIn(header.interfaces);
-      x = evalExprsIn(header.classes);
+      evalExprsIn(header.uses);
+      evalExprsIn(header.consts);
+      evalExprsIn(header.errors);
+      evalExprsIn(header.globals);
+      evalExprsIn(header.typeDefs);
+      evalExprsIn(header.functionProtos);
+      evalExprsIn(header.functions);
+      evalExprsIn(header.closures);
+      evalExprsIn(header.interfaces);
+      evalExprsIn(header.classes);
       return node;
     }
 
@@ -198,35 +198,35 @@ export function evalExprsIn(node: AstNode): AstNode {
 
     case Op.USES: {
       const uses = node as Uses;
-      let x: AstNode = evalExprsIn(uses.renamings);
-      x = evalExprsIn(uses.next);
+      evalExprsIn(uses.renamings);
+      evalExprsIn(uses.next);
       return node;
     }
 
     case Op.RENAMING: {
       const renaming = node as Renaming;
-      const x: AstNode = evalExprsIn(renaming.next);
+      evalExprsIn(renaming.next);
       return node;
     }
 
     case Op.INTERFACE: {
       const inter = node as Interface;
-      let x: AstNode = evalExprsIn(inter.typeParms);
-      x = evalExprsIn(inter.extends);
-      x = evalExprsIn(inter.methodProtos);
-      x = evalExprsIn(inter.next);
+      evalExprsIn(inter.typeParms);
+      evalExprsIn(inter.extends);
+      evalExprsIn(inter.methodProtos);
+      evalExprsIn(inter.next);
       return node;
     }
 
     case Op.CLASS_DEF: {
       const cl = node as ClassDef;
-      let x: AstNode = evalExprsIn(cl.typeParms);
-      x = evalExprsIn(cl.implements);
-      x = evalExprsIn(cl.superclass);
-      x = evalExprsIn(cl.fields);
-      x = evalExprsIn(cl.methodProtos);
-      x = evalExprsIn(cl.methods);
-      x = evalExprsIn(cl.next);
+      evalExprsIn(cl.typeParms);
+      evalExprsIn(cl.implements);
+      evalExprsIn(cl.superclass);
+      evalExprsIn(cl.fields);
+      evalExprsIn(cl.methodProtos);
+      evalExprsIn(cl.methods);
+      evalExprsIn(cl.next);
       return node;
     }
 
@@ -234,72 +234,72 @@ export function evalExprsIn(node: AstNode): AstNode {
 
     case Op.TYPE_DEF: {
       const typeDef = node as TypeDef;
-      let x: AstNode = evalExprsIn(typeDef.type);
-      x = evalExprsIn(typeDef.next);
+      evalExprsIn(typeDef.type);
+      evalExprsIn(typeDef.next);
       return node;
     }
 
     case Op.CONST_DECL: {
       const constDecl = node as ConstDecl;
       constDecl.expr = evalExprsIn(constDecl.expr) as Expression;
-      const x: AstNode = evalExprsIn(constDecl.next);
+      evalExprsIn(constDecl.next);
       return node;
     }
 
     case Op.ERROR_DECL: {
       const errorDecl = node as ErrorDecl;
-      let x: AstNode = evalExprsIn(errorDecl.parmList);
-      x = evalExprsIn(errorDecl.next);
+      evalExprsIn(errorDecl.parmList);
+      evalExprsIn(errorDecl.next);
       return node;
     }
 
     case Op.FUNCTION_PROTO: {
       const functionProto = node as FunctionProto;
-      let x: AstNode = evalExprsIn(functionProto.parmList);
-      x = evalExprsIn(functionProto.retType);
-      x = evalExprsIn(functionProto.next);
+      evalExprsIn(functionProto.parmList);
+      evalExprsIn(functionProto.retType);
+      evalExprsIn(functionProto.next);
       return node;
     }
 
     case Op.FUNCTION: {
       const fun = node as FunctionDef;
-      let x: AstNode = evalExprsIn(fun.parmList);
-      x = evalExprsIn(fun.retType);
-      x = evalExprsIn(fun.locals);
-      x = evalExprsIn(fun.stmts);
-      x = evalExprsIn(fun.next);
+      evalExprsIn(fun.parmList);
+      evalExprsIn(fun.retType);
+      evalExprsIn(fun.locals);
+      evalExprsIn(fun.stmts);
+      evalExprsIn(fun.next);
       return node;
     }
 
     case Op.METHOD_PROTO: {
       const methodProto = node as MethodProto;
-      let x: AstNode = evalExprsIn(methodProto.parmList);
-      x = evalExprsIn(methodProto.retType);
-      x = evalExprsIn(methodProto.next);
+      evalExprsIn(methodProto.parmList);
+      evalExprsIn(methodProto.retType);
+      evalExprsIn(methodProto.next);
       return node;
     }
 
     case Op.METHOD: {
       const meth = node as Method;
-      let x: AstNode = evalExprsIn(meth.parmList);
-      x = evalExprsIn(meth.retType);
-      x = evalExprsIn(meth.locals);
-      x = evalExprsIn(meth.stmts);
-      x = evalExprsIn(meth.next);
+      evalExprsIn(meth.parmList);
+      evalExprsIn(meth.retType);
+      evalExprsIn(meth.locals);
+      evalExprsIn(meth.stmts);
+      evalExprsIn(meth.next);
       return node;
     }
 
     case Op.TYPE_PARM: {
       const typeParm = node as TypeParm;
-      let x: AstNode = evalExprsIn(typeParm.type);
-      x = evalExprsIn(typeParm.next);
+      evalExprsIn(typeParm.type);
+      evalExprsIn(typeParm.next);
       return node;
     }
 
     case Op.TYPE_ARG: {
       const typeArg = node as TypeArg;
-      let x: AstNode = evalExprsIn(typeArg.type);
-      x = evalExprsIn(typeArg.next);
+      evalExprsIn(typeArg.type);
+      evalExprsIn(typeArg.next);
       return node;
     }
 
@@ -340,42 +340,42 @@ export function evalExprsIn(node: AstNode): AstNode {
 
     case Op.PTR_TYPE: {
       const pType = node as PtrType;
-      const x: AstNode = evalExprsIn(pType.baseType);
+      evalExprsIn(pType.baseType);
       return node;
     }
 
     case Op.ARRAY_TYPE: {
       const aType = node as ArrayType;
       aType.sizeExpr = evalExprsIn(aType.sizeExpr) as Expression;
-      const x: AstNode = evalExprsIn(aType.baseType);
+      evalExprsIn(aType.baseType);
       return node;
     }
 
     case Op.RECORD_TYPE: {
       const rType = node as RecordType;
-      const x: AstNode = evalExprsIn(rType.fields);
+      evalExprsIn(rType.fields);
       return node;
     }
 
     case Op.FUNCTION_TYPE: {
       const fType = node as FunctionType;
-      let x: AstNode = evalExprsIn(fType.parmTypes);
-      x = evalExprsIn(fType.retType);
+      evalExprsIn(fType.parmTypes);
+      evalExprsIn(fType.retType);
       return node;
     }
 
     case Op.NAMED_TYPE: {
       const nType = node as NamedType;
-      const x: AstNode = evalExprsIn(nType.typeArgs);
+      evalExprsIn(nType.typeArgs);
       return node;
     }
 
     case Op.IF_STMT: {
       const ifStmt = node as IfStmt;
       ifStmt.expr = evalExprsIn(ifStmt.expr) as Expression;
-      let x: AstNode = evalExprsIn(ifStmt.thenStmts);
-      x = evalExprsIn(ifStmt.elseStmts);
-      x = evalExprsIn(ifStmt.next);
+      evalExprsIn(ifStmt.thenStmts);
+      evalExprsIn(ifStmt.elseStmts);
+      evalExprsIn(ifStmt.next);
       return node;
     }
 
@@ -383,7 +383,7 @@ export function evalExprsIn(node: AstNode): AstNode {
       const assignStmt = node as AssignStmt;
       assignStmt.lvalue = evalExprsIn(assignStmt.lvalue) as Expression;
       assignStmt.expr = evalExprsIn(assignStmt.expr) as Expression;
-      const x: AstNode = evalExprsIn(assignStmt.next);
+      evalExprsIn(assignStmt.next);
       return node;
     }
 
@@ -397,7 +397,7 @@ export function evalExprsIn(node: AstNode): AstNode {
         );
         callStmt.expr = NULL;
       }
-      const x: AstNode = evalExprsIn(callStmt.next);
+      evalExprsIn(callStmt.next);
       return node;
     }
 
@@ -417,42 +417,42 @@ export function evalExprsIn(node: AstNode): AstNode {
         );
         sendStmt.expr = NULL;
       }
-      const x: AstNode = evalExprsIn(sendStmt.next);
+      evalExprsIn(sendStmt.next);
       return node;
     }
 
     case Op.WHILE_STMT: {
       const whileStmt = node as WhileStmt;
       whileStmt.expr = evalExprsIn(whileStmt.expr) as Expression;
-      let x: AstNode = evalExprsIn(whileStmt.stmts);
-      x = evalExprsIn(whileStmt.next);
+      evalExprsIn(whileStmt.stmts);
+      evalExprsIn(whileStmt.next);
       return node;
     }
 
     case Op.DO_STMT: {
       const doStmt = node as DoStmt;
-      let x: AstNode = evalExprsIn(doStmt.stmts);
+      evalExprsIn(doStmt.stmts);
       doStmt.expr = evalExprsIn(doStmt.expr) as Expression;
-      x = evalExprsIn(doStmt.next);
+      evalExprsIn(doStmt.next);
       return node;
     }
 
     case Op.BREAK_STMT: {
       const breakStmt = node as BreakStmt;
-      const x: AstNode = evalExprsIn(breakStmt.next);
+      evalExprsIn(breakStmt.next);
       return node;
     }
 
     case Op.CONTINUE_STMT: {
       const continueStmt = node as ContinueStmt;
-      const x: AstNode = evalExprsIn(continueStmt.next);
+      evalExprsIn(continueStmt.next);
       return node;
     }
 
     case Op.RETURN_STMT: {
       const returnStmt = node as ReturnStmt;
       returnStmt.expr = evalExprsIn(returnStmt.expr) as Expression;
-      const x: AstNode = evalExprsIn(returnStmt.next);
+      evalExprsIn(returnStmt.next);
       return node;
     }
 
@@ -462,98 +462,98 @@ export function evalExprsIn(node: AstNode): AstNode {
       forStmt.expr1 = evalExprsIn(forStmt.expr1) as Expression;
       forStmt.expr2 = evalExprsIn(forStmt.expr2) as Expression;
       forStmt.expr3 = evalExprsIn(forStmt.expr3) as Expression;
-      let x: AstNode = evalExprsIn(forStmt.stmts);
-      x = evalExprsIn(forStmt.next);
+      evalExprsIn(forStmt.stmts);
+      evalExprsIn(forStmt.next);
       return node;
     }
 
     case Op.SWITCH_STMT: {
       const switchStmt = node as SwitchStmt;
       switchStmt.expr = evalExprsIn(switchStmt.expr) as Expression;
-      let x: AstNode = evalExprsIn(switchStmt.caseList);
-      x = evalExprsIn(switchStmt.defaultStmts);
-      x = evalExprsIn(switchStmt.next);
+      evalExprsIn(switchStmt.caseList);
+      evalExprsIn(switchStmt.defaultStmts);
+      evalExprsIn(switchStmt.next);
       return node;
     }
 
     case Op.TRY_STMT: {
       const tryStmt = node as TryStmt;
-      let x: AstNode = evalExprsIn(tryStmt.stmts);
-      x = evalExprsIn(tryStmt.catchList);
-      x = evalExprsIn(tryStmt.next);
+      evalExprsIn(tryStmt.stmts);
+      evalExprsIn(tryStmt.catchList);
+      evalExprsIn(tryStmt.next);
       return node;
     }
 
     case Op.THROW_STMT: {
       const throwStmt = node as ThrowStmt;
-      let x: AstNode = evalExprsIn(throwStmt.argList);
-      x = evalExprsIn(throwStmt.next);
+      evalExprsIn(throwStmt.argList);
+      evalExprsIn(throwStmt.next);
       return node;
     }
 
     case Op.FREE_STMT: {
       const freeStmt = node as FreeStmt;
       freeStmt.expr = evalExprsIn(freeStmt.expr) as Expression;
-      const x: AstNode = evalExprsIn(freeStmt.next);
+      evalExprsIn(freeStmt.next);
       return node;
     }
 
     case Op.DEBUG_STMT: {
       const debugStmt = node as DebugStmt;
-      const x: AstNode = evalExprsIn(debugStmt.next);
+      evalExprsIn(debugStmt.next);
       return node;
     }
 
     case Op.CASE: {
       const cas = node as Case;
       cas.expr = evalExprsIn(cas.expr) as Expression;
-      let x: AstNode = evalExprsIn(cas.stmts);
-      x = evalExprsIn(cas.next);
+      evalExprsIn(cas.stmts);
+      evalExprsIn(cas.next);
       return node;
     }
 
     case Op.CATCH: {
       const cat = node as Catch;
-      let x: AstNode = evalExprsIn(cat.parmList);
-      x = evalExprsIn(cat.stmts);
-      x = evalExprsIn(cat.next);
+      evalExprsIn(cat.parmList);
+      evalExprsIn(cat.stmts);
+      evalExprsIn(cat.next);
       return node;
     }
 
     case Op.GLOBAL: {
       const global = node as Global;
-      let x: AstNode = evalExprsIn(global.type);
+      evalExprsIn(global.type);
       global.initExpr = evalExprsIn(global.initExpr) as Expression;
-      x = evalExprsIn(global.next);
+      evalExprsIn(global.next);
       return node;
     }
 
     case Op.LOCAL: {
       const local = node as Local;
-      let x: AstNode = evalExprsIn(local.type);
+      evalExprsIn(local.type);
       local.initExpr = evalExprsIn(local.initExpr) as Expression;
-      x = evalExprsIn(local.next);
+      evalExprsIn(local.next);
       return node;
     }
 
     case Op.PARAMETER: {
       const parm = node as Parameter;
-      let x: AstNode = evalExprsIn(parm.type);
-      x = evalExprsIn(parm.next);
+      evalExprsIn(parm.type);
+      evalExprsIn(parm.next);
       return node;
     }
 
     case Op.CLASS_FIELD: {
       const classField = node as ClassField;
-      let x: AstNode = evalExprsIn(classField.type);
-      x = evalExprsIn(classField.next);
+      evalExprsIn(classField.type);
+      evalExprsIn(classField.next);
       return node;
     }
 
     case Op.RECORD_FIELD: {
       const recordField = node as RecordField;
-      let x: AstNode = evalExprsIn(recordField.type);
-      x = evalExprsIn(recordField.next);
+      evalExprsIn(recordField.type);
+      evalExprsIn(recordField.next);
       return node;
     }
 
@@ -588,7 +588,7 @@ export function evalExprsIn(node: AstNode): AstNode {
 
     case Op.CALL_EXPR: {
       const callExpr = node as CallExpr;
-      const x: AstNode = evalExprsIn(callExpr.argList);
+      evalExprsIn(callExpr.argList);
 
       // See if we are dealing with a known function, such as "charToInt"...
       switch (primitiveSymbolOf(callExpr.id)) {
@@ -703,7 +703,7 @@ export function evalExprsIn(node: AstNode): AstNode {
     case Op.SEND_EXPR: {
       const sendExpr = node as SendExpr;
       sendExpr.receiver = evalExprsIn(sendExpr.receiver) as Expression;
-      const x: AstNode = evalExprsIn(sendExpr.argList);
+      evalExprsIn(sendExpr.argList);
 
       // See if we are dealing with a known message, such as "+"...
       switch (primitiveSymbolOf(sendExpr.selector)) {
@@ -1296,15 +1296,15 @@ export function evalExprsIn(node: AstNode): AstNode {
 
     case Op.CONSTRUCTOR: {
       const constructor = node as Constructor;
-      let x: AstNode = evalExprsIn(constructor.type);
-      x = evalExprsIn(constructor.countValueList);
-      x = evalExprsIn(constructor.fieldInits);
+      evalExprsIn(constructor.type);
+      evalExprsIn(constructor.countValueList);
+      evalExprsIn(constructor.fieldInits);
       return node;
     }
 
     case Op.CLOSURE_EXPR: {
       const closureExpr = node as ClosureExpr;
-      // Skip this, since we'll x = evalExprsIn the function when we do header->closures...
+      // Skip this, since we'll walk the function when we do header->closures...
       return node;
     }
 
@@ -1337,7 +1337,7 @@ export function evalExprsIn(node: AstNode): AstNode {
     case Op.AS_PTR_TO_EXPR: {
       const asPtrToExpr = node as AsPtrToExpr;
       asPtrToExpr.expr = evalExprsIn(asPtrToExpr.expr) as Expression;
-      const x: AstNode = evalExprsIn(asPtrToExpr.type);
+      evalExprsIn(asPtrToExpr.type);
       return node;
     }
 
@@ -1356,20 +1356,20 @@ export function evalExprsIn(node: AstNode): AstNode {
     case Op.IS_INSTANCE_OF_EXPR: {
       const isInstanceOfExpr = node as IsInstanceOfExpr;
       isInstanceOfExpr.expr = evalExprsIn(isInstanceOfExpr.expr) as Expression;
-      const x: AstNode = evalExprsIn(isInstanceOfExpr.type);
+      evalExprsIn(isInstanceOfExpr.type);
       return node;
     }
 
     case Op.IS_KIND_OF_EXPR: {
       const isKindOfExpr = node as IsKindOfExpr;
       isKindOfExpr.expr = evalExprsIn(isKindOfExpr.expr) as Expression;
-      const x: AstNode = evalExprsIn(isKindOfExpr.type);
+      evalExprsIn(isKindOfExpr.type);
       return node;
     }
 
     case Op.SIZE_OF_EXPR: {
       const sizeOfExpr = node as SizeOfExpr;
-      const x: AstNode = evalExprsIn(sizeOfExpr.type);
+      evalExprsIn(sizeOfExpr.type);
       const i: number = sizeInBytesOfWhole(sizeOfExpr.type, node, 0); // Want printing = 0
       // (If we have a problem, we'll print the error in checkTypes.)
       if (i >= 0) {
@@ -1384,14 +1384,14 @@ export function evalExprsIn(node: AstNode): AstNode {
 
     case Op.DYNAMIC_CHECK: {
       const dynamicCheck = node as DynamicCheck;
-      const x: AstNode = evalExprsIn(dynamicCheck.expr);
+      evalExprsIn(dynamicCheck.expr);
       return node;
     }
 
     case Op.ARGUMENT: {
       const arg = node as Argument;
       arg.expr = evalExprsIn(arg.expr) as Expression;
-      const x: AstNode = evalExprsIn(arg.next);
+      evalExprsIn(arg.next);
       return node;
     }
 
@@ -1399,14 +1399,14 @@ export function evalExprsIn(node: AstNode): AstNode {
       const countValue = node as CountValue;
       countValue.count = evalExprsIn(countValue.count) as Expression;
       countValue.value = evalExprsIn(countValue.value) as Expression;
-      const x: AstNode = evalExprsIn(countValue.next);
+      evalExprsIn(countValue.next);
       return node;
     }
 
     case Op.FIELD_INIT: {
       const fieldInit = node as FieldInit;
       fieldInit.expr = evalExprsIn(fieldInit.expr) as Expression;
-      const x: AstNode = evalExprsIn(fieldInit.next);
+      evalExprsIn(fieldInit.next);
       return node;
     }
 

@@ -94,39 +94,30 @@ export function checkAssignment(
   const t: Type = checkTypes(expr);
   if (t === NULL) return expr;
 
-  // Perform the implicit the int->double coercion, if necessary...
+  // Perform the implicit int->double coercion, if necessary...
   if (isIntType(t) && isDoubleType(expectedType)) {
     return insertIntToDouble(expr);
   }
 
-  // Perform the implicit the char->int coercion, if necessary...
+  // Perform the implicit char->int coercion, if necessary...
   if (isCharType(t) && isIntType(expectedType)) {
     return insertCharToInt(expr);
   }
 
-  // Perform the implicit the ptr->bool coercion, if necessary...
+  // Perform the implicit ptr->bool coercion, if necessary...
   if (isPtrType(t) && isBoolType(expectedType)) {
     return insertPtrToBool(expr);
   }
 
-  // Perform the implicit the NullType->bool coercion, if necessary...
+  // Perform the implicit NullType->bool coercion, if necessary...
   if (isTypeOfNullType(t) && isBoolType(expectedType)) {
     const falseConst = new BoolConst(0); // Replace with "false"
     falseConst.positionAt(expr);
     return falseConst;
   }
 
-  // For the implicit the NullType->ptr coercion, do nothing;
-  // It will pass the assignable test below and we should insert nothing...
-  //        return expr;             // nop coercion
-
-  //  // Perform the implicit the int->ptr coercion...  No longer allowed.
-  //      error (expr, "Using an int when a ptr is expected is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this");
-  //    return expr;             // nop coercion
-
-  //  // Perform the implicit the ptr->int coercion...  No longer allowed.
-  //      error (expr, "Using a ptr when an int is expected is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this");
-  //    return expr;             // nop coercion
+  // For the implicit typeOfNull-to-ptr coercion, do nothing; it will pass the
+  // assignable test below.  There are no int-to-ptr or ptr-to-int coercions.
 
   // OBJECT ASSIGNMENT:
   //         *objPtr = *objPtr
@@ -492,7 +483,6 @@ export function insertIntToDouble(expr: Expression): Expression {
   callExpr.id = stringIntToDouble;
   callExpr.argList = arg;
   callExpr.primitiveSymbol = Op.PRIMITIVE_INT_TO_DOUBLE;
-  // updateMaxArgBytes (8); // allocate frame space, in case we insert a real call
   return callExpr;
 }
 
@@ -510,7 +500,6 @@ export function insertIntIsZero(expr: Expression): Expression {
   callExpr.id = stringIIsZero;
   callExpr.argList = arg;
   callExpr.primitiveSymbol = Op.PRIMITIVE_I_IS_ZERO;
-  // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
   return callExpr;
 }
 
@@ -528,7 +517,6 @@ export function insertIntNotZero(expr: Expression): Expression {
   callExpr.id = stringINotZero;
   callExpr.argList = arg;
   callExpr.primitiveSymbol = Op.PRIMITIVE_I_NOT_ZERO;
-  // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
   return callExpr;
 }
 
@@ -546,7 +534,6 @@ export function insertCharToInt(expr: Expression): Expression {
   callExpr.id = stringCharToInt;
   callExpr.argList = arg;
   callExpr.primitiveSymbol = Op.PRIMITIVE_CHAR_TO_INT;
-  // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
   return callExpr;
 }
 
@@ -564,7 +551,6 @@ export function insertPtrToBool(expr: Expression): Expression {
   callExpr.id = stringPtrToBool;
   callExpr.argList = arg;
   callExpr.primitiveSymbol = Op.PRIMITIVE_PTR_TO_BOOL;
-  // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
   return callExpr;
 }
 

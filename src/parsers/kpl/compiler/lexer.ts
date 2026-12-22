@@ -16,13 +16,13 @@
 //   03/15/06 - Harry H. Porter III
 //   12/22/26 - Cooper Morgan - Ported to TypeScript for the kpl-linter extension
 
-import { g } from "./state";
+import { g, resetState } from "./state";
 import {
   lexicalError,
   programLogicError,
   reportUnopenedFile,
 } from "./reporting";
-import { Op } from "./symbols";
+import { NULL, Op } from "./symbols";
 
 export interface Token {
   readonly type: Op;
@@ -184,14 +184,18 @@ let startOfNextToken = 0;
 let currentTokenValue: string | number = 0;
 
 /** Opens a file and fills the 5 token look-ahead buffer. */
-export function initScanner(name: string, text: string | undefined): boolean {
+export function initScanner(
+  name: string,
+  text: string | undefined,
+  usedAt: Token = NULL,
+): boolean {
   line = 1;
   charPos = 0;
   fileIndex = g.files.length - 1;
   posOfNextToken = createTokenPos();
   g.eofCount = 0;
   if (text === undefined) {
-    reportUnopenedFile(name);
+    reportUnopenedFile(name, usedAt);
     const eof = {
       type: Op.EOF,
       value: 0,
@@ -225,6 +229,18 @@ export function initScanner(name: string, text: string | undefined): boolean {
   scan();
   scan();
   return true;
+}
+
+/** All the tokens of a text, without the EOF.  Starts a new CompilerState. */
+export function tokenize(name: string, text: string): Token[] {
+  resetState();
+  initScanner(name, text);
+  const tokens: Token[] = [];
+  while (g.token.type !== Op.EOF) {
+    tokens.push(g.token);
+    scan();
+  }
+  return tokens;
 }
 
 /** Advances to the next token.  At EOF, all the tokens will be EOF. */

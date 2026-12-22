@@ -25,6 +25,8 @@ export class AstNode {
   tokn: Token;
   /** Last token of a construct with a body.  Not in the C++; may be NULL. */
   endTokn: Token = NULL;
+  /** What "checkTypes" returned for this node.  Not in the C++. */
+  checkedType: Type = NULL;
   constructor(public op: Op) {
     this.tokn = g.token;
     if (g.parsing) g.parsedNodes.push(this);
@@ -340,6 +342,8 @@ export class MethOrFunction extends AstNode {
   catchStackSave: Local = NULL;
   /** List of all catches in this function */
   catchList: Catch = NULL;
+  /** First token after the declarations.  Not in the C++; may be NULL. */
+  bodyTokn: Token = NULL;
   constructor(op: Op) {
     super(op);
   }
@@ -864,6 +868,8 @@ export class SuperExpr extends Expression {
 export class FieldAccess extends Expression {
   expr: Expression = NULL;
   id: string = NULL;
+  /** The field; NULL if errors.  Not in the C++. */
+  myDef: VarDecl = NULL;
   offset: number = 0;
   constructor() {
     super(Op.FIELD_ACCESS);
@@ -1008,6 +1014,8 @@ export class FieldInit extends AstNode {
   next: FieldInit = NULL;
   id: string = NULL;
   expr: Expression = NULL;
+  /** The field; NULL if errors.  Not in the C++. */
+  myDef: VarDecl = NULL;
   offset: number = -1;
   sizeInBytes: number = -1;
   constructor() {

@@ -160,6 +160,14 @@ import { typesEqual, isSubType, assignable } from "./typeRelations";
 // This routine also identifies primitive operations.
 //
 export function checkTypes(node: AstNode): Type {
+  const type = checkNode(node);
+  if (node !== NULL) {
+    node.checkedType = type;
+  }
+  return type;
+}
+
+function checkNode(node: AstNode): Type {
   let t: Type = NULL;
 
   let resultType: Type;
@@ -176,43 +184,41 @@ export function checkTypes(node: AstNode): Type {
     case Op.HEADER: {
       // in checkTypes
       const header = node as Header;
-      t = checkTypes(header.uses);
-      t = checkTypes(header.consts);
-      t = checkTypes(header.errors);
-      t = checkTypes(header.globals);
-      t = checkTypes(header.typeDefs);
-      t = checkTypes(header.functionProtos);
+      checkTypes(header.uses);
+      checkTypes(header.consts);
+      checkTypes(header.errors);
+      checkTypes(header.globals);
+      checkTypes(header.typeDefs);
+      checkTypes(header.functionProtos);
       t = checkTypes(header.closures); // do clos before funs, so debug printing works
-      t = checkTypes(header.functions);
-      t = checkTypes(header.interfaces);
-      t = checkTypes(header.classes);
+      checkTypes(header.functions);
+      checkTypes(header.interfaces);
+      checkTypes(header.classes);
       return NULL;
     }
-
-    //    case CODE:                               // in checkTypes
 
     case Op.USES: {
       // in checkTypes
       const uses = node as Uses;
-      t = checkTypes(uses.renamings);
-      t = checkTypes(uses.next);
+      checkTypes(uses.renamings);
+      checkTypes(uses.next);
       return NULL;
     }
 
     case Op.RENAMING: {
       // in checkTypes
       const renaming = node as Renaming;
-      t = checkTypes(renaming.next);
+      checkTypes(renaming.next);
       return NULL;
     }
 
     case Op.INTERFACE: {
       // in checkTypes
       const inter = node as Interface;
-      t = checkTypes(inter.typeParms);
-      t = checkTypes(inter.extends);
-      t = checkTypes(inter.methodProtos);
-      t = checkTypes(inter.next);
+      checkTypes(inter.typeParms);
+      checkTypes(inter.extends);
+      checkTypes(inter.methodProtos);
+      checkTypes(inter.next);
       return NULL;
     }
 
@@ -254,26 +260,23 @@ export function checkTypes(node: AstNode): Type {
       pType.positionAt(cl);
       pType.baseType = nType;
       cl.typeOfSelf = pType;
-      t = checkTypes(cl.typeParms);
-      t = checkTypes(cl.implements);
-      t = checkTypes(cl.superclass);
-      t = checkTypes(cl.fields);
-      t = checkTypes(cl.methodProtos);
-      t = checkTypes(cl.methods);
+      checkTypes(cl.typeParms);
+      checkTypes(cl.implements);
+      checkTypes(cl.superclass);
+      checkTypes(cl.fields);
+      checkTypes(cl.methodProtos);
+      checkTypes(cl.methods);
       t = checkTypes(cl.next);
       g.currentClass = NULL;
       return NULL;
     }
 
-    //    case BEHAVIOR:                               // in checkTypes
-
     case Op.TYPE_DEF: {
       // in checkTypes
       const typeDef = node as TypeDef;
-      t = checkTypes(typeDef.type);
+      checkTypes(typeDef.type);
       // The following check is not really necessary; it is more of a warning...
-      //   error (typeDef, "You may not give classes or interfaces a second name");
-      t = checkTypes(typeDef.next);
+      checkTypes(typeDef.next);
       return NULL;
     }
 
@@ -296,15 +299,15 @@ export function checkTypes(node: AstNode): Type {
           );
         }
       }
-      t = checkTypes(constDecl.next);
+      checkTypes(constDecl.next);
       return NULL;
     }
 
     case Op.ERROR_DECL: {
       // in checkTypes
       const errorDecl = node as ErrorDecl;
-      t = checkTypes(errorDecl.parmList);
-      t = checkTypes(errorDecl.next);
+      checkTypes(errorDecl.parmList);
+      checkTypes(errorDecl.next);
       return NULL;
     }
 
@@ -325,14 +328,14 @@ export function checkTypes(node: AstNode): Type {
         }
       }
 
-      t = checkTypes(functionProto.parmList);
+      checkTypes(functionProto.parmList);
       t = checkTypes(functionProto.retType);
       functionProto.retSize = sizeInBytesOfWhole(
         functionProto.retType,
         functionProto.retType,
         0,
       ); // wantPrinting = 0
-      t = checkTypes(functionProto.next);
+      checkTypes(functionProto.next);
       return NULL;
     }
 
@@ -348,7 +351,6 @@ export function checkTypes(node: AstNode): Type {
         if (!isVoidType(fun.retType)) {
           error(fun, "The 'main' function must not return a result");
         }
-        //   error (fun, "There is no prototype for the 'main' function in the header file");
       }
 
       // Run through the prototype and make sure that the parameter names and types
@@ -413,12 +415,12 @@ export function checkTypes(node: AstNode): Type {
         }
       }
 
-      t = checkTypes(fun.parmList);
-      t = checkTypes(fun.retType);
-      t = checkTypes(fun.locals);
-      t = checkTypes(fun.stmts);
+      checkTypes(fun.parmList);
+      checkTypes(fun.retType);
+      checkTypes(fun.locals);
+      checkTypes(fun.stmts);
 
-      t = checkTypes(fun.next);
+      checkTypes(fun.next);
 
       return NULL;
     }
@@ -493,14 +495,14 @@ export function checkTypes(node: AstNode): Type {
             break;
         }
       }
-      t = checkTypes(methodProto.parmList);
+      checkTypes(methodProto.parmList);
       t = checkTypes(methodProto.retType);
       methodProto.retSize = sizeInBytesOfWhole(
         methodProto.retType,
         methodProto.retType,
         0,
       ); // wantPrinting = 0
-      t = checkTypes(methodProto.next);
+      checkTypes(methodProto.next);
       return NULL;
     }
 
@@ -508,12 +510,12 @@ export function checkTypes(node: AstNode): Type {
       // in checkTypes
       const meth = node as Method;
 
-      t = checkTypes(meth.parmList);
-      t = checkTypes(meth.retType);
-      t = checkTypes(meth.locals);
-      t = checkTypes(meth.stmts);
+      checkTypes(meth.parmList);
+      checkTypes(meth.retType);
+      checkTypes(meth.locals);
+      checkTypes(meth.stmts);
 
-      t = checkTypes(meth.next);
+      checkTypes(meth.next);
 
       return NULL;
     }
@@ -536,16 +538,16 @@ export function checkTypes(node: AstNode): Type {
         );
         errorWithType("The constraint is", typeParm.type);
       }
-      t = checkTypes(typeParm.type);
-      t = checkTypes(typeParm.next);
+      checkTypes(typeParm.type);
+      checkTypes(typeParm.next);
       return NULL;
     }
 
     case Op.TYPE_ARG: {
       // in checkTypes
       const typeArg = node as TypeArg;
-      t = checkTypes(typeArg.type);
-      t = checkTypes(typeArg.next);
+      checkTypes(typeArg.type);
+      checkTypes(typeArg.next);
       return NULL;
     }
 
@@ -596,21 +598,21 @@ export function checkTypes(node: AstNode): Type {
           "The array size expression must be an integer value determinable at compile-time",
         );
       }
-      t = checkTypes(aType.baseType);
+      checkTypes(aType.baseType);
       return NULL;
     }
 
     case Op.RECORD_TYPE: {
       // in checkTypes
       const rType = node as RecordType;
-      t = checkTypes(rType.fields);
+      checkTypes(rType.fields);
       return NULL;
     }
 
     case Op.FUNCTION_TYPE: {
       // in checkTypes
       const fType = node as FunctionType;
-      t = checkTypes(fType.parmTypes);
+      checkTypes(fType.parmTypes);
       t = checkTypes(fType.retType);
       setParmSizeInFunctionType(fType);
       return NULL;
@@ -676,9 +678,9 @@ export function checkTypes(node: AstNode): Type {
         "The conditional expression in this IF statement does not have type 'bool'",
         NULL,
       );
-      t = checkTypes(ifStmt.thenStmts);
-      t = checkTypes(ifStmt.elseStmts);
-      t = checkTypes(ifStmt.next);
+      checkTypes(ifStmt.thenStmts);
+      checkTypes(ifStmt.elseStmts);
+      checkTypes(ifStmt.next);
       return NULL;
     }
 
@@ -701,7 +703,7 @@ export function checkTypes(node: AstNode): Type {
         "The expression on the righthand side of this assignment does not have the correct type",
         assignStmt,
       );
-      t = checkTypes(assignStmt.next);
+      checkTypes(assignStmt.next);
       return NULL;
     }
 
@@ -716,7 +718,7 @@ export function checkTypes(node: AstNode): Type {
         );
         errorWithType("Here is the type returned", t);
       }
-      t = checkTypes(callStmt.next);
+      checkTypes(callStmt.next);
       return NULL;
     }
 
@@ -731,7 +733,7 @@ export function checkTypes(node: AstNode): Type {
         );
         errorWithType("Here is the type returned", t);
       }
-      t = checkTypes(sendStmt.next);
+      checkTypes(sendStmt.next);
       return NULL;
     }
 
@@ -746,8 +748,8 @@ export function checkTypes(node: AstNode): Type {
         "The conditional expression in this WHILE statement does not have type 'bool'",
         NULL,
       );
-      t = checkTypes(whileStmt.stmts);
-      t = checkTypes(whileStmt.next);
+      checkTypes(whileStmt.stmts);
+      checkTypes(whileStmt.next);
       return NULL;
     }
 
@@ -763,21 +765,21 @@ export function checkTypes(node: AstNode): Type {
         "The conditional expression in 'DO stmts UNTIL expr' does not have type 'bool'",
         NULL,
       );
-      t = checkTypes(doStmt.next);
+      checkTypes(doStmt.next);
       return NULL;
     }
 
     case Op.BREAK_STMT: {
       // in checkTypes
       const breakStmt = node as BreakStmt;
-      t = checkTypes(breakStmt.next);
+      checkTypes(breakStmt.next);
       return NULL;
     }
 
     case Op.CONTINUE_STMT: {
       // in checkTypes
       const continueStmt = node as ContinueStmt;
-      t = checkTypes(continueStmt.next);
+      checkTypes(continueStmt.next);
       return NULL;
     }
 
@@ -822,7 +824,7 @@ export function checkTypes(node: AstNode): Type {
           }
         }
       }
-      t = checkTypes(returnStmt.next);
+      checkTypes(returnStmt.next);
       return NULL;
     }
 
@@ -879,8 +881,8 @@ export function checkTypes(node: AstNode): Type {
           "The step expression in this FOR loop is negative",
         );
       }
-      t = checkTypes(forStmt.stmts);
-      t = checkTypes(forStmt.next);
+      checkTypes(forStmt.stmts);
+      checkTypes(forStmt.next);
       return NULL;
     }
 
@@ -936,15 +938,15 @@ export function checkTypes(node: AstNode): Type {
         }
       }
 
-      t = checkTypes(switchStmt.defaultStmts);
-      t = checkTypes(switchStmt.next);
+      checkTypes(switchStmt.defaultStmts);
+      checkTypes(switchStmt.next);
       return NULL;
     }
 
     case Op.TRY_STMT: {
       // in checkTypes
       const tryStmt = node as TryStmt;
-      t = checkTypes(tryStmt.stmts);
+      checkTypes(tryStmt.stmts);
       t = checkTypes(tryStmt.catchList);
       // Run thru the catch clauses and make sure each is different...
       const tempMap: Mapping<string, AstNode> = new Mapping<string, AstNode>(
@@ -968,7 +970,7 @@ export function checkTypes(node: AstNode): Type {
           "This TRY statement has no CATCH clauses; either eliminate 'try' and 'endTry' or add some CATCH clauses",
         );
       }
-      t = checkTypes(tryStmt.next);
+      checkTypes(tryStmt.next);
       return NULL;
     }
 
@@ -984,7 +986,7 @@ export function checkTypes(node: AstNode): Type {
           throwStmt,
         );
       }
-      t = checkTypes(throwStmt.next);
+      checkTypes(throwStmt.next);
       return NULL;
     }
 
@@ -1004,14 +1006,14 @@ export function checkTypes(node: AstNode): Type {
           "Using the FREE statement is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this",
         );
       }
-      t = checkTypes(freeStmt.next);
+      checkTypes(freeStmt.next);
       return NULL;
     }
 
     case Op.DEBUG_STMT: {
       // in checkTypes
       const debugStmt = node as DebugStmt;
-      t = checkTypes(debugStmt.next);
+      checkTypes(debugStmt.next);
       return NULL;
     }
 
@@ -1069,7 +1071,7 @@ export function checkTypes(node: AstNode): Type {
         parm.throwSideOffset = parm.offset;
       }
 
-      t = checkTypes(cat.next);
+      checkTypes(cat.next);
       return NULL;
     }
 
@@ -1109,7 +1111,7 @@ export function checkTypes(node: AstNode): Type {
           NULL,
         );
       }
-      t = checkTypes(local.next);
+      checkTypes(local.next);
       return NULL;
     }
 
@@ -1118,23 +1120,23 @@ export function checkTypes(node: AstNode): Type {
       const parm = node as Parameter;
       t = checkTypes(parm.type);
       parm.sizeInBytes = sizeInBytesOfWhole(parm.type, parm, 1);
-      t = checkTypes(parm.next);
+      checkTypes(parm.next);
       return NULL;
     }
 
     case Op.CLASS_FIELD: {
       // in checkTypes
       const classField = node as ClassField;
-      t = checkTypes(classField.type);
-      t = checkTypes(classField.next);
+      checkTypes(classField.type);
+      checkTypes(classField.next);
       return NULL;
     }
 
     case Op.RECORD_FIELD: {
       // in checkTypes
       const recordField = node as RecordField;
-      t = checkTypes(recordField.type);
-      t = checkTypes(recordField.next);
+      checkTypes(recordField.type);
+      checkTypes(recordField.next);
       return NULL;
     }
 
@@ -1182,7 +1184,6 @@ export function checkTypes(node: AstNode): Type {
               "Primitive INT_TO_DOUBLE expects exactly one argument",
             );
           }
-          // updateMaxArgBytes (8); // allocate frame space, in case we insert a real call
           return g.basicDoubleType;
 
         case Op.DOUBLE_TO_INT: // in checkTypes for CALL_EXPR...
@@ -1200,7 +1201,6 @@ export function checkTypes(node: AstNode): Type {
               "Primitive DOUBLE_TO_INT expects exactly one argument",
             );
           }
-          // updateMaxArgBytes (8); // allocate frame space, in case we insert a real call
           return g.basicIntType;
 
         case Op.INT_TO_CHAR: // in checkTypes for CALL_EXPR...
@@ -1218,7 +1218,6 @@ export function checkTypes(node: AstNode): Type {
               "Primitive INT_TO_CHAR expects exactly one argument",
             );
           }
-          // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
           return g.basicCharType;
 
         case Op.CHAR_TO_INT: // in checkTypes for CALL_EXPR...
@@ -1236,7 +1235,6 @@ export function checkTypes(node: AstNode): Type {
               "Primitive CHAR_TO_INT expects exactly one argument",
             );
           }
-          // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
           return g.basicIntType;
 
         case Op.PTR_TO_BOOL: // in checkTypes for CALL_EXPR...
@@ -1254,23 +1252,16 @@ export function checkTypes(node: AstNode): Type {
               "Primitive PTR_TO_BOOL expects exactly one argument",
             );
           }
-          // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
           return g.basicBoolType;
 
         case Op.POS_INF: // in checkTypes for CALL_EXPR...
           programLogicError("POS_INF was eliminated in evalExprs");
-        //   error (callExpr, "Primitive POS_INF expects no arguments");
-        // updateMaxArgBytes (8); // allocate frame space, in case we insert a real call
 
         case Op.NEG_INF: // in checkTypes for CALL_EXPR...
           programLogicError("NEG_INF was eliminated in evalExprs");
-        //   error (callExpr, "Primitive NEG_INF expects no arguments");
-        // updateMaxArgBytes (8); // allocate frame space, in case we insert a real call
 
         case Op.NEG_ZERO: // in checkTypes for CALL_EXPR...
           programLogicError("NEG_ZERO was eliminated in evalExprs");
-        //   error (callExpr, "Primitive NEG_ZERO expects no arguments");
-        // updateMaxArgBytes (8); // allocate frame space, in case we insert a real call
 
         case Op.I_IS_ZERO: // in checkTypes for CALL_EXPR...
           if (argCount(callExpr.argList) === 1) {
@@ -1284,7 +1275,6 @@ export function checkTypes(node: AstNode): Type {
           } else {
             error(callExpr, "Primitive I_IS_ZERO expects exactly one argument");
           }
-          // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
           return g.basicBoolType;
 
         case Op.I_NOT_ZERO: // in checkTypes for CALL_EXPR...
@@ -1302,7 +1292,6 @@ export function checkTypes(node: AstNode): Type {
               "Primitive I_NOT_ZERO expects exactly one argument",
             );
           }
-          // updateMaxArgBytes (4); // allocate frame space, in case we insert a real call
           return g.basicBoolType;
 
         default:
@@ -1346,7 +1335,6 @@ export function checkTypes(node: AstNode): Type {
             functionProto,
             callExpr,
           );
-          //         functionProto->totalParmSize, functionProto->id->chars);
           callExpr.retSize = sizeInBytesOfWhole(
             functionProto.retType,
             functionProto.retType,
@@ -1825,7 +1813,6 @@ export function checkTypes(node: AstNode): Type {
       // in checkTypes
       const fieldAccess = node as FieldAccess;
       t = checkTypes(fieldAccess.expr);
-      // errorWithType ("FIELD ACCESS: Here is the starting type...", t);
       // If this is a ptr, insert a dereference node...
       const pType: PtrType = getPtrType(t);
       if (pType !== NULL) {
@@ -1849,6 +1836,7 @@ export function checkTypes(node: AstNode): Type {
           return NULL;
         }
         fieldAccess.offset = recordField.offset;
+        fieldAccess.myDef = recordField;
         return recordField.type;
       }
 
@@ -1870,6 +1858,7 @@ export function checkTypes(node: AstNode): Type {
             return NULL;
           }
           fieldAccess.offset = classField.offset;
+          fieldAccess.myDef = classField;
           // Build the substitution...
           if (nType.subst === NULL) {
             nType.subst = buildSubstitution(cl.typeParms, nType.typeArgs);
@@ -2067,8 +2056,7 @@ export function checkTypes(node: AstNode): Type {
     case Op.AS_INTEGER_EXPR: {
       // in checkTypes
       const asIntegerExpr = node as AsIntegerExpr;
-      t = checkTypes(asIntegerExpr.expr);
-      //   error (node, "Using 'asInteger' is an unsafe operation; you must compile with the 'unsafe' option if you wish to do this");
+      checkTypes(asIntegerExpr.expr);
       t = checkTypes(asIntegerExpr.expr);
       if (!isPtrType(t)) {
         error(node, "You may only coerce a ptr into an int");
@@ -2142,7 +2130,6 @@ export function checkTypes(node: AstNode): Type {
       }
 
       // OBSOLETE VERSION: "isExactClass" is not quite good enough...
-      //   error (node, "In 'expr isInstanceOf type', the 'type' must be a class name");
 
       return g.basicBoolType;
     }
@@ -2210,8 +2197,8 @@ export function checkTypes(node: AstNode): Type {
       // in checkTypes
       programLogicError("We will do each argument in a loop elsewhere");
       const arg = node as Argument;
-      t = checkTypes(arg.expr);
-      t = checkTypes(arg.next);
+      checkTypes(arg.expr);
+      checkTypes(arg.next);
       return NULL;
     }
 
@@ -2221,9 +2208,9 @@ export function checkTypes(node: AstNode): Type {
         "We are checking CountValues within the constructor case",
       );
       const countValue = node as CountValue;
-      t = checkTypes(countValue.count);
-      t = checkTypes(countValue.value);
-      t = checkTypes(countValue.next);
+      checkTypes(countValue.count);
+      checkTypes(countValue.value);
+      checkTypes(countValue.next);
       return NULL;
     }
 
@@ -2233,8 +2220,8 @@ export function checkTypes(node: AstNode): Type {
         "We are checking FieldInits within the constructor case",
       );
       const fieldInit = node as FieldInit;
-      t = checkTypes(fieldInit.expr);
-      t = checkTypes(fieldInit.next);
+      checkTypes(fieldInit.expr);
+      checkTypes(fieldInit.next);
       return NULL;
     }
 
@@ -2261,9 +2248,7 @@ export function checkConstructor(constructor: Constructor): Type {
     // Previously, we did not allow the type to contain any Type Parameters;
     // Now it is okay to say "alloc List[T]..." or "new List[T]..."
     //    checkConcreteClass (
-    //         constructor->type,
     //         constructor,
-    //         "The class in a class constructor may not involve type parameters, since the exact class must be known at compile-time");
 
     // At this point, "t" points to a NamedType...
     if (t.op !== Op.NAMED_TYPE) {
@@ -2313,6 +2298,7 @@ export function checkConstructor(constructor: Constructor): Type {
       if (def && def.op === Op.CLASS_FIELD) {
         const classField = def as ClassField;
         fieldInit.offset = classField.offset;
+        fieldInit.myDef = classField;
         fieldInit.sizeInBytes = classField.sizeInBytes;
         fieldInit.expr = checkAssignment(
           fieldInit.expr,
@@ -2384,6 +2370,7 @@ export function checkConstructor(constructor: Constructor): Type {
       if (def && def.op === Op.RECORD_FIELD) {
         const recordField = def as RecordField;
         fieldInit.offset = recordField.offset;
+        fieldInit.myDef = recordField;
         fieldInit.sizeInBytes = recordField.sizeInBytes;
         fieldInit.expr = checkAssignment(
           fieldInit.expr,

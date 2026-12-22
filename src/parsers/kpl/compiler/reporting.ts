@@ -36,9 +36,6 @@ import { NULL, Op } from "./symbols";
 // This constant is the threshold for printing a message about it.
 const TOKEN_SKIP_COUNT = 1;
 
-// The compiler terminates after this many error messages.
-const MAX_NUMBER_OF_ERRORS = 100;
-
 export type ReportKind =
   | "lexical"
   | "syntax"
@@ -57,8 +54,8 @@ export interface Report {
   readonly token: Token;
   /** For "type": the type being shown. */
   readonly type?: Type;
-  /** For "detail": the node it points at. */
-  readonly node?: AstNode;
+  /** For a missing "endIf" and the like: the node it should end. */
+  readonly opener?: AstNode;
   /** Exactly what the compiler writes to stderr, without the newline. */
   readonly text: string;
 }
@@ -75,7 +72,7 @@ function report(
   token: Token,
   message: string,
   text: string,
-  extra: { type?: Type; node?: AstNode } = {},
+  extra: { type?: Type; opener?: AstNode } = {},
 ): void {
   g.reports.push({ kind, token, message, text, ...extra });
 }
@@ -96,19 +93,19 @@ export function error(node: AstNode, message: string): void {
 
 /** Additional information after an "error". */
 export function error2(node: AstNode, message: string): void {
-  doMessage("detail", node.tokn, "            ", message, node);
+  doMessage("detail", node.tokn, "            ", message);
 }
 
 /** A syntax error at the current token. */
-export function syntaxError(message: string): void {
-  syntaxErrorWithToken(g.token, message);
+export function syntaxError(message: string, opener: AstNode = NULL): void {
+  syntaxErrorWithToken(g.token, message, opener);
 }
 
-export function syntaxErrorWithToken(token: Token, message: string): void {
+export function syntaxErrorWithToken(token: Token, message: string, opener: AstNode = NULL): void {
   // If the last message was on this token, then suppress this message.
   if (token.tokenPos !== g.tokenPosOfLastError) {
     g.errorsDetected++;
-    doMessage("syntax", token, "*****  SYNTAX ERROR", message);
+    doMessage("syntax", token, "*****  SYNTAX ERROR", message, opener);
   }
   g.tokenPosOfLastError = token.tokenPos;
 }
@@ -129,11 +126,11 @@ export function lexicalError(
   g.errorsDetected++;
 }
 
-export function reportUnopenedFile(name: string): void {
+export function reportUnopenedFile(name: string, usedAt: Token): void {
   const message = "File could not be opened for reading";
   report(
     "lexical",
-    NULL,
+    usedAt,
     message,
     `${name}:0: *****  LEXICAL ERROR: ${message}`,
   );
@@ -168,16 +165,16 @@ function doMessage(
   token: Token,
   prefix: string,
   message: string,
-  node?: AstNode,
+  opener: AstNode = NULL,
 ): void {
   report(
     kind,
     token,
     message,
     `${position(token)} ${prefix} at ${describeToken(token)}: ${message}`,
-    { node },
+    { opener: opener ?? undefined },
   );
-  if (g.errorsDetected >= MAX_NUMBER_OF_ERRORS) {
+  if (g.errorsDetected >= g.maxErrors) {
     const tooMany = "Too many errors - I'm giving up";
     report("tooMany", token, tooMany, `${position(token)} *****  ${tooMany}`);
     terminateCompiler();

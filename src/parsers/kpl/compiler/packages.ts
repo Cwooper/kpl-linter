@@ -51,8 +51,6 @@ export function topoProcessAllPackages(): void {
 
   let next: Header;
 
-  //   printString (stdout, hdr->packageName);
-
   // This mapping is from package names to packages.  It is used to make
   // sure each package has a distinct name.
   const tempMapping: Mapping<string, AstNode> = new Mapping<string, AstNode>(
@@ -91,8 +89,6 @@ export function topoProcessAllPackages(): void {
     g.headerList = hdr;
     hdr = next;
   }
-
-  //   printString (stdout, hdr->packageName);
 }
 
 // topoProcessOnePackage (hdr)
@@ -102,8 +98,6 @@ export function topoProcessAllPackages(): void {
 // the growing list of packages.  Also check for cycles.
 //
 export function topoProcessOnePackage(hdr: Header): void {
-  // printString (stdout, hdr->packageName);
-
   // This header may have been done earlier in the topoProcessing...
   if (hdr.mark === 2) return;
 
@@ -134,12 +128,6 @@ export function topoProcessOnePackage(hdr: Header): void {
   // Put this one on the headerList
   hdr.next = g.headerList;
   g.headerList = hdr;
-
-  // // Fill in the fieldMapping and the methodMapping
-  // // Use the superclass's mapping or the global mapping as the
-  // // surrounding mapping.  Make the initial mapping size 2 since most
-  // // classes have at least 2 fields and 2 methods.
-  //   hdr->methodMapping = new Mapping<String,AstNode>
 }
 
 // buildPackageMapping (Header * hdr)
@@ -213,7 +201,6 @@ export function buildPackageMapping(hdr: Header): void {
         // See if we are renaming this thing...
         const newStr: string = renaming.find(key);
         if (newStr) {
-          //         key->chars, newStr->chars);
           key = newStr;
         }
         // See if it is already defined and has a different definition...
@@ -237,7 +224,6 @@ export function buildPackageMapping(hdr: Header): void {
       ) {
         const newStr: string = renaming.find(errorDecl.id);
         if (newStr) {
-          //         key->chars, newStr->chars);
           key = newStr;
         } else {
           key = errorDecl.id;
@@ -644,8 +630,6 @@ export function topoProcessInterfaces(hdr: Header): void {
 // the growing list of interfaces.  Also check for cycles.
 //
 export function topoProcessOneInterface(inter: Interface): void {
-  // printString (stdout, inter->id);
-
   // This interface may have been done earlier in the topoProcessing...
   if (inter.mark === 2) return;
 
@@ -734,8 +718,6 @@ export function topoProcessClasses(hdr: Header): void {
 // the growing list of classes.  Also check for cycles.
 //
 export function topoProcessOneClass(cl: ClassDef): void {
-  // printString (stdout, cl->id);
-
   // This class may have been done earlier in the topoProcessing...
   if (cl.mark === 2) return;
 

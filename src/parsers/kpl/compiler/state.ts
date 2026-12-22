@@ -75,6 +75,14 @@ export class CompilerState {
    */
   parsedNodes: ast.AstNode[] = [];
   parsing = true;
+  /** The file being parsed, as far as it got. */
+  partial: ast.Code | ast.Header = NULL;
+  /**
+   * How many of the reports the compiler prints; it stops there.  Reports
+   * past that come from "keepGoing" and may be a result of earlier errors.
+   */
+  stoppedAt: number | undefined;
+  maxErrors = 100;
 
   basicCharType: ast.CharType = NULL;
   basicIntType: ast.IntType = NULL;

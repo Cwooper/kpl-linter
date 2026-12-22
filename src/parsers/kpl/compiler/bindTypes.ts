@@ -116,19 +116,11 @@ export function bindTypeNames(
       bindTypeNames(header.functions, header.packageMapping);
       bindTypeNames(header.interfaces, header.packageMapping);
       bindTypeNames(header.classes, header.packageMapping);
-      // bindTypeNames (header->next, typeMapping);
       return;
     }
 
     case Op.CODE:
       // We have added all this stuff to the header, so skip doing it a second time.
-      // bindTypeNames (code->consts, typeMapping);
-      // bindTypeNames (code->globals, typeMapping);
-      // bindTypeNames (code->typeDefs, typeMapping);
-      // bindTypeNames (code->functions, typeMapping);
-      // bindTypeNames (code->interfaces, typeMapping);
-      // bindTypeNames (code->classes, typeMapping);
-      // bindTypeNames (code->behaviors, typeMapping);
       return;
 
     case Op.USES: {
@@ -188,7 +180,6 @@ export function bindTypeNames(
         newMap = new Mapping<string, AstNode>(typeMapping);
 
         // testing:
-        //        testingMap = new Mapping <TypeParm, Type> (5, NULL);
 
         for (
           let typeParm: TypeParm = cl.typeParms;
@@ -212,7 +203,6 @@ export function bindTypeNames(
             }
 
             // testing:
-            //          testingMap->enter (typeParm, typeParm->type);
           }
         }
       } else {
@@ -385,8 +375,6 @@ export function bindTypeNames(
             }
           } else {
             // We'll check for this error in checkTypes, so don't do it here...
-            // if ((def->op == TYPE_DEF) ||
-            //     error (nType, "Parameters are not expected after this type name");
             nType.myDef = def;
           }
         } else {

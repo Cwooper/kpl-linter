@@ -319,8 +319,6 @@ export function typesEqual(t1: Type, t2: Type): boolean {
 // If problems, this routine returns true, hoping to supress further error messages.
 //
 export function isSubType(t1: Type, t2: Type): boolean {
-  //  // Perform the substitutions, if they are present...
-
   if (t1 === t2) return true;
 
   // If for any reason, we've had earlier problems, just return immediately...
@@ -474,8 +472,8 @@ export function isSubType(t1: Type, t2: Type): boolean {
       return sub;
     }
 
-    case Op.NAMED_TYPE: // undefined, it is an error, so just return true. // Get the definition of t1.  If it happens to be // in isSubType
-    {
+    case Op.NAMED_TYPE: {
+      // undefined, it is an error, so just return true. // Get the definition of t1.  If it happens to be // in isSubType
       const namedType1 = t1 as NamedType;
       const def1: AstNode = namedType1.myDef;
       if (def1 === NULL) return true;
@@ -781,8 +779,8 @@ export function assignable(t1: Type, t2: Type): boolean {
     case Op.FUNCTION_TYPE: // in assignable
       return false;
 
-    case Op.NAMED_TYPE: // If either happens to be undefined, it is an error, so just return true. // If one type is a NamedType, make sure both types are NamedTypes. // in assignable
-    {
+    case Op.NAMED_TYPE: {
+      // If either happens to be undefined, it is an error, so just return true. // If one type is a NamedType, make sure both types are NamedTypes. // in assignable
       const namedType1 = t1 as NamedType;
       const def1: AstNode = namedType1.myDef;
       if (def1 === NULL) return true;

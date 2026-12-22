@@ -147,8 +147,6 @@ export function assignDispatchTableOffsets(hdr: Header): void {
           // Make sure it is the same...
           if (prevOff !== offset) {
             // This error occurs in "test9>>F>>mess2"
-            //            abs->id->chars, prevOff->ivalue);
-            //            nextAbs->id->chars, offset->ivalue);
             error(
               abs,
               "A problem has been encountered when laying out the dispatch table for this class or interface.  This class or interface inherits a message from two or more classes or interfaces which are in a different package from the one being compiled now.  When the other package was compiled, this message happens to have been assigned different offsets in the different super-classes or super-interfaces.  This was possible since the classes or interfaces in the other package were unrelated (e.g., had no common sub-class or sub-interface).  The class or interface in which this problem is arising inherits this message from these previously unrelated classes or interfaces.  The problem is that it is not possible now to assign this message a single offset consistent with all super-classes and super-interfaces, without changing the offset assigned to this message in the super-classes or super-interfaces.  You may resolve this problem by forcing this message to be given identical offsets in all relevant super-classes and super-interfaces.  This can be done by adding a dummy class or interface to the other package and making it extend all relevant classes or interfaces in that other package.  (Inheritance conflict type 1)",
@@ -165,14 +163,10 @@ export function assignDispatchTableOffsets(hdr: Header): void {
               nextAbs,
               "Here is one of the classes or interfaces in other packages that are contributing to the problem",
             );
-
-            //    } else {      // This case occurs in "test9>>W>>mess2"
           }
 
           // Else if no offset yet, then assign this offset...
         } else {
-          //            offset->ivalue,
-          //            sel->chars,
           abs.selectorToOffset.enter(sel, offset);
           abs.offsetToSelector.enter(offset, sel);
 
@@ -301,7 +295,6 @@ export function assignDispatchTableOffsets(hdr: Header): void {
       while (nextAbs) {
         offset = nextAbs.selectorToOffset.findInTopScope(sel);
         if (offset !== NULL) {
-          //            nextAbs->id->chars, offset->ivalue);
           break;
         }
         nextAbs = relatedSet.getNext();
@@ -389,7 +382,6 @@ export function assignOffsetToSelector(
     if (prevOff) {
       // If we found an abstract which has this selector at a different offset...
       if (prevOff !== offset) {
-        //            abs->id->chars, prevOff->ivalue);
         error(
           abs,
           "A problem has been encountered when laying out the dispatch table for this class or interface.  This class or interface shares a message with other classes or interfaces via inheritance.  Two or more related classes or interfaces in this package inherit this message from classes or interfaces which are in a different package from the one being compiled now.  When the other package was compiled, this message happens to have been assigned different offsets in the different super-classes or super-interfaces in that package.  This was possible since the classes or interfaces in the other package were unrelated (e.g., had no common sub-class or sub-interface).  The class or interface in which this problem is arising must assign an offset to this message that is compatible with these (previously unrelated) classes or interfaces in the other package.  The problem is that it is not possible now to assign this message a single offset consistent with all related classes and interfaces, since it is not possible to change the offset assigned to this message in classes or interfaces in other packages.  You may resolve this problem by forcing this message to be given identical offsets in all relevant super-classes and super-interfaces.  This can be done by adding a dummy class or interface to the other package and making it extend all relevant classes or interfaces in that other package.  (Inheritance conflict type 2)",
@@ -410,7 +402,6 @@ export function assignOffsetToSelector(
       // Else this abstract does not have an offset for this selector...
     } else {
       // Assign this offset to this selector...
-      //            offset->ivalue, abs->id->chars);
       abs.selectorToOffset.enter(sel, offset);
       abs.offsetToSelector.enter(offset, sel);
 
@@ -434,7 +425,6 @@ export function assignOffsetToSelector(
   // Run through all Abstracts in "affected set"...
   abs = affectedSet.getFirst();
   while (abs) {
-    //            offset->ivalue,
     // If this offset is not already marked "unavailable", then mark it as such...
     if (!abs.unavailableOffsets.findInTopScope(offset)) {
       abs.unavailableOffsets.enter(offset, sel);
@@ -496,7 +486,6 @@ export function addAllSuperAbstracts(
         nType.myDef.op === Op.INTERFACE
       ) {
         const superInter = nType.myDef as Interface;
-        //            abs->id->chars, nType->id->chars);
         // Recursively consider adding it to the set.
         addAllSuperAbstracts(
           superInter,
@@ -521,7 +510,6 @@ export function addAllSuperAbstracts(
         nType.myDef.op === Op.INTERFACE
       ) {
         const superInter = nType.myDef as Interface;
-        //            abs->id->chars, nType->id->chars);
         // Recursively consider adding it to the set.
         addAllSuperAbstracts(
           superInter,

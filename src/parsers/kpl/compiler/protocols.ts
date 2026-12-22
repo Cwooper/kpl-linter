@@ -202,8 +202,6 @@ export function checkMethodProtos(hdr: Header): void {
       if (proto) {
         // If no earlier errors...
 
-        //         meth->selector->chars, proto->selector->chars);
-
         // Make sure it is the same kind.  (This is not strictly necessary, since if
         // they are different kinds, there will always be another error message.)
         if (meth.kind !== proto.kind) {
