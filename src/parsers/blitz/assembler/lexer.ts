@@ -523,7 +523,7 @@ function hexDigit(ch: number): number {
 
 /**
  * In 32 bits.  The assembler takes a result below "value" for an overflow, which
- * misses some, such as 4294967297.
+ * misses some, such as 5000000000.
  */
 function appendDigit(value: number, digit: number): number {
   return (Math.imul(value, 10) + (digit - 48)) | 0;

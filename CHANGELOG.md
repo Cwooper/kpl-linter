@@ -21,7 +21,8 @@ this file.
   errors and warnings, operands included, in plain words, with hints for habits
   from other assemblers
 - Warnings for a definition in a Blitz assembly file that has no effect, and for
-  a minus sign that gives 0 because the name after it is defined further down
+  a minus sign in a definition that gives 0 because the name after it is defined
+  further down
 - Completion, go to definition, and an outline for Blitz assembly files
 
 ### Changed
@@ -32,10 +33,10 @@ this file.
   typing, and the snippet for `try` puts `catch` there
 - Enter goes in by a level after a word that starts a list, such as `var`
 - Only packages with an open file are checked, not the whole workspace
-- Hover in Blitz assembly files shows the operands of an op-code, and the value
-  and comment of a name
+- Hover in Blitz assembly files shows the value and comment of a name wherever it
+  is used
 - Blitz assembly files get a line break at the end when they are saved, which the
-  assembler needs
+  assembler needs; a missing one is only an error if saving does not add it
 
 ### Fixed
 
@@ -44,7 +45,6 @@ this file.
 - Names in one Blitz assembly file no longer count as defined in another
 - The highlighting of Blitz assembly has all op-codes and directives, and only
   those; `fp` and `sp` are not registers
-- Double-clicking `[r2+4]` in Blitz assembly selects one word, not all of it
 
 ## [1.0.0] 2025-02-01
 

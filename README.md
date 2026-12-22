@@ -65,9 +65,10 @@ inside functions or methods, the errors in the other ones are still shown.
 ### Errors in Blitz Assembly files
 
 A file that the assembler accepts shows no errors, and one that it rejects shows
-at least one. As for KPL, the words differ: for `load [r2-4],r1`, the assembler
-says "Expecting + or ]"; the extension says "Expected ']' or '+' after 'r2', but
-found '-'", and that a negative offset is written as `[r2+-4]`.
+at least one, unless there is nothing in it but comments. As for KPL, the words
+differ: for `load [r2-4],r1`, the assembler says "Expecting + or ]"; the
+extension says "Expected ']' or '+' after 'r2', but found '-'", and that a
+negative offset is written as `[r2+-4]`.
 
 An error that only follows from another one is left out. A name that is not
 defined, for example, is one error, with links to its other uses.
@@ -77,14 +78,17 @@ about:
 
 - A second definition such as `SIZE = 8` has no effect if the name already has a
   value.
-- A minus sign before a name that is only defined further down gives 0.
+- In a definition such as `x = -SIZE`, the minus sign gives 0 if `SIZE` is only
+  defined further down.
 
 The assembler rejects a file whose last line does not end with a line break, so
-VS Code adds one when it saves a `.s` file. To change that, set
-`files.insertFinalNewline` under `[blitz-asm]` in your settings.
+VS Code adds one when it saves a `.s` file. While there are unsaved changes, the
+extension does not report a missing one. If you turn `files.insertFinalNewline`
+off under `[blitz-asm]` in your settings, it always does.
 
 Each file is checked by itself. Whether another file really exports what this
-one imports is up to the linker, `lddd`.
+one imports is up to the linker, `lddd`. Of a file with more than 4 million
+characters, only the start is checked.
 
 ### Formatting KPL
 
