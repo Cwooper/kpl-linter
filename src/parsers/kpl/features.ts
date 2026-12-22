@@ -170,8 +170,7 @@ export function outlineOf(analysis: Analysis, file: string): OutlineItem[] {
   const top: OutlineItem[] = [];
   const open: OutlineItem[] = [];
   for (const { node, span } of analysis.namesIn(file)) {
-    const isClosure = node.op === Op.FUNCTION && !nameOf(node);
-    if (!OUTLINE.has(node.op) || isClosure) {
+    if (!OUTLINE.has(node.op) || !nameOf(node)) {
       continue;
     }
     while (open.length && open[open.length - 1].end < span.end) {

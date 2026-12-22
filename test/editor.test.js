@@ -284,3 +284,19 @@ test("only a close name is suggested", () => {
   assert.equal(closestName("thread", ["Thread", "threads"]), "Thread");
   assert.equal(closestName("x", ["foo", "bar"]), undefined);
 });
+
+test("a file that ends anywhere can be asked anything", () => {
+  for (const file of ["Zoo.h", "Zoo.k"]) {
+    for (let end = 0; end < ZOO[file].length; end += 7) {
+      const files = { ...ZOO, [file]: ZOO[file].slice(0, end) };
+      const analysis = analyze(files);
+      diagnosticsOf(analysis);
+      outlineOf(analysis, file);
+      for (let offset = 0; offset <= end; offset += 41) {
+        hoverAt(analysis, file, offset);
+        definitionAt(analysis, file, offset);
+      }
+      completionsAt(analysis, file, end);
+    }
+  }
+});

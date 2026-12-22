@@ -191,9 +191,15 @@ export function localNames(routine: MethOrFunction): Named[] {
   return names;
 }
 
+/** Empty if the file ends before the name. */
+function selectorOf({ selector }: MethodProto | Method): string {
+  return ((selector as string | null) ?? "").replace("_prefix_", "");
+}
+
+/** Empty for a closure, and if the file ends before the name. */
 export function nameOf(node: AstNode): string {
   if (node.op === Op.METHOD || node.op === Op.METHOD_PROTO) {
-    return (node as MethodProto).selector.replace("_prefix_", "");
+    return selectorOf(node as MethodProto | Method);
   } else if (node.op === Op.HEADER) {
     return (node as unknown as { packageName: string }).packageName;
   }
@@ -283,11 +289,11 @@ export function typeName(type: Type | null | undefined): string {
 }
 
 function methodSignature(node: MethodProto | Method): string {
-  const { selector, kind, parmList, retType } = node;
+  const { kind, parmList, retType } = node;
   if (kind === Op.KEYWORD) {
     // "at:put:" is written "at: (i: int) put: (x: char)"
     const parms = fieldsOf(parmList);
-    const parts = selector
+    const parts = selectorOf(node)
       .split(":")
       .slice(0, -1)
       .map(
