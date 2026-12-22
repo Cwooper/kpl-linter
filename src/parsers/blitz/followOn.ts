@@ -18,6 +18,9 @@ export const MAX_REPEATS = 20;
 const UNDEFINED: Message = "Undefined symbol: %s";
 const NOT_EXPORTED: Message =
   "Attempt to export a symbol which is not defined in this file: %s";
+/** The second report about a name in a ".skip". */
+const TOO_LATE: Message =
+  ".skip expression may not use symbols defined after it";
 const NO_LABEL: Message = "A label is not allowed on %s";
 const NOT_ALIGNED: Message = "Instruction not on aligned address";
 const NO_SEGMENT = new Set<Message>([
@@ -42,13 +45,16 @@ export function withoutFollowOns(analysis: Analysis): Problem[] {
   const names = new Map<string, Problem>();
   const seen = new Set<unknown>();
   const seenParts = new Set<Statement | "none">();
+  /** Those with a name that has its error elsewhere. */
+  const explained = new Set<Statement>();
   for (const report of reports) {
     const { message, statement, inserted: name, start, end } = report;
     if (
       message === "No legal instructions encountered" ||
       (message === "End-of-file encountered within a comment" &&
         statements.length === 0) ||
-      (message === NOT_ALIGNED && !misaligned.has(statement!))
+      (message === NOT_ALIGNED && !misaligned.has(statement!)) ||
+      (message === TOO_LATE && explained.has(statement!))
     ) {
       continue;
     } else if (report.severity === "warning") {
@@ -62,25 +68,21 @@ export function withoutFollowOns(analysis: Analysis): Problem[] {
     }
     const circle = isAboutName ? circles.get(statement!) : undefined;
     const same = isAboutName ? names.get(name) : undefined;
+    if (same || (isAboutName && broken.has(name) && !circle)) {
+      explained.add(statement!);
+      // There are two instructions in a "set", each with the same reports.
+      const isNew =
+        same && [same.report, ...same.repeats].every((s) => s.start !== start);
+      if (isNew && same.repeats.length < MAX_REPEATS) {
+        same.repeats.push({ start, end });
+      }
+      continue;
+    }
     const subject = isMissingLineBreak(report, analysis)
       ? "the last line"
       : message === NO_LABEL
       ? statements[firstIndex(statements, (s) => s.start >= start)]
       : restOfSkip.get(statement!) ?? statement ?? report.line;
-    if (statement?.operation?.name === ".skip" && (same || broken.has(name))) {
-      seen.add(subject); // A second report says that the value comes too late.
-    }
-    if (same) {
-      const { repeats } = same;
-      // There are two instructions in a "set", each with the same reports.
-      const isNew = [same.report, ...repeats].every((s) => s.start !== start);
-      if (isNew && repeats.length < MAX_REPEATS) {
-        repeats.push({ start, end });
-      }
-      continue;
-    } else if (isAboutName && broken.has(name) && !circle) {
-      continue;
-    }
     const part = NO_SEGMENT.has(message)
       ? segmentOf.get(statement!)
       : undefined;

@@ -464,6 +464,11 @@ test("one mistake is one error", () => {
       "2: Expected a value after '+', but found the end of the line",
     ],
     ["SIZE = FOO\n\t.skip SIZE", "2: 'FOO' is not defined"],
+    [
+      ".skip foo\n\t.skip foo + bar",
+      "2: 'foo' is not defined",
+      "3: 'bar' is not defined",
+    ],
     [".skip a\na = b\nb = a", "3: The value of 'a' depends on itself"],
 
     // An undefined name.
