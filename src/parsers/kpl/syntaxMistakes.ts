@@ -1,3 +1,4 @@
+import { closestName } from "../shared/spelling";
 import type { Analysis } from "./analysis";
 import { MethOrFunction } from "./compiler/ast";
 import {
@@ -12,7 +13,6 @@ import { resetState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
 import { nameOf } from "./program";
 import { SourceTokens, sourceTokens } from "./sourceTokens";
-import { closestName } from "./spelling";
 
 /** After this many mistakes in one file, the rest of the errors can wait. */
 const MAX_MISTAKES = 10;

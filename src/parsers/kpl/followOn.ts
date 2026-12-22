@@ -1,3 +1,4 @@
+import { closestName } from "../shared/spelling";
 import type { Analysis, Span } from "./analysis";
 import {
   Argument,
@@ -31,7 +32,6 @@ import {
   typeName,
 } from "./program";
 import { sourceTokens } from "./sourceTokens";
-import { closestName } from "./spelling";
 import { syntaxMistakes } from "./syntaxMistakes";
 
 /** An error, and what the compiler prints below it. */

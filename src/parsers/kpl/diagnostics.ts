@@ -1,3 +1,4 @@
+import { byteOrderMark } from "../shared/lexicalWording";
 import { Analysis, Span } from "./analysis";
 import { MethOrFunction } from "./compiler/ast";
 import { Report } from "./compiler/reporting";
@@ -125,7 +126,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       drafts.push(carriageReturns(file, analysis));
     }
     if (analysis.source(file)?.hasByteOrderMark) {
-      drafts.push(byteOrderMark(file));
+      drafts.push(byteOrderMarkIn(file));
     }
   }
   if (state.incompleteAt !== undefined && !drafts.length) {
@@ -437,13 +438,10 @@ function carriageReturns(file: string, analysis: Analysis): Draft {
   };
 }
 
-function byteOrderMark(file: string): Draft {
+function byteOrderMarkIn(file: string): Draft {
   return {
     span: { file, start: 0, end: 1 },
-    message:
-      "This file starts with a byte order mark.  The compiler reports " +
-      "'Illegal character 0xef ignored' for it; save the file with the " +
-      "encoding 'UTF-8', not 'UTF-8 with BOM'",
+    message: byteOrderMark("compiler"),
     severity: "error",
     unnecessary: false,
     related: [],

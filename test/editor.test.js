@@ -8,10 +8,10 @@ const { optionsFromMakefile } = require(`${KPL}/buildOptions`);
 const { completionsAt } = require(`${KPL}/completion`);
 const { diagnosticsOf } = require(`${KPL}/diagnostics`);
 const { definitionAt, hoverAt, outlineOf } = require(`${KPL}/features`);
-const { SourceText } = require(`${KPL}/sourceText`);
+const { SourceText } = require("../out/parsers/shared/sourceText");
 const { SourceTokens } = require(`${KPL}/sourceTokens`);
 const { syntaxWording } = require(`${KPL}/syntaxWording`);
-const { closestName } = require(`${KPL}/spelling`);
+const { closestName } = require("../out/parsers/shared/spelling");
 const { allCases } = require("./compiler/cases");
 const { mutateCase } = require("./compiler/mutate");
 

@@ -1,7 +1,7 @@
 /**
  * A file as the user sees it, and as the compiler reads it.  The compiler
  * counts bytes and does not know CRLF line endings, so offsets in its tokens
- * have to be mapped back.
+ * have to be mapped back.  The assembler counts bytes too, but does know them.
  */
 export class SourceText {
   /** What to give the compiler. */
@@ -14,16 +14,15 @@ export class SourceText {
   private readonly offsets: Uint32Array | undefined;
   private lineStarts: number[] | undefined;
 
-  constructor(source: string) {
+  constructor(source: string, crlf: "asLf" | "asIs" = "asLf") {
     this.hasByteOrderMark = source.startsWith("\ufeff");
     const text = this.hasByteOrderMark ? source.slice(1) : source;
     this.text = text;
     this.hasCarriageReturns = text.includes("\r\n");
-    this.forCompiler = this.hasCarriageReturns
-      ? text.replace(/\r\n/g, "\n")
-      : text;
-    if (this.hasCarriageReturns || !/^[\x00-\x7f]*$/.test(text)) {
-      this.offsets = this.mapOffsets();
+    const joinsLineEnds = this.hasCarriageReturns && crlf === "asLf";
+    this.forCompiler = joinsLineEnds ? text.replace(/\r\n/g, "\n") : text;
+    if (joinsLineEnds || !/^[\x00-\x7f]*$/.test(text)) {
+      this.offsets = this.mapOffsets(joinsLineEnds);
     }
   }
 
@@ -74,20 +73,24 @@ export class SourceText {
     return { line: low, character: offset - this.lineStarts[low] };
   }
 
-  private mapOffsets(): Uint32Array {
+  private mapOffsets(joinsLineEnds: boolean): Uint32Array {
     const offsets = new Uint32Array(
       Buffer.byteLength(this.forCompiler, "utf8") + 1
     );
     let byte = 0;
     let offset = 0;
     for (const char of this.text) {
-      if (char === "\n" && this.text[offset - 1] === "\r") {
+      if (joinsLineEnds && char === "\n" && this.text[offset - 1] === "\r") {
         // The compiler's newline is where the CRLF starts, so that a token
         // before it does not end inside of it.
         offsets[byte++] = offset - 1;
       } else if (char < "\x80" && char !== "\r") {
         offsets[byte++] = offset; // Only for speed: most are like this.
-      } else if (char !== "\r" || this.text[offset + 1] !== "\n") {
+      } else if (
+        !joinsLineEnds ||
+        char !== "\r" ||
+        this.text[offset + 1] !== "\n"
+      ) {
         const bytes = Buffer.byteLength(char, "utf8");
         offsets.fill(offset, byte, byte + bytes);
         byte += bytes;
