@@ -1,5 +1,5 @@
-// As much of the "vscode" module as the KPL side of the extension uses, for
-// running it outside of VS Code.  Install it before requiring the extension.
+// As much of the "vscode" module as the extension uses, for running it outside
+// of VS Code.  Install it before requiring the extension.
 
 const Module = require("node:module");
 const path = require("node:path");
@@ -22,8 +22,8 @@ class Range {
 }
 
 class Uri {
-  constructor(fsPath) {
-    Object.assign(this, { scheme: "file", fsPath });
+  constructor(fsPath, scheme = "file") {
+    Object.assign(this, { scheme, fsPath });
   }
   static file(fsPath) {
     return new Uri(fsPath);
@@ -32,7 +32,7 @@ class Uri {
     return new Uri(text.replace(/^file:\/\//, ""));
   }
   toString() {
-    return `file://${this.fsPath}`;
+    return `${this.scheme}://${this.fsPath}`;
   }
 }
 
@@ -78,6 +78,7 @@ function createStub() {
   const [onDidOpenTextDocument, opened] = event();
   const [onDidCloseTextDocument, closed] = event();
   const [onDidChangeTextDocument, changed] = event();
+  const [onDidSaveTextDocument, saved] = event();
   const [onDidChangeConfiguration, configured] = event();
   const noEvent = event()[0];
   const watchers = new Set();
@@ -104,8 +105,6 @@ function createStub() {
     DocumentSymbol: record("name", "detail", "kind", "range", "selectionRange"),
     ...{ DiagnosticSeverity: names, DiagnosticTag: names, SymbolKind: names },
     CompletionItemKind: names,
-    commands: { registerCommand: () => ({ dispose() {} }) },
-    window: {},
     languages: {
       createDiagnosticCollection(name) {
         const collection = new Map();
@@ -122,6 +121,7 @@ function createStub() {
               }
             }
           },
+          delete: ({ fsPath }) => collection.delete(path.basename(fsPath)),
           dispose() {},
         };
       },
@@ -134,6 +134,7 @@ function createStub() {
     workspace: {
       textDocuments: documents,
       ...{ onDidOpenTextDocument, onDidCloseTextDocument },
+      onDidSaveTextDocument,
       ...{ onDidChangeTextDocument, onDidChangeConfiguration },
       createFileSystemWatcher(pattern) {
         const [onDidChange, changed] = event();
@@ -158,9 +159,9 @@ function createStub() {
   Module._load = (request, ...rest) =>
     request === "vscode" ? vscode : load(request, ...rest);
 
-  function open(fsPath, text, languageId = "kpl") {
+  function open(fsPath, text, languageId = "kpl", scheme = "file") {
     const document = {
-      ...{ uri: Uri.file(fsPath), languageId, version: 1, text },
+      ...{ uri: new Uri(fsPath, scheme), languageId, version: 1, text },
       isDirty: false,
       getText: () => document.text,
       lineAt: ({ line }) => ({ text: document.text.split("\n")[line] }),
@@ -191,6 +192,12 @@ function createStub() {
     document.version++;
     document.isDirty = true;
     changed({ document, contentChanges: [{}] });
+  }
+
+  /** After the file on disk was written. */
+  function save(document) {
+    document.isDirty = false;
+    saved(document);
   }
 
   function close(document) {
@@ -225,7 +232,16 @@ function createStub() {
 
   return {
     ...{ providers, collections, workspaceFolders },
-    ...{ open, restore, edit, close, setLanguage, changedOnDisk, configure },
+    ...{
+      open,
+      restore,
+      edit,
+      save,
+      close,
+      setLanguage,
+      changedOnDisk,
+      configure,
+    },
   };
 }
 

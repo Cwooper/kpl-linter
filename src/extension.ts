@@ -1,11 +1,13 @@
 // src/extension.ts
 import * as vscode from "vscode";
 import { BlitzFormatter } from "./formatters/blitzFormatter";
+import { BlitzLanguageService } from "./providers/blitzLanguageService";
 import {
-  BlitzLanguageService,
+  BlitzCompletionProvider,
+  BlitzDefinitionProvider,
   BlitzHoverProvider,
-} from "./providers/blitzProvider";
-import { BlitzParser } from "./parsers/blitz/parser";
+  BlitzOutlineProvider,
+} from "./providers/blitzProviders";
 import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
 import { KplLanguageService } from "./providers/kplLanguageService";
 import {
@@ -40,7 +42,6 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   // Blitz assembly
-  const parser = new BlitzParser();
   const blitzFormatter = new BlitzFormatter();
   context.subscriptions.push(
     vscode.languages.registerDocumentFormattingEditProvider(
@@ -49,22 +50,27 @@ export function activate(context: vscode.ExtensionContext) {
     )
   );
 
-  const hoverProvider = new BlitzHoverProvider(parser);
+  const blitz = new BlitzLanguageService();
   context.subscriptions.push(
-    vscode.languages.registerHoverProvider("blitz-asm", hoverProvider)
+    blitz,
+    vscode.languages.registerCompletionItemProvider(
+      "blitz-asm",
+      new BlitzCompletionProvider(blitz),
+      "."
+    ),
+    vscode.languages.registerHoverProvider(
+      "blitz-asm",
+      new BlitzHoverProvider(blitz)
+    ),
+    vscode.languages.registerDefinitionProvider(
+      "blitz-asm",
+      new BlitzDefinitionProvider(blitz)
+    ),
+    vscode.languages.registerDocumentSymbolProvider(
+      "blitz-asm",
+      new BlitzOutlineProvider(blitz)
+    )
   );
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand("kpl-linter.formatBlitzAssembly", () => {
-      const editor = vscode.window.activeTextEditor;
-      if (editor && editor.document.languageId === "blitz-asm") {
-        vscode.commands.executeCommand("editor.action.formatDocument");
-      }
-    })
-  );
-
-  const languageService = new BlitzLanguageService(parser);
-  languageService.subscribeToDocumentChanges(context);
 }
 
 export function deactivate() {}
