@@ -1,3 +1,4 @@
+import * as path from "path";
 import { expand, variablesOf } from "../kpl/buildOptions";
 
 /** One target with what it is made from, and how. */
@@ -54,9 +55,10 @@ export function rulesOf(makefile: string): Rule[] {
       /^([^#=:]+)::?(?!=)([^#=;]*)(?:#.*)?$/.exec(expanded) ?? [];
     if (targets !== undefined) {
       allPrerequisites = prerequisites.trim();
-      current = wordsOf(targets).map((target) => ({
+      const words = wordsOf(prerequisites);
+      current = [...new Set(wordsOf(targets))].map((target) => ({
         target,
-        prerequisites: wordsOf(prerequisites),
+        prerequisites: words,
         commands: [],
       }));
       rules.push(...current);
@@ -70,12 +72,52 @@ export function rulesOf(makefile: string): Rule[] {
 /** As make looks for it, in this order. */
 export const MAKEFILES = ["GNUmakefile", "makefile", "Makefile"];
 
+/** For VS Code, which looks for them in all directories. */
+export const ALL_MAKEFILES = `**/{${MAKEFILES.join(",")}}`;
+
+/** Whether make looks for a file of this name; some disks ignore the case. */
+export function isMakefile(name: string): boolean {
+  return MAKEFILES.some((m) => m.toLowerCase() === name.toLowerCase());
+}
+
+/** The one that make uses in a directory. */
+export function makefileIn(
+  directory: string,
+  read: (file: string) => string | undefined
+): { file: string; text: string } | undefined {
+  for (const name of MAKEFILES) {
+    const file = path.join(directory, name);
+    const text = read(file);
+    if (text !== undefined) {
+      return { file, text };
+    }
+  }
+  return undefined;
+}
+
+/** A comment, what separates commands, or a word, which can have quotes. */
+const TOKENS =
+  /\s#.*|[;&|]+|(?:[^\s;&|"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*'|["'\\])+/g;
+const QUOTES = /\\(.)|"((?:[^"\\]|\\.)*)"|'([^']*)'/g;
+
+/** The words of each command, as the shell takes them apart. */
 function commandsIn(line: string): string[][] {
-  return line
-    .replace(/\s#.*/, "")
-    .split(/[;&|]+/)
-    .map((command) => wordsOf(command.replace(/^\s*[-@+]+/, "")))
-    .filter((words) => words.length > 0);
+  const commands: string[][] = [[]];
+  for (const [token] of line.replace(/^[\s@+-]+/, " ").matchAll(TOKENS)) {
+    if (/^\s/.test(token)) {
+      break;
+    } else if (/^[;&|]/.test(token)) {
+      commands.push([]);
+    } else {
+      const word = token.replace(
+        QUOTES,
+        (_, escaped, double, single) =>
+          escaped ?? double?.replace(/\\(["\\$`])/g, "$1") ?? single
+      );
+      commands[commands.length - 1].push(word);
+    }
+  }
+  return commands.filter((words) => words.length > 0);
 }
 
 function wordsOf(text: string): string[] {

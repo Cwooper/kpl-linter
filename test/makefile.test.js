@@ -8,6 +8,19 @@ const {
   sourceOf,
 } = require("../out/parsers/shared/makefile");
 
+test("words are taken apart as the shell does it", () => {
+  const commandsOf = (line) => rulesOf(`all:\n\t${line}\n`)[0].commands;
+  assert.deepEqual(commandsOf(`-lddd "A.o" B' 'C.o -o my\\ os"" # "x"`), [
+    ["lddd", "A.o", "B C.o", "-o", "my os"],
+  ]);
+  assert.deepEqual(commandsOf(`echo "a; # \\"b\\"" 'c && d'|cat; echo e`), [
+    ["echo", 'a; # "b"', "c && d"],
+    ["cat"],
+    ["echo", "e"],
+  ]);
+  assert.deepEqual(commandsOf(`echo it's; ls`), [["echo", "it's"], ["ls"]]);
+});
+
 test("rules are read with their variables, and what make adds", () => {
   const rules = rulesOf(
     [
@@ -88,7 +101,9 @@ test("a makefile is for Blitz if it runs one of its tools", () => {
 });
 
 test("what make adds can also be in a variable", () => {
-  const [{ commands }] = rulesOf("LINK = lddd $^ -o $@\nos: A.o B.o\n\t$(LINK)");
+  const [{ commands }] = rulesOf(
+    "LINK = lddd $^ -o $@\nos: A.o B.o\n\t$(LINK)"
+  );
   assert.deepEqual(commands, [["lddd", "A.o", "B.o", "-o", "os"]]);
 });
 
@@ -97,5 +112,11 @@ test("a small makefile cannot use up all memory", () => {
   const long = `A = ${"x ".repeat(4000)}\n`;
   const many = "$(A)".repeat(2000);
   assert.ok(length(`${long}os:\n${`\t${many}\n`.repeat(50)}`) < 5e6);
-  assert.ok(length(`${"t ".repeat(3000)}:\n${"\tb\n".repeat(3000)}`) < 5e6);
+  const targets = Array.from({ length: 3000 }, (_, i) => i.toString(36));
+  assert.ok(length(`${targets.join(" ")}:\n${"\tb\n".repeat(3000)}`) < 5e6);
+  // The targets of a rule have the same list, and each target is there once.
+  const words = targets.join(" ");
+  const rules = rulesOf(`${words} ${words}: ${words}`);
+  assert.equal(rules.length, targets.length);
+  assert.equal(new Set(rules.map((r) => r.prerequisites)).size, 1);
 });

@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { isForBlitz, MAKEFILES, rulesOf } from "../parsers/shared/makefile";
+import { isForBlitz, makefileIn, rulesOf } from "../parsers/shared/makefile";
 import { readFromDisk } from "./files";
 
 const TYPE = "blitz-make";
@@ -19,10 +19,7 @@ export class MakeTaskProvider implements vscode.TaskProvider {
   static register(): vscode.Disposable {
     return vscode.Disposable.from(
       vscode.tasks.registerTaskProvider(TYPE, new MakeTaskProvider()),
-      vscode.commands.registerCommand(
-        "kpl-linter.taskDirectory",
-        taskDirectory
-      )
+      vscode.commands.registerCommand("kpl-linter.taskDirectory", taskDirectory)
     );
   }
 
@@ -103,9 +100,7 @@ export function makeTask(
 }
 
 export function readMakefile(directory: string): string | undefined {
-  return MAKEFILES.map((name) => readFromDisk(path.join(directory, name))).find(
-    (text) => text !== undefined
-  );
+  return makefileIn(directory, readFromDisk)?.text;
 }
 
 /**

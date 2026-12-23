@@ -1,5 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { ALL_MAKEFILES } from "../parsers/shared/makefile";
 import { implementationsAt } from "../project/implementations";
 import type { Project } from "../project/project";
 import { renamableAt, rename } from "../project/rename";
@@ -65,7 +66,7 @@ export class NameProvider
   }
 
   private async projectOf(document: vscode.TextDocument): Promise<Project> {
-    const makefiles = await vscode.workspace.findFiles("**/[mM]akefile");
+    const makefiles = await vscode.workspace.findFiles(ALL_MAKEFILES);
     const directories = makefiles.map((uri) => path.dirname(uri.fsPath));
     return projectOf(document, this.service, directories);
   }
