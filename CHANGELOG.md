@@ -2,6 +2,12 @@
 
 All notable changes to the KPL and Blitz Assembly extension will be documented in this file.
 
+## [2.0.1] 2026-12-22
+
+### Changed
+
+- A new icon
+
 ## [2.0.0] 2026-12-22
 
 ### Added
