@@ -20,7 +20,7 @@ export function projectOf(
 }
 
 /** The files as they are in the editor, each read once. */
-class EditorFiles implements ProjectFiles {
+export class EditorFiles implements ProjectFiles {
   private readonly texts = new Map<string, string | undefined>();
   private readonly names = new Map<string, readonly string[]>();
 

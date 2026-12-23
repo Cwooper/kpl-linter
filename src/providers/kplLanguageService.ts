@@ -11,6 +11,9 @@ const TYPING_PAUSE_MS = 250;
 const BUILD_PAUSE_MS = 500;
 const WATCHED = "{*.k,*.h,[mM]akefile}";
 
+/** By URI.  For a file with an empty list, what a build reported is gone. */
+export type DiagnosticsByFile = ReadonlyMap<string, vscode.Diagnostic[]>;
+
 /** One package of KPL files that is open in the editor. */
 interface OpenPackage {
   readonly directory: string;
@@ -25,7 +28,7 @@ interface OpenPackage {
   paths: ReadonlyMap<string, string>;
   /** The analysis that the diagnostics are from. */
   diagnosed: Analysis | undefined;
-  diagnostics: Map<string, vscode.Diagnostic[]>;
+  diagnostics: DiagnosticsByFile;
 }
 
 /**
@@ -45,6 +48,8 @@ export class KplLanguageService implements vscode.Disposable {
   ];
   /** By directory, for those outside of the workspace. */
   private readonly watchers = new Map<string, vscode.Disposable>();
+  /** By the path of a package without the ending of its files. */
+  private closed: ReadonlyMap<string, DiagnosticsByFile> = new Map();
   /** The files that show errors now. */
   private shown: vscode.Uri[] = [];
   private timer: NodeJS.Timeout | undefined;
@@ -131,6 +136,17 @@ export class KplLanguageService implements vscode.Disposable {
         readFile(path.join(directory, `${name}.h`)) ?? "",
       ])
     );
+  }
+
+  /** Whether a package, such as "/os/Kernel", has a file that is open. */
+  isOpen(unit: string): boolean {
+    return this.packages.has(unit);
+  }
+
+  /** What there is to say about packages that are not open. */
+  showClosed(closed: ReadonlyMap<string, DiagnosticsByFile>): void {
+    this.closed = closed;
+    this.show();
   }
 
   uriOf(document: vscode.TextDocument, file: string): vscode.Uri {
@@ -275,7 +291,10 @@ export class KplLanguageService implements vscode.Disposable {
       this.checked.fire();
       try {
         if (open.analysis) {
-          open.diagnostics = this.toDiagnostics(open.analysis, open.paths);
+          open.diagnostics = toDiagnostics(open.analysis, open.paths, [
+            ...diagnosticsOf(open.analysis),
+            ...warningsOf(open.analysis),
+          ]);
         }
       } catch (error) {
         console.error(`kpl-linter: cannot check ${open.name}:`, error);
@@ -300,44 +319,15 @@ export class KplLanguageService implements vscode.Disposable {
     };
   }
 
-  private toDiagnostics(
-    analysis: Analysis,
-    paths: ReadonlyMap<string, string>
-  ): Map<string, vscode.Diagnostic[]> {
-    const uri = (file: string) => vscode.Uri.file(paths.get(file) ?? file);
-    // Also those without errors: a build may have shown some that are gone.
-    const result = new Map<string, vscode.Diagnostic[]>(
-      analysis.fileNames.map((file) => [uri(file).toString(), []])
-    );
-    for (const found of [...diagnosticsOf(analysis), ...warningsOf(analysis)]) {
-      const diagnostic = new vscode.Diagnostic(
-        rangeOf(analysis, found.span),
-        found.message,
-        found.severity === "error"
-          ? vscode.DiagnosticSeverity.Error
-          : vscode.DiagnosticSeverity.Warning
-      );
-      diagnostic.source = "kpl";
-      diagnostic.relatedInformation = found.related.map(
-        ({ span, message }) =>
-          new vscode.DiagnosticRelatedInformation(
-            new vscode.Location(uri(span.file), rangeOf(analysis, span)),
-            message
-          )
-      );
-      if (found.unnecessary) {
-        diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
-      }
-      const key = uri(found.span.file).toString();
-      result.set(key, [...(result.get(key) ?? []), diagnostic]);
-    }
-    return result;
-  }
-
   /** Two packages report the same errors in a header that both use. */
   private show(): void {
     const all = new Map<string, Map<string, vscode.Diagnostic>>();
-    for (const { diagnostics } of this.packages.values()) {
+    const closed = [...this.closed]
+      // Until one that was just opened has been checked.
+      .filter(([unit]) => !this.packages.get(unit)?.diagnosed)
+      .map(([, diagnostics]) => diagnostics);
+    const open = [...this.packages.values()].map((p) => p.diagnostics);
+    for (const diagnostics of [...open, ...closed]) {
       for (const [uri, list] of diagnostics) {
         const merged = all.get(uri) ?? new Map<string, vscode.Diagnostic>();
         for (const d of list) {
@@ -381,6 +371,51 @@ export class KplLanguageService implements vscode.Disposable {
       this.show();
     }
   }
+}
+
+export function toDiagnostics(
+  analysis: Analysis,
+  /** Where files such as "List.h" are. */
+  paths: ReadonlyMap<string, string>,
+  all: readonly KplDiagnostic[]
+): DiagnosticsByFile {
+  const uri = (file: string) => vscode.Uri.file(paths.get(file) ?? file);
+  // Its own two also without errors: a build may have shown some that are
+  // gone.  In others, a build can know of errors that this package does not.
+  const { packageName } = analysis.options;
+  const result = new Map<string, vscode.Diagnostic[]>(
+    analysis.fileNames
+      .filter((file) => isOwnFile(file, packageName))
+      .map((file) => [uri(file).toString(), []])
+  );
+  for (const found of all) {
+    const diagnostic = new vscode.Diagnostic(
+      rangeOf(analysis, found.span),
+      found.message,
+      found.severity === "error"
+        ? vscode.DiagnosticSeverity.Error
+        : vscode.DiagnosticSeverity.Warning
+    );
+    diagnostic.source = "kpl";
+    diagnostic.relatedInformation = found.related.map(
+      ({ span, message }) =>
+        new vscode.DiagnosticRelatedInformation(
+          new vscode.Location(uri(span.file), rangeOf(analysis, span)),
+          message
+        )
+    );
+    if (found.unnecessary) {
+      diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
+    }
+    const key = uri(found.span.file).toString();
+    result.set(key, [...(result.get(key) ?? []), diagnostic]);
+  }
+  return result;
+}
+
+/** Whether a file such as "List.h" is one of the two of a package. */
+export function isOwnFile(file: string, packageName: string): boolean {
+  return file === `${packageName}.h` || file === `${packageName}.k`;
 }
 
 function warningsOf(analysis: Analysis): KplDiagnostic[] {
@@ -478,7 +513,7 @@ export function readFile(file: string): string | undefined {
   return (onDisk?.startsWith("\ufeff") ? "\ufeff" : "") + document.getText();
 }
 
-function readFromDisk(file: string): string | undefined {
+export function readFromDisk(file: string): string | undefined {
   try {
     // Reading a named pipe would block forever.
     return fs.statSync(file).isFile()

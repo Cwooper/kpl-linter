@@ -12,6 +12,7 @@ import {
   BlitzSignatureProvider,
   BlitzSemanticTokensProvider,
 } from "./providers/blitzProviders";
+import { ClosedPackages } from "./providers/closedPackages";
 import { FormattingProvider } from "./providers/formattingProvider";
 import { applyIndentation } from "./providers/indentation";
 import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
@@ -50,6 +51,7 @@ export function activate(context: vscode.ExtensionContext) {
   const links = new LinkService(blitz);
   context.subscriptions.push(
     kpl,
+    new ClosedPackages(kpl),
     links,
     new ProgramRunner(context.workspaceState),
     inlayHints,
