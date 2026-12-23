@@ -1,0 +1,512 @@
+import type { Edit, Fix } from "../shared/fixes";
+import { areAlike } from "../shared/spelling";
+import { Op } from "./compiler/symbols";
+import { Block, SourceTokens } from "./sourceTokens";
+
+// The changes that the messages suggest.  All offsets are in the compiler's
+// bytes, and places are those of tokens.
+
+export interface FileEdit extends Edit {
+  readonly file: string;
+}
+
+export interface KplFix extends Fix<FileEdit> {
+  /** The edits only take the "\r" out of each line end. */
+  readonly isForLineEnds?: boolean;
+}
+
+export function changeText(
+  { file }: SourceTokens,
+  start: number,
+  end: number,
+  text: string,
+  title: string
+): KplFix {
+  return { title, edits: [{ file, start, end, text }] };
+}
+
+/** For the tokens from one to another. */
+export function change(
+  source: SourceTokens,
+  from: number,
+  to: number,
+  text: string,
+  title = `Change to '${text}'`
+): KplFix {
+  const { start } = source.tokens[from];
+  return changeText(source, start, source.tokens[to].end, text, title);
+}
+
+export function addBefore(
+  source: SourceTokens,
+  i: number,
+  text: string,
+  title = `Add '${text.trim()}'`
+): KplFix {
+  const at = source.tokens[i]?.start ?? source.text.length;
+  return changeText(source, at, at, text, title);
+}
+
+export function addAfter(
+  source: SourceTokens,
+  i: number,
+  text: string,
+  title = `Add '${text.trim()}'`
+): KplFix {
+  const { end } = source.tokens[i];
+  return changeText(source, end, end, text, title);
+}
+
+/** With the space next to them, and with the line if nothing else is on it. */
+export function remove(
+  source: SourceTokens,
+  from: number,
+  to: number,
+  title = `Remove '${source.textAt(from)}'`
+): KplFix {
+  const { text, tokens } = source;
+  let { start } = tokens[from];
+  let { end } = tokens[to];
+  if (source.startsLine(from) && source.startsLine(to + 1)) {
+    const rest = /^[^\n]*/.exec(text.slice(end))![0];
+    if (!rest.trim()) {
+      start = lineStartOf(source, from);
+      end = Math.min(end + rest.length + 1, text.length);
+    }
+  } else if (source.startsLine(from)) {
+    end = tokens[to + 1].start;
+  } else if (source.startsLine(to + 1) || /[\s,;)\]}]/.test(text[end])) {
+    start = tokens[from - 1].end;
+  }
+  return changeText(source, start, end, "", title);
+}
+
+/** Below the line that a token ends on. */
+export function addBelow(
+  source: SourceTokens,
+  i: number,
+  text: string,
+  title: string
+): KplFix {
+  const lineEnd = source.text.indexOf("\n", source.tokens[i].end);
+  const at = lineEnd < 0 ? source.text.length : lineEnd;
+  return changeText(source, at, at, `\n${text}`, title);
+}
+
+function lineStartOf({ text, tokens }: SourceTokens, i: number): number {
+  return text.lastIndexOf("\n", tokens[i].start - 1) + 1;
+}
+
+/** The white space at the start of the line of a token. */
+export function indentOf(source: SourceTokens, i: number): string {
+  return /^[ \t]*/.exec(source.text.slice(lineStartOf(source, i)))![0];
+}
+
+export function textBetween(
+  { text, tokens }: SourceTokens,
+  from: number,
+  to: number
+): string {
+  return text.slice(tokens[from].start, tokens[to].end);
+}
+
+/** The place of the next token of a kind; the end of the file if none is. */
+export function next(source: SourceTokens, i: number, type: Op): number {
+  while (i < source.tokens.length && source.type(i) !== type) {
+    i++;
+  }
+  return i;
+}
+
+// ------------------------------------------------- What tokens belong together
+
+const BASIC_TYPES = new Set([
+  ...[Op.INT, Op.CHAR, Op.BOOL, Op.DOUBLE, Op.VOID, Op.ANY_TYPE],
+]);
+
+const CLOSERS: Record<string, string | undefined> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+};
+
+/** The place of the parenthesis or bracket that closes the one at a place. */
+function closerOf(source: SourceTokens, i: number): number | undefined {
+  let depth = 0;
+  for (; i < source.tokens.length; i++) {
+    const text = source.textAt(i);
+    if (CLOSERS[text]) {
+      depth++;
+    } else if (/^[)\]}]$/.test(text) && --depth === 0) {
+      return i;
+    }
+  }
+  return undefined;
+}
+
+/** The last token of a type that starts at a place, if it is complete. */
+export function typeEnd(source: SourceTokens, i: number): number | undefined {
+  const type = source.type(i);
+  if (BASIC_TYPES.has(type)) {
+    return i;
+  } else if (type === Op.ID) {
+    return source.textAt(i + 1) === "[" ? closerOf(source, i + 1) : i;
+  } else if (type === Op.PTR) {
+    return source.type(i + 1) === Op.TO ? typeEnd(source, i + 2) : undefined;
+  } else if (type === Op.ARRAY) {
+    const size = source.textAt(i + 1) === "[" ? closerOf(source, i + 1) : i;
+    return size !== undefined && source.type(size + 1) === Op.OF
+      ? typeEnd(source, size + 2)
+      : undefined;
+  } else if (type === Op.RECORD) {
+    const end = next(source, i, Op.END_RECORD);
+    return end < source.tokens.length ? end : undefined;
+  } else if (type === Op.FUNCTION && source.textAt(i + 1) === "(") {
+    return withResult(source, closerOf(source, i + 1));
+  }
+  return undefined;
+}
+
+function withResult(
+  source: SourceTokens,
+  end: number | undefined
+): number | undefined {
+  return end !== undefined && source.type(end + 1) === Op.RETURNS
+    ? typeEnd(source, end + 2)
+    : end;
+}
+
+/**
+ * The first and last token of the heading of a routine or a prototype, given
+ * its name, without the words "function" and "method".
+ */
+export function headingAt(
+  source: SourceTokens,
+  name: number
+): { start: number; end: number } | undefined {
+  const isOperator = [Op.INFIX, Op.PREFIX].includes(source.type(name - 1));
+  let end: number | undefined;
+  if (source.textAt(name + 1) === ":") {
+    for (let i = name; source.textAt(i + 1) === ":"; i = end + 1) {
+      end = closerOf(source, i + 2);
+      if (end === undefined) {
+        return undefined;
+      }
+    }
+  } else {
+    end = source.textAt(name + 1) === "(" ? closerOf(source, name + 1) : undefined;
+  }
+  end = withResult(source, end);
+  return end === undefined
+    ? undefined
+    : { start: isOperator ? name - 1 : name, end };
+}
+
+// -------------------------------------------------------------------- Ends
+
+/** What a block consists of, which is level with its start and end. */
+const PARTS = new Set([
+  ...[Op.ELSE, Op.ELSE_IF, Op.CASE, Op.DEFAULT, Op.CATCH, Op.SUPER_CLASS],
+  ...[Op.IMPLEMENTS, Op.FIELDS, Op.METHODS, Op.EXTENDS, Op.MESSAGES, Op.VAR],
+]);
+
+/**
+ * Adds what ends a block before the token at which it is missed.  If the
+ * indentation says that the block ends earlier, that is the other place.
+ */
+export function endFixes(
+  source: SourceTokens,
+  i: number,
+  { at, closer }: Block
+): KplFix[] {
+  if (closer === "until") {
+    return []; // It needs a condition.
+  } else if (!source.startsLine(i)) {
+    return [addBefore(source, i, `${closer} `)];
+  }
+  const indent = indentOf(source, at);
+  const isLeft = (n: number) => indentOf(source, n).length <= indent.length;
+  const lines = Array.from({ length: i - at - 1 }, (_, n) => at + 1 + n).filter(
+    (n) => source.startsLine(n) && !PARTS.has(source.type(n))
+  );
+  const end = lines.length && !isLeft(lines[0]) ? lines.find(isLeft) : undefined;
+  const add = (before: number, title: string) =>
+    addBelow(source, before - 1, indent + closer, title);
+  if (end === undefined) {
+    return [add(i, `Add '${closer}'`)];
+  }
+  return [end, i].map((n) => {
+    const { tokens, text } = source;
+    const line = text.slice(0, tokens[n - 1].end).split("\n").length;
+    return add(n, `Add '${closer}' below line ${line}`);
+  });
+}
+
+// ------------------------------------------------------------- Declarations
+
+export interface Declaration {
+  readonly names: string;
+  readonly type: string;
+  /** Its tokens, without the value. */
+  readonly from: number;
+  readonly to: number;
+}
+
+/** "x, y: int" at a place. */
+export function declarationAt(
+  source: SourceTokens,
+  from: number
+): Declaration | undefined {
+  const colon = next(source, from, Op.COLON);
+  const to = typeEnd(source, colon + 1);
+  return to === undefined || source.type(from) !== Op.ID
+    ? undefined
+    : {
+        names: textBetween(source, from, colon - 1),
+        type: textBetween(source, colon + 1, to),
+        ...{ from, to },
+      };
+}
+
+/**
+ * Declares a variable where a function does that, which is only at its start.
+ * Its first value stays where it is, since it may need what is before it.
+ */
+export function declareFixes(
+  source: SourceTokens,
+  { names, type, from, to }: Declaration
+): KplFix[] {
+  const routine = source.routineAt(from);
+  const heading = routine && headingAt(source, routine.start + 1);
+  const hasValue = source.textAt(to + 1) === "=";
+  const text = `${names}: ${type}`;
+  if (!heading || (hasValue && names.includes(","))) {
+    return [];
+  }
+  const first = heading.end + 1;
+  if (first === from) {
+    return [change(source, from, to, `var ${text}`)];
+  } else if (!source.startsLine(from)) {
+    return [];
+  }
+  const title = `Move '${text}' to the start of the ${source.textAt(
+    routine.start
+  )}`;
+  const old = hasValue
+    ? change(source, from, to, names)
+    : remove(source, from, to);
+  if (source.type(first) !== Op.VAR) {
+    const indent = source.startsLine(first)
+      ? indentOf(source, first)
+      : `${indentOf(source, routine.start)}  `;
+    const added = addBelow(source, heading.end, `${indent}var ${text}`, title);
+    return [{ title, edits: [...added.edits, ...old.edits] }];
+  }
+  const { start } = source.tokens[first + 1];
+  const column = start - lineStartOf(source, first + 1);
+  const added = addBefore(source, first + 1, `${text}\n${" ".repeat(column)}`);
+  return [{ title, edits: [...added.edits, ...old.edits] }];
+}
+
+/** At a "var" after the first one. */
+export function secondVar(source: SourceTokens, i: number): KplFix[] {
+  const routine = source.routineAt(i);
+  const heading = routine && headingAt(source, routine.start + 1);
+  let at = heading ? heading.end + 2 : i;
+  while (at < i) {
+    const { to } = declarationAt(source, at) ?? { to: i };
+    at = source.textAt(to + 1) === "=" ? source.lineEnd(to) + 1 : to + 1;
+  }
+  if (at === i) {
+    // The names stay in their column.
+    return [change(source, i, i, "   ", "Remove 'var'")];
+  }
+  const declaration = declarationAt(source, i + 1);
+  return declaration ? declareFixes(source, { ...declaration, from: i }) : [];
+}
+
+/** Takes the declaration of one name away. */
+export function removeVariable(source: SourceTokens, i: number): KplFix[] {
+  const title = `Remove '${source.textAt(i)}'`;
+  const { tokens } = source;
+  const isInList = (n: number) => source.textAt(n) === ",";
+  if (isInList(i + 1)) {
+    const { start } = tokens[i];
+    return [changeText(source, start, tokens[i + 2].start, "", title)];
+  } else if (isInList(i - 1)) {
+    return [remove(source, i - 1, i, title)];
+  }
+  const to = declarationAt(source, i)?.to;
+  if (to === undefined) {
+    return [];
+  }
+  let end = to;
+  if (source.textAt(to + 1) === "=") {
+    end = source.lineEnd(to);
+    const value = textBetween(source, to + 1, end);
+    if (/[(]/.test(value)) {
+      return []; // A call may do more than give a value.
+    }
+  }
+  const isFirst = source.type(i - 1) === Op.VAR;
+  const hasMore = source.type(end + 1) === Op.ID && [":", ","].includes(source.textAt(end + 2));
+  return isFirst && hasMore
+    ? [changeText(source, tokens[i].start, tokens[end + 1].start, "", title)]
+    : [remove(source, isFirst ? i - 1 : i, end, title)];
+}
+
+// ------------------------------------------------------------- Expressions
+
+/** The first token of the variable that ends before a place. */
+function variableBefore(source: SourceTokens, i: number): number | undefined {
+  let at = i - 1;
+  for (;;) {
+    if (source.textAt(at) === "]") {
+      let depth = 0;
+      do {
+        const text = source.textAt(at);
+        depth += text === "]" ? 1 : text === "[" ? -1 : 0;
+        if (at < 0 || text === "(") {
+          return undefined; // It would be called twice.
+        }
+        at--;
+      } while (depth);
+    }
+    if (source.type(at) !== Op.ID) {
+      return undefined;
+    } else if (source.textAt(at - 1) !== ".") {
+      return at;
+    }
+    at -= 2;
+  }
+}
+
+/** At a "++" behind a variable. */
+export function incrementFixes(source: SourceTokens, i: number): KplFix[] {
+  const from = variableBefore(source, i);
+  if (from === undefined) {
+    return [];
+  }
+  const variable = textBetween(source, from, i - 1);
+  return [change(source, from, i, `${variable} = ${variable} + 1`)];
+}
+
+/** At an operator such as "+=". */
+function compoundFixes(source: SourceTokens, i: number): KplFix[] {
+  const from = variableBefore(source, i);
+  let end = i;
+  for (let depth = 0; !source.startsLine(end + 1); end++) {
+    const text = source.textAt(end + 1);
+    depth += /^[([{]$/.test(text) ? 1 : /^[)\]}]$/.test(text) ? -1 : 0;
+    if (depth < 0 || text === ";") {
+      break;
+    }
+  }
+  if (from === undefined || end === i) {
+    return [];
+  }
+  const variable = textBetween(source, from, i - 1);
+  const [operator] = source.textAt(i);
+  const value = textBetween(source, i + 1, end);
+  const others = source.tokens
+    .slice(i + 1, end + 1)
+    .filter(({ type }) => type === Op.OPERATOR || type === Op.EQUAL)
+    .map(({ start, end: to }) => source.text.slice(start, to));
+  const isSame = others.every((o) => operator === "+" && /^[-+*/%]$/.test(o));
+  const whole = isSame ? value : `(${value})`;
+  return [
+    change(source, from, end, `${variable} = ${variable} ${operator} ${whole}`),
+  ];
+}
+
+const HERE = new Map([
+  ["and", "&&"],
+  ["or", "||"],
+  ["elif", "elseIf"],
+]);
+
+/** All in the file: the parser takes most for operators, and says nothing. */
+function commentFix(source: SourceTokens): KplFix {
+  const { file, tokens } = source;
+  const edits: FileEdit[] = [];
+  let line = -1;
+  tokens.forEach(({ start, end }, i) => {
+    if (source.textAt(i) === "//" && source.lineStart(i) !== line) {
+      line = source.lineStart(i);
+      edits.push({ file, start, end, text: "--" });
+    }
+  });
+  const places = edits.length > 1 ? ` in ${edits.length} places` : "";
+  return { title: `Change to '--'${places}`, edits };
+}
+
+/** At something that other languages have, but not KPL. */
+export function notKplFixes(source: SourceTokens, i: number): KplFix[] {
+  const text = source.textAt(i);
+  const here = HERE.get(text);
+  if (text === "//") {
+    return [commentFix(source)];
+  } else if (here) {
+    return [change(source, i, i, here)];
+  } else if (text === "then") {
+    return [remove(source, i, i)];
+  } else if (text === "++") {
+    return incrementFixes(source, i);
+  }
+  return /^[-+*/]=$/.test(text) ? compoundFixes(source, i) : [];
+}
+
+const KEYWORDS_BEFORE = new Set([Op.IF, Op.ELSE_IF, Op.WHILE, Op.UNTIL]);
+
+/** Between the parts of a type or of a "for" loop. */
+const LINKS = new Set([Op.TO, Op.OF, Op.BY, Op.UNTIL]);
+
+/**
+ * Whether it is not certain what a missing ")" or "]" would be around.
+ * Undefined if it cannot be put before this token.
+ */
+function isUnclear(source: SourceTokens, i: number): boolean | undefined {
+  let depth = 0;
+  let hasOperator = false;
+  for (let at = i - 1; at >= 0; at--) {
+    const text = source.textAt(at);
+    if (/^[)\]}]$/.test(text)) {
+      depth++;
+    } else if (/^[([{]$/.test(text) && --depth < 0) {
+      const isLater = source.lineStart(at) !== source.lineStart(i - 1);
+      return isLater && source.type(at - 1) === Op.FOR
+        ? undefined
+        : hasOperator && !KEYWORDS_BEFORE.has(source.type(at - 1));
+    }
+    hasOperator ||= source.type(at) === Op.OPERATOR;
+  }
+  return undefined;
+}
+
+/** With a word or a sign that is missing before a token, or in its place. */
+export function expectedFixes(
+  source: SourceTokens,
+  i: number,
+  texts: readonly string[]
+): KplFix[] {
+  const found = source.textAt(i);
+  return texts.flatMap((text) => {
+    if (areAlike(found, text)) {
+      return [change(source, i, i, text)];
+    } else if (i === 0) {
+      return [];
+    }
+    const isSpaced = /^([a-z]+|=|\()$/i.test(text);
+    const isAtOnce = source.tokens[i - 1].end === source.tokens[i]?.start;
+    const spaced = `${isSpaced ? " " : ""}${text}${isAtOnce ? " " : ""}`;
+    const isGuess = /^[)\]]$/.test(text) && isUnclear(source, i);
+    if (isGuess === undefined) {
+      return [];
+    }
+    const add = { ...addAfter(source, i - 1, spaced), isGuess };
+    // One is easily written for another, as in "ptr of int".
+    return /^\w+$/.test(text) && LINKS.has(source.type(i))
+      ? [change(source, i, i, text)]
+      : [add];
+  });
+}

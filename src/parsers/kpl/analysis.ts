@@ -1,3 +1,4 @@
+import { Edit, withEdits } from "../shared/fixes";
 import { SourceText } from "../shared/sourceText";
 import {
   AstNode,
@@ -110,6 +111,24 @@ export class Analysis {
       unsafe === this.options.unsafe &&
       [...this.texts].every(([name, text]) => readFile(name) === text)
     );
+  }
+
+  /** Of the same files after some changes. */
+  edited(edits: readonly (Edit & { readonly file: string })[]): Analysis {
+    const { readFile } = this.options;
+    const texts = new Map(this.texts);
+    for (const file of new Set(edits.map((edit) => edit.file))) {
+      const source = this.sources.get(file);
+      if (source) {
+        const inFile = edits.filter((edit) => edit.file === file);
+        const mark = source.hasByteOrderMark ? "\ufeff" : "";
+        texts.set(file, mark + withEdits(source.text, inFile));
+      }
+    }
+    return new Analysis({
+      ...this.options,
+      readFile: (name) => (texts.has(name) ? texts.get(name) : readFile(name)),
+    });
   }
 
   source(name: string): SourceText | undefined {

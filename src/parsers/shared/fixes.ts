@@ -71,10 +71,10 @@ export function fixForAll<E extends Edit>(
         const isSame = finding.file === file && fix?.title === title;
         return isSame && !others.length ? [{ finding, fix }] : [];
       });
-  if (same.length < 2) {
+  const edits = unique(same.flatMap(({ fix }) => fix.edits));
+  if (same.length < 2 || edits.length === same[0].fix.edits.length) {
     return undefined;
   }
-  const edits = unique(same.flatMap(({ fix }) => fix.edits));
   const findings = same.map(({ finding }) => finding);
   const fix = tryFix({ title, edits }, findings, program);
   return fix && { fix, count: findings.length };

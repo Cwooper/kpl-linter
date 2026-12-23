@@ -1,4 +1,22 @@
+import { areAlike } from "../shared/spelling";
 import { quoted } from "../shared/wording";
+import {
+  addAfter,
+  addBefore,
+  addBelow,
+  change,
+  changeText,
+  declarationAt,
+  declareFixes,
+  endFixes,
+  expectedFixes,
+  incrementFixes,
+  indentOf,
+  KplFix,
+  notKplFixes,
+  remove,
+  secondVar,
+} from "./changes";
 import { Token } from "./compiler/lexer";
 import { inFirstExpr, inFirstType } from "./compiler/parser";
 import type { Report } from "./compiler/reporting";
@@ -10,6 +28,8 @@ export interface Wording {
   readonly message: string;
   /** What is still open, such as the "if" of an expected "endIf". */
   readonly open?: Token;
+  /** What does as the message says, if it can be done. */
+  readonly fixes?: readonly KplFix[];
 }
 
 export interface SyntaxContext {
@@ -86,15 +106,21 @@ class Place {
       .some(({ type }) => CONDITIONS.has(type));
   }
 
-  /** Whether the token is in what C has for a comment. */
-  get isAfterSlashes(): boolean {
+  /** The "//" that the token is behind, which is a comment in C. */
+  get slashes(): number | undefined {
     const { source, i } = this;
     for (let n = source.lineStart(i); n <= i; n++) {
       if (source.textAt(n) === "//") {
-        return true;
+        return n;
       }
     }
-    return false;
+    return undefined;
+  }
+
+  /** With this text in the place of the token. */
+  changeTo(message: string, text: string): Wording {
+    const { source, i } = this;
+    return { message, fixes: [change(source, i, i, text)] };
   }
 
   /** Whether names and a type follow, as in "x, y: int". */
@@ -142,33 +168,45 @@ const expected =
       p.found
     }`;
 
+/** The same for words or signs, any of which could be put here. */
+const expectedText =
+  (texts: readonly string[], example?: string) =>
+  (p: Place): Wording => ({
+    message: expected(
+      texts.map((text) => `'${text}'`).join(" or "),
+      example
+    )(p),
+    fixes: expectedFixes(p.source, p.i, texts),
+  });
+
 const expectedAfter = (p: Place, what: string): string =>
   expected(p.before ? `${what} after ${quoted(p.before)}` : what)(p);
 
 /** For the "errorMsg" that the parser passes on to parse an expression. */
 const expectedValue =
   (what = "a value") =>
-  (p: Place): string => {
+  (p: Place): string | Wording => {
     if (p.text === "=" && p.isInCondition) {
-      return COMPARE;
+      return compare(p);
     } else if (p.before === "++" && !p.context.operators.has("++")) {
-      return NO_INCREMENT;
+      const fixes = incrementFixes(p.source, p.i - 1);
+      return { message: NO_INCREMENT, fixes };
     }
     const isOperator = /^\W+$/.test(p.before) && !/^[()[\]{},]$/.test(p.before);
     return expectedAfter(p, isOperator ? "a value" : what);
   };
 
 /** "total: int" outside of "var" looks like the message "total:". */
-const argumentOrVariable = (p: Place): string =>
+const argumentOrVariable = (p: Place): string | Wording =>
   p.type !== Op.ID && p.isType(p.i)
-    ? AFTER_VAR
+    ? variableHere(p, p.i - 2)
     : expectedValue("an argument")(p);
 
 const expectedType = (p: Place): string => expectedAfter(p, "a type");
 
 const expectedName =
   (what: string) =>
-  (p: Place): string =>
+  (p: Place): string | Wording =>
     p.isKeywordAsName
       ? isKeyword(p)
       : typeBeforeName(p) ?? expectedAfter(p, what);
@@ -176,62 +214,97 @@ const expectedName =
 const BASIC_TYPES = new Set([Op.INT, Op.CHAR, Op.BOOL, Op.DOUBLE]);
 
 /** At the "int" of "int x". */
-function typeBeforeName(p: Place): string | undefined {
-  return BASIC_TYPES.has(p.type) &&
-    p.source.type(p.i + 1) === Op.ID &&
-    p.isSameLine(p.i + 1)
-    ? `Write the name before its type, as in '${p.after}: ${p.text}'`
-    : undefined;
+function typeBeforeName(p: Place, isStatement = false): Wording | undefined {
+  const { source, i, after, text } = p;
+  if (
+    !BASIC_TYPES.has(p.type) ||
+    source.type(i + 1) !== Op.ID ||
+    !p.isSameLine(i + 1)
+  ) {
+    return undefined;
+  }
+  const declaration = { names: after, type: text, from: i, to: i + 1 };
+  return {
+    message: `Write the name before its type, as in '${after}: ${text}'`,
+    fixes: isStatement
+      ? declareFixes(source, declaration)
+      : [change(source, i, i + 1, `${after}: ${text}`)],
+  };
 }
 
 const isKeyword = (p: Place) =>
   `'${p.text}' is a KPL keyword, so it cannot be a name`;
 
-const COMPARE = "Use '==' to compare; '=' assigns a value";
+const compare = (p: Place) =>
+  p.changeTo("Use '==' to compare; '=' assigns a value", "==");
 const AFTER_VAR =
   "A variable must be declared after 'var', before the first statement";
-const NO_SEMICOLONS = "Lines do not end with ';' in KPL";
+const noSemicolon = ({ source, i }: Place): Wording => ({
+  message: "Lines do not end with ';' in KPL",
+  fixes: [remove(source, i, i)],
+});
 const NO_INCREMENT = "KPL has no '++'; write 'x = x + 1'";
+
+/** At a statement that is a declaration, from its first name on. */
+function variableHere({ source }: Place, from: number): Wording {
+  const declaration = declarationAt(source, from);
+  const fixes = declaration ? declareFixes(source, declaration) : [];
+  return { message: AFTER_VAR, fixes };
+}
 
 /** At what follows a name in a declaration, where there should be a ":". */
 const expectedColon =
   (what: string) =>
-  (p: Place): string => {
-    const name = p.source.type(p.i - 1) === Op.ID ? p.before : "x";
-    if (p.isType(p.i)) {
-      return colonBetween(name, p, p.i);
+  (p: Place): Wording => {
+    const { source, i } = p;
+    const name = source.type(i - 1) === Op.ID ? p.before : "x";
+    if (p.isType(i)) {
+      return colonBetween(name, p, i);
     }
-    return `This ${what} needs a type, as in '${name}: int'`;
+    const isOther = areAlike(p.text, ":") && p.isType(i + 1);
+    return {
+      message: `This ${what} needs a type, as in '${name}: int'`,
+      fixes: isOther ? [change(source, i, i, ":")] : [],
+    };
   };
 
-function colonBetween(name: string, p: Place, type: number): string {
-  const word = p.source.textAt(type);
+function colonBetween(name: string, { source }: Place, type: number): Wording {
+  const word = source.textAt(type);
   const rest = /^(ptr|array|record|function)$/.test(word) ? " ..." : "";
-  return `Missing ':' between the name and its type, as in '${name}: ${word}${rest}'`;
+  return {
+    message: `Missing ':' between the name and its type, as in '${name}: ${word}${rest}'`,
+    fixes: [addAfter(source, type - 1, ":")],
+  };
 }
 
-function expectedEnd(p: Place, { token, closer }: Block): string | Wording {
+function expectedEnd(p: Place, block: Block): string | Wording {
+  const { token, closer } = block;
   const { source } = p;
   if (p.text === closer) {
     return notExpected(p); // Of a block that an earlier error took away.
   }
   // "else if" starts a second "if", which needs an "endIf" of its own.
   const from = source.indexOf(token);
-  const isElseIf =
+  const elseIfs = source.tokens.flatMap(({ type }, i) =>
     token.type === Op.IF &&
-    source.tokens.some(
-      ({ type }, i) =>
-        type === Op.IF &&
-        i > from &&
-        i < p.i &&
-        source.type(i - 1) === Op.ELSE &&
-        !source.startsLine(i)
-    );
+    type === Op.IF &&
+    i > from &&
+    i < p.i &&
+    source.type(i - 1) === Op.ELSE &&
+    !source.startsLine(i)
+      ? change(source, i - 1, i, "elseIf").edits
+      : []
+  );
   return {
     message:
       expected(`'${closer}'`)(p) +
-      (isElseIf ? "\nDid you mean 'elseIf' instead of 'else if'?" : ""),
+      (elseIfs.length
+        ? "\nDid you mean 'elseIf' instead of 'else if'?"
+        : ""),
     open: token,
+    fixes: elseIfs.length
+      ? [{ title: "Change 'else if' to 'elseIf'", edits: elseIfs }]
+      : endFixes(source, p.i, block),
   };
 }
 
@@ -246,13 +319,16 @@ function unmatched(p: Place, opener: string): string {
  * A name that was meant to be a keyword.  The parser may only stop at a token
  * after it, as at the "of" in "arrya of int".
  */
-function misspelled({ i, source, context }: Place): string | undefined {
+function misspelled({ i, source, context }: Place): Wording | undefined {
   for (const near of new Set([i, i - 1, source.lineStart(i)])) {
-    const keyword = misspelledKeyword(source, near, context.isFirst);
-    if (keyword) {
-      return `'${source.textAt(
-        near
-      )}' is not a keyword\nDid you mean '${keyword}'?`;
+    const meant = misspelledKeyword(source, near, context.isFirst);
+    if (meant) {
+      const { keyword, last } = meant;
+      const word = source.textAt(near);
+      return {
+        message: `'${word}' is not a keyword\nDid you mean '${keyword}'?`,
+        fixes: [change(source, near, last, keyword)],
+      };
     }
   }
   return undefined;
@@ -291,9 +367,9 @@ function inBody(p: Place): string | Wording {
   }
   switch (p.text) {
     case "=":
-      return p.isInCondition ? COMPARE : notExpected(p);
+      return p.isInCondition ? compare(p) : notExpected(p);
     case ";":
-      return NO_SEMICOLONS;
+      return noSemicolon(p);
     case ")":
       return unmatched(p, "(");
     case "]":
@@ -302,14 +378,20 @@ function inBody(p: Place): string | Wording {
     case "}":
       return `KPL does not use '${p.text}' around statements`;
     case "var":
-      return "'var' can only come once, before the first statement";
+      return {
+        message: "'var' can only come once, before the first statement",
+        fixes: secondVar(p.source, p.i),
+      };
   }
   if (p.isType(p.i) && p.before === ")" && isHeading(p)) {
-    return `Missing 'returns' before the result type, as in 'returns ${p.text}'`;
+    return {
+      message: `Missing 'returns' before the result type, as in 'returns ${p.text}'`,
+      fixes: [addBefore(p.source, p.i, "returns ")],
+    };
   } else if (innermost?.token.type === Op.SWITCH && isInStatement(p)) {
     return "A statement in a 'switch' must come after a 'case'";
   }
-  return typeBeforeName(p) ?? notExpected(p);
+  return typeBeforeName(p, true) ?? notExpected(p);
 }
 
 /** Whether the line starts a function or method. */
@@ -400,8 +482,13 @@ export function notKpl(
   return operators.has(text) ? undefined : NOT_KPL.get(text);
 }
 
+function notKplAt(p: Place, i: number): Wording | undefined {
+  const message = notKpl(p.source.textAt(i), p.context.operators);
+  return message ? { message, fixes: notKplFixes(p.source, i) } : undefined;
+}
+
 /** At an expression that is not part of a statement. */
-function notAStatement(p: Place): string {
+function notAStatement(p: Place): string | Wording {
   const { source, context } = p;
   const routine = source
     .openBlocks(p.i)
@@ -417,17 +504,20 @@ function notAStatement(p: Place): string {
     if (p.isType(p.i + 1)) {
       return colonBetween(p.text, p, p.i + 1);
     } else if (p.isDeclaration) {
-      return AFTER_VAR;
+      return variableHere(p, p.i);
     }
   }
   const other =
     p.text === "=="
-      ? "Use '=' to assign a value; '==' compares"
-      : notKpl(p.text, context.operators);
+      ? p.changeTo("Use '=' to assign a value; '==' compares", "=")
+      : notKplAt(p, p.i);
   if (other) {
     return other;
   } else if (p.type === Op.ID && context.functions.has(p.text)) {
-    return `'${p.text}' is not a statement by itself; to call it, write '${p.text} (...)'`;
+    return {
+      message: `'${p.text}' is not a statement by itself; to call it, write '${p.text} (...)'`,
+      fixes: [addAfter(source, p.i, " ()")],
+    };
   }
   return "This is not a statement by itself";
 }
@@ -440,11 +530,17 @@ function inCodeFile(p: Place): string | Wording {
   }
   switch (p.type) {
     case Op.END_HEADER:
-      return "A code file ends with 'endCode', not 'endHeader'";
+      return p.changeTo(
+        "A code file ends with 'endCode', not 'endHeader'",
+        "endCode"
+      );
     case Op.METHOD:
       return "A method must be inside a 'behavior'";
     case Op.FUNCTIONS:
-      return "Use 'function' in a code file; 'functions' belongs in the header file";
+      return p.changeTo(
+        "Use 'function' in a code file; 'functions' belongs in the header file",
+        "function"
+      );
     case Op.USES:
       return "'uses' belongs in the header file";
   }
@@ -463,9 +559,15 @@ function inHeaderFile(p: Place): string | Wording {
   }
   switch (p.type) {
     case Op.END_CODE:
-      return "A header file ends with 'endHeader', not 'endCode'";
+      return p.changeTo(
+        "A header file ends with 'endHeader', not 'endCode'",
+        "endHeader"
+      );
     case Op.FUNCTION:
-      return "Use 'functions' in a header file; 'function' belongs in the code file";
+      return p.changeTo(
+        "Use 'functions' in a header file; 'function' belongs in the code file",
+        "functions"
+      );
     case Op.METHOD:
     case Op.METHODS:
       return "Methods must be inside a 'class'";
@@ -475,23 +577,37 @@ function inHeaderFile(p: Place): string | Wording {
   return (
     misplacedDeclaration(p) ??
     (p.type === Op.ID && p.after === "("
-      ? "Functions must be listed after 'functions'"
+      ? listedAfter("functions", "Functions")(p)
       : isInStatement(p) && !p.isSameLine(p.i)
       ? "Statements do not belong in a header file"
       : notExpected(p))
   );
 }
 
-function misplacedDeclaration(p: Place): string | undefined {
+/** At the first of some names without the word that starts their list. */
+const listedAfter =
+  (word: string, what: string) =>
+  ({ source, i }: Place): Wording => {
+    const start = `${word}\n${indentOf(source, i)}  `;
+    return {
+      message: `${what} must be listed after '${word}'`,
+      fixes: source.startsLine(i) ? [addBefore(source, i, start)] : [],
+    };
+  };
+
+function misplacedDeclaration(p: Place): Wording | undefined {
   if (p.text === ";") {
-    return NO_SEMICOLONS;
+    return noSemicolon(p);
   } else if (p.type !== Op.ID) {
     return undefined;
   } else if (p.line === Op.ENUM && p.isSameLine(p.i)) {
-    return expected("','")(p);
+    return expectedText([","])(p);
   }
   return p.isDeclaration
-    ? "Global variables must be declared after 'var'"
+    ? {
+        message: "Global variables must be declared after 'var'",
+        fixes: [addBefore(p.source, p.i, "var ")],
+      }
     : undefined;
 }
 
@@ -513,14 +629,15 @@ function inBehavior(p: Place): string | Wording {
     return unmatched(p, "method");
   } else if (p.type === Op.FUNCTION || OUTSIDE_ROUTINES.has(p.type)) {
     const message = expected("a method or 'endBehavior'")(p);
-    return { message, open: open?.token };
+    const fixes = open ? endFixes(p.source, p.i, open) : [];
+    return { message, open: open?.token, fixes };
   }
   const opener = OPENERS.get(p.type);
   if (opener) {
     return unmatched(p, opener);
   }
   if (p.text === ";") {
-    return NO_SEMICOLONS;
+    return noSemicolon(p);
   }
   return isInStatement(p) || p.type === Op.VAR
     ? "Statements must be inside a method"
@@ -546,8 +663,21 @@ function outOfOrder(p: Place): string | undefined {
 /** At a token between the parts of a class. */
 const inClass =
   (what: string) =>
-  (p: Place): string =>
-    p.text === ";" ? NO_SEMICOLONS : outOfOrder(p) ?? expected(what)(p);
+  (p: Place): string | Wording => {
+    const cl = p.source.innermostBlock(p.i);
+    return p.text === ";"
+      ? noSemicolon(p)
+      : outOfOrder(p) ?? {
+          message: expected(what)(p),
+          fixes: p.isDeclaration
+            ? listedAfter("fields", "Fields")(p).fixes
+            : p.type === Op.ID && p.isPrototype
+            ? listedAfter("methods", "Methods")(p).fixes
+            : cl
+            ? endFixes(p.source, p.i, cl)
+            : [],
+        };
+  };
 
 /** At the token that is not a prototype, in "methods" or "messages". */
 const inMethodList =
@@ -555,14 +685,14 @@ const inMethodList =
   (p: Place): string | Wording => {
     const [open] = p.source.openBlocks(p.i).slice(-1);
     if (p.text === ";") {
-      return NO_SEMICOLONS;
+      return noSemicolon(p);
     } else if (p.type === Op.ID && p.isSameLine(p.i)) {
       return notExpected(p);
     } else if (p.type === Op.ID && !["(", ":"].includes(p.after)) {
       return expectedParentheses(p, p.i);
     } else if (p.type === Op.ID && p.isPrototype) {
       // The parser takes these anywhere but before "messages".
-      return "Methods must be listed after 'messages'";
+      return listedAfter("messages", "Methods")(p);
     }
     const late = outOfOrder(p);
     if (late) {
@@ -572,21 +702,25 @@ const inMethodList =
     return {
       message: expected(what)(p),
       open: isLater ? open?.token : undefined,
+      fixes: isLater && open ? endFixes(p.source, p.i, open) : [],
     };
   };
 
 /** After the name of a function, which must have "()" even if it is empty. */
-function expectedParentheses({ source }: Place, name: number): string {
+function expectedParentheses({ source }: Place, name: number): Wording {
   const text = source.textAt(name);
-  return source.startsLine(name + 1)
-    ? `Expected '()' after '${text}', as in '${text} ()'`
-    : `Expected '(' after '${text}', but found '${source.textAt(name + 1)}'`;
+  return {
+    message: source.startsLine(name + 1)
+      ? `Expected '()' after '${text}', as in '${text} ()'`
+      : `Expected '(' after '${text}', but found '${source.textAt(name + 1)}'`,
+    fixes: name >= 0 ? [addAfter(source, name, " ()")] : [],
+  };
 }
 
 /** At the ")" of a list of parameters, or what is there instead. */
-function inParameters(p: Place): string {
+function inParameters(p: Place): string | Wording {
   if (!["(", ","].includes(p.before)) {
-    return expected("',' or ')'")(p);
+    return expectedText([",", ")"])(p);
   } else if (p.isKeywordAsName) {
     return isKeyword(p);
   } else if (p.type !== Op.ID && p.isType(p.i)) {
@@ -603,12 +737,10 @@ function inParameters(p: Place): string {
 /** After a value in a list. */
 const inList =
   (end: string) =>
-  (p: Place): string => {
-    if (p.text === "=" && p.isInCondition) {
-      return COMPARE;
-    }
-    return expected(`',' or '${end}'`)(p);
-  };
+  (p: Place): Wording =>
+    p.text === "=" && p.isInCondition
+      ? compare(p)
+      : expectedText([",", end])(p);
 
 const expectedBody = (p: Place): string | Wording => {
   const [method] = p.source.openBlocks(p.i).slice(-1);
@@ -616,11 +748,23 @@ const expectedBody = (p: Place): string | Wording => {
     ? expectedEnd(p, method)
     : "Missing the body of this method";
 };
+const methodInClass = ({ source, i }: Place): Wording => ({
+  message:
+    "Leave out 'method' here; its body goes in a 'behavior' in the code file",
+  fixes: [remove(source, i, i)],
+});
 const oneParameter =
   "An infix method has exactly one parameter, as in 'infix + (x: int)'";
 const parameterInParentheses = expected("'('", "at: (i: int)");
-const recordEnd = (p: Place) =>
-  p.isKeywordAsName ? isKeyword(p) : expected("a field or 'endRecord'")(p);
+const recordEnd = (p: Place): string | Wording => {
+  const record = p.source.innermostBlock(p.i);
+  return p.isKeywordAsName
+    ? isKeyword(p)
+    : {
+        message: expected("a field or 'endRecord'")(p),
+        fixes: record ? endFixes(p.source, p.i, record) : [],
+      };
+};
 const forParts = "for (i = 0; i < 10; i = i + 1)";
 
 /** By the exact words of the compiler. */
@@ -651,12 +795,13 @@ const SYNTAX: Record<
       ? {
           message: `Expected '${open.closer}', but found 'function'`,
           open: open.token,
+          fixes: endFixes(p.source, p.i - 1, open),
         }
       : `Expected a value after '${p.source.textAt(p.i - 2)}'`;
   },
   [NOT_A_STATEMENT]: notAStatement,
   "Unexpected SEMI_COLON; statements are not terminated with ';' in this language":
-    NO_SEMICOLONS,
+    noSemicolon,
   "This BREAK is not within a WHILE, DO, FOR, or SWITCH statement": onlyInside(
     [...LOOPS, Op.SWITCH],
     "'break' must be inside a loop or a 'switch'"
@@ -670,32 +815,32 @@ const SYNTAX: Record<
   "Expecting a boolean expression after 'while'": expectedValue("a condition"),
   "Expecting a boolean expression after 'until'": expectedValue("a condition"),
   "Expecting an L-Value after 'for'": expectedValue("a variable"),
-  "Expecting '=' in 'for lvalue = Expr to Expr...'": expected(
-    "'='",
+  "Expecting '=' in 'for lvalue = Expr to Expr...'": expectedText(
+    ["="],
     "for i = 1 to 10"
   ),
   "Expecting Expr1 in 'for lvalue = Expr1 to Expr2...": expectedValue(),
-  "Expecting 'to' in 'for lvalue = Expr to Expr...'": expected(
-    "'to'",
+  "Expecting 'to' in 'for lvalue = Expr to Expr...'": expectedText(
+    ["to"],
     "for i = 1 to 10"
   ),
   "Expecting Expr2 in 'for lvalue = Expr1 to Expr2...": expectedValue(),
   "Expecting Expr3 in 'for lvalue = Expr1 to Expr2 by Expr3": expectedValue(),
   "Expecting first ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'":
-    expected("';'", forParts),
+    expectedText([";"], forParts),
   "Expecting second ';' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'":
-    expected("';'", forParts),
+    expectedText([";"], forParts),
   "Expecting expr in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'":
     expectedValue("a condition"),
   "Expecting ')' in 'for ( initStmts ; expr ; incrStmts ) bodyStmts endFor'":
-    expected("')'", forParts),
+    expectedText([")"], forParts),
   "Expecting an expression after 'switch'": expectedValue(),
   "Expecting an expression after 'case'": expectedValue(),
-  "Expecting ':' in 'case Expr: ...'": expected("':'", "case 1:"),
-  "Expecting ':' after 'default'": expected("':'", "default:"),
+  "Expecting ':' in 'case Expr: ...'": expectedText([":"], "case 1:"),
+  "Expecting ':' after 'default'": expectedText([":"], "default:"),
   "Expecting ID after 'catch'": expectedName("the name of an error"),
-  "Expecting ':' in 'catch ID (...) : Stmts'": expected(
-    "':'",
+  "Expecting ':' in 'catch ID (...) : Stmts'": expectedText(
+    [":"],
     "catch MyError ():"
   ),
   "Expecting ID after 'throw'": expectedName("the name of an error"),
@@ -708,7 +853,7 @@ const SYNTAX: Record<
   // Expressions
   "Expecting an expression after '('": expectedValue(),
   "Expecting ')'": (p) =>
-    p.text === "=" && p.isInCondition ? COMPARE : expected("')'")(p),
+    p.text === "=" && p.isInCondition ? compare(p) : expectedText([")"])(p),
   "Expecting an argument or ')' here": expectedValue("')' or an argument"),
   "Expecting the next argument after comma": expectedValue("an argument"),
   "Expecting ',' or ')' in ArgList": inList(")"),
@@ -719,7 +864,7 @@ const SYNTAX: Record<
       p.after ? quoted(p.after) : "the end of the file"
     }`,
   "Expecting an index expression here": expectedValue("an index"),
-  "Expecting ']' or ',' in 'arr [...]'": expected("',' or ']'"),
+  "Expecting ']' or ',' in 'arr [...]'": expectedText([",", "]"]),
   "Expecting type in 'expr asPtrTo Type'": expectedType,
   "Expecting type in 'expr isInstanceOf Type'": expectedType,
   "Expecting type in 'expr isKindOf Type'": expectedType,
@@ -729,7 +874,7 @@ const SYNTAX: Record<
   "Expecting ID after ',' in class/record constructor initialization list":
     expectedName("the name of a field"),
   "Expecting '=' after ID in class/record constructor initialization list":
-    expected("'='", "{x = 1, y = 2}"),
+    expectedText(["="], "{x = 1, y = 2}"),
   "Expecting ',' or '}' in class/record constructor initialization list":
     inList("}"),
   "Expecting an expression after '[' in array constructor initialization list":
@@ -740,8 +885,13 @@ const SYNTAX: Record<
     expectedValue(),
   "Expecting ',' or '}' in array constructor": inList("}"),
   "Expecting ',' or '}' in array constructor initialization list": inList("}"),
-  "Empty list in constructor is not allowed; just omit the '{}' entirely":
-    "Leave out the empty '{}'",
+  "Empty list in constructor is not allowed; just omit the '{}' entirely": ({
+    source,
+    i,
+  }) => ({
+    message: "Leave out the empty '{}'",
+    fixes: [remove(source, i - 1, i, "Remove '{}'")],
+  }),
 
   // Variables, parameters, and fields
   "Expecting a variable name ID": expectedName("a variable name"),
@@ -756,13 +906,16 @@ const SYNTAX: Record<
   "Expecting '(' in parameter list": (p) => expectedParentheses(p, p.i - 1),
   "Expecting ':' in 'parameterID: Type'": expectedColon("parameter"),
   "Expecting a type after ':' in 'parameterID: Type'": expectedType,
-  "Expecting ')' to terminate parameter list": expected("')'"),
+  "Expecting ')' to terminate parameter list": expectedText([")"]),
   "Expecting next ID or ')' in parameter list": inParameters,
   "Expecting a field name ID": expectedName("a field name"),
   "Expecting next field name ID after COMMA": expectedName("a field name"),
   "Expecting ': Type' in field decl": (p) =>
     p.text === "("
-      ? "Methods must be listed after 'methods'"
+      ? {
+          message: "Methods must be listed after 'methods'",
+          fixes: listedAfter("methods", "Methods")(before(p)).fixes,
+        }
       : expectedColon("field")(p),
   "Expecting Type after ':' in field decl": expectedType,
   "Fields may not be initialized; they are always initialized to zero-equivalents":
@@ -774,15 +927,22 @@ const SYNTAX: Record<
   "Expecting ID after 'external'": expectedName("the name of the function"),
   "Expecting RETURNS, not RETURN": (p) =>
     p.isType(p.i + 1)
-      ? "Use 'returns', not 'return', before the result type"
+      ? p.changeTo(
+          "Use 'returns', not 'return', before the result type",
+          "returns"
+        )
       : expected("'returns' and a type")(p),
   "Expecting return type after RETURNS": expectedType,
-  "Do not say 'returns void'; just leave it out":
-    "Leave out 'returns void'; without 'returns' there is no result",
+  "Do not say 'returns void'; just leave it out": ({ source, i }) => ({
+    message: "Leave out 'returns void'; without 'returns' there is no result",
+    fixes: [remove(source, i - 2, i - 1, "Remove 'returns void'")],
+  }),
   "Expecting method body": expectedBody,
   "Expecting a Method Prototype": (p) => {
     if (p.before === "method") {
       return expectedAfter(p, "the name of the method");
+    } else if (p.before === "methods" && p.type === Op.METHOD) {
+      return methodInClass(p);
     }
     return /^[a-z]/i.test(p.text) && (p.after === ":" || p.after === "(")
       ? isKeyword(p)
@@ -795,56 +955,74 @@ const SYNTAX: Record<
   "Expecting ':' in '(ID: Type)'": expectedColon("parameter"),
   "Expecting : in '(ID: Type)'": expectedColon("parameter"),
   "Expecting type after ':' in '(ID: Type)'": expectedType,
-  "Expecting ')' in '(ID: Type)'": expected("')'"),
+  "Expecting ')' in '(ID: Type)'": expectedText([")"]),
   "Expecting OPERATOR": (p) => expectedAfter(p, "an operator such as '+'"),
   "Expecting exactly one parameter in infix method prototype": oneParameter,
   "Expecting 'returns Type' for infix method prototype":
     "An infix method must have a result, as in 'returns int'",
   "Infix methods must return a value": "An infix method cannot return 'void'",
-  "Expecting '()' after 'prefix OP' in method prototype":
-    "Expected '()' after the operator, as in 'prefix - ()'",
+  "Expecting '()' after 'prefix OP' in method prototype": ({ source, i }) => ({
+    message: "Expected '()' after the operator, as in 'prefix - ()'",
+    fixes: i > 0 ? [addAfter(source, i - 1, " ()")] : [],
+  }),
   "Expecting 'returns Type' for prefix method prototype":
     "A prefix method must have a result, as in 'returns int'",
   "Prefix methods must return a value": "A prefix method cannot return 'void'",
 
   // Files and packages
-  "Expecting 'header' at beginning of header file": (p) =>
-    `A header file must start with 'header ${packageName(p)}'`,
-  "Expecting package name after 'header'": (p) =>
-    `Expected the name of the package, as in 'header ${packageName(p)}'`,
-  "Expecting 'code' at beginning of code file": (p) =>
-    `A code file must start with 'code ${packageName(p)}'`,
-  "Expecting package name after 'code'": (p) =>
-    `Expected the name of the package, as in 'code ${packageName(p)}'`,
+  "Expecting 'header' at beginning of header file": (p) => ({
+    message: `A header file must start with 'header ${packageName(p)}'`,
+    fixes: startFixes(p, "header", "endHeader"),
+  }),
+  "Expecting package name after 'header'": (p) => ({
+    message: `Expected the name of the package, as in 'header ${packageName(
+      p
+    )}'`,
+    fixes: [addAfter(p.source, 0, ` ${packageName(p)}`)],
+  }),
+  "Expecting 'code' at beginning of code file": (p) => ({
+    message: `A code file must start with 'code ${packageName(p)}'`,
+    fixes: startFixes(p, "code", "endCode"),
+  }),
+  "Expecting package name after 'code'": (p) => ({
+    message: `Expected the name of the package, as in 'code ${packageName(p)}'`,
+    fixes: [addAfter(p.source, 0, ` ${packageName(p)}`)],
+  }),
   "Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTIONS, INTERFACE, CLASS, or END_HEADER in HeaderFile":
     inHeaderFile,
   "Behaviors must be placed in a CodeFile, not in a HeaderFile":
     "A 'behavior' belongs in the code file, not in the header file",
-  "Missing 'endHeader'": "Missing 'endHeader' at the end of the file",
+  "Missing 'endHeader'": (p) => ({
+    message: "Missing 'endHeader' at the end of the file",
+    fixes: [addAtEnd(p.source, "endHeader")],
+  }),
   "There should be nothing more after 'endHeader'":
     "Nothing can come after 'endHeader'",
   "Expecting CONST, ERRORS, VAR, ENUM, TYPE, FUNCTION, INTERFACE, CLASS, BEHAVIOR, or END_CODE in CodeFile":
     inCodeFile,
-  "Missing 'endCode'": "Missing 'endCode' at the end of the file",
+  "Missing 'endCode'": (p) => ({
+    message: "Missing 'endCode' at the end of the file",
+    fixes: [addAtEnd(p.source, "endCode")],
+  }),
   "There should be nothing more after 'endCode'":
     "Nothing can come after 'endCode'",
   "Expecting next package name in 'uses' clause": expectedName(
     "the name of a package"
   ),
-  "Expecting COMMA before next package name": expected("','"),
+  "Expecting COMMA before next package name": expectedText([","]),
   "Expecting 'ID' in next renaming 'xxx to yyy'":
     expectedName("the name to change"),
-  "Expecting 'to' in Renaming 'xxx to yyy'": expected(
-    "'to'",
+  "Expecting 'to' in Renaming 'xxx to yyy'": expectedText(
+    ["to"],
     "renaming oldName to newName"
   ),
   "Expecting ID2 in Renaming 'ID1 to ID2'": expectedName("the new name"),
-  "Expecting COMMA before next renaming clause": expected("','"),
+  "Expecting COMMA before next renaming clause": expectedText([","]),
   "Unexpected EOF... aborting": "The file ends too early",
 
   // Constants, errors, and types
   "Expecting ID after 'const'": expectedName("the name of a constant"),
-  "Expecting '= Expr' in const decl": expected("'='", "MAX = 10"),
+  "Expecting '= Expr' in const decl": expectedText(["="], "MAX = 10"),
   "In constant initializing expression": expectedValue(),
   "Expecting ID after 'ENUM'": expectedName("a name"),
   "Expecting next ID in 'enum ID, ID, ...'": expectedName("a name"),
@@ -854,22 +1032,22 @@ const SYNTAX: Record<
     "Only the first name of an 'enum' can have a value; the others count up",
   "Expecting ID after 'errors'": expectedName("the name of an error"),
   "Expecting ID after 'type'": expectedName("the name of a type"),
-  "Expecting '= Type' in type definition": expected("'='", "type T = int"),
+  "Expecting '= Type' in type definition": expectedText(["="], "type T = int"),
   "Expecting Type after '=' in type definition": expectedType,
-  "Expecting 'to' in 'ptr to Type'": expected("'to'", "ptr to int"),
+  "Expecting 'to' in 'ptr to Type'": expectedText(["to"], "ptr to int"),
   "Expecting type after 'to' in 'ptr to Type'": expectedType,
-  "Expecting '[' or 'of' in 'array [...] of Type'": expected(
-    "'[' or 'of'",
+  "Expecting '[' or 'of' in 'array [...] of Type'": expectedText(
+    ["[", "of"],
     "array [10] of int"
   ),
-  "Expecting 'of' in 'array [...] of Type'": expected(
-    "'of'",
+  "Expecting 'of' in 'array [...] of Type'": expectedText(
+    ["of"],
     "array [10] of int"
   ),
   "Expecting Expr or '*' after '[' or ',' in 'array [...] of Type'": (p) =>
     expectedAfter(p, "the size of the array"),
-  "Expecting ']' or ',' in 'array [...] of Type'": expected(
-    "',' or ']'",
+  "Expecting ']' or ',' in 'array [...] of Type'": expectedText(
+    [",", "]"],
     "array [10] of int"
   ),
   "Expecting a size expression": expectedValue("the size of the array"),
@@ -880,22 +1058,33 @@ const SYNTAX: Record<
   "Expecting next field or 'endRecord' in record type": recordEnd,
   "Must have at least one field in a record type":
     "A record must have at least one field",
-  "Expecting '(Type, Type, ...)' after 'function' in function type": expected(
-    "'('",
+  "Expecting '(Type, Type, ...)' after 'function' in function type": expectedText(
+    ["("],
     "ptr to function (int)"
   ),
   "Expecting next type in 'function (Type, Type, ...)'": expectedType,
-  "Expecting ',' or ')' in parameter type list": expected("',' or ')'"),
-  "Parameter names are not allowed in function types":
-    "Leave out the names of the parameters, as in 'ptr to function (int)'",
+  "Expecting ',' or ')' in parameter type list": expectedText([",", ")"]),
+  "Parameter names are not allowed in function types": ({ source, i }) => ({
+    message:
+      "Leave out the names of the parameters, as in 'ptr to function (int)'",
+    fixes: [
+      changeText(
+        source,
+        source.tokens[i - 1].start,
+        source.tokens[i + 1]?.start ?? source.tokens[i].end,
+        "",
+        `Remove '${source.textAt(i - 1)}:'`
+      ),
+    ],
+  }),
   "Expecting next type in parameterized type 'ID[Type,Type,...]'": expectedType,
-  "Expecting ',' or ']' in parameter type list": expected("',' or ']'"),
+  "Expecting ',' or ']' in parameter type list": expectedText([",", "]"]),
   "Expecting 'ID: Type' after '['": expectedName(
     "the name of a type parameter"
   ),
-  "Expecting ':' in 'ID: Type'": expected("':'", "[T: Object]"),
+  "Expecting ':' in 'ID: Type'": expectedText([":"], "[T: Object]"),
   "Expecting type after ':' in 'ID: Type'": expectedType,
-  "Expecting ',' or ']' in type parameter list": expected("',' or ']'"),
+  "Expecting ',' or ']' in type parameter list": expectedText([",", "]"]),
 
   // Classes and interfaces
   "Expecting class name after 'class'": expectedName("the name of the class"),
@@ -917,16 +1106,25 @@ const SYNTAX: Record<
     "the name of a class"
   ),
   "Expecting 'superclass...'; all classes except 'Object' must have a single superclass":
-    expected("'superclass'", "superclass Object"),
+    (p) => {
+      const cl = p.source.innermostBlock(p.i);
+      const line = "superclass Object";
+      const indent = `${cl ? indentOf(p.source, cl.at) : ""}  `;
+      return {
+        message: expected("'superclass'", line)(p),
+        fixes: [addBelow(p.source, p.i - 1, indent + line, `Add '${line}'`)],
+      };
+    },
   "The 'implements' clause should come before the 'superclass' clause":
     "'implements' must come before 'superclass'",
   "Not expecting typeParms in class Object":
     "The class 'Object' cannot have type parameters",
   "Not expecting 'superclass...' in class Object":
     "The class 'Object' cannot have a superclass",
-  "Use METHODS, not MESSAGES": "Use 'methods', not 'messages', in a class",
+  "Use METHODS, not MESSAGES": (p) =>
+    p.changeTo("Use 'methods', not 'messages', in a class", "methods"),
   "Methods must be placed in a 'behavior', not in the class specification":
-    "Leave out 'method' here; its body goes in a 'behavior' in the code file",
+    methodInClass,
   "Expecting next method prototype or 'endClass'": inMethodList(
     "a method or 'endClass'"
   ),
@@ -936,8 +1134,8 @@ const SYNTAX: Record<
   "Expecting an interface name after 'extends'": expectedName(
     "the name of an interface"
   ),
-  "Expecting 'messages', not 'methods'":
-    "Use 'messages', not 'methods', in an interface",
+  "Expecting 'messages', not 'methods'": (p) =>
+    p.changeTo("Use 'messages', not 'methods', in an interface", "messages"),
   "Expecting next message prototype or 'endInterface'": inMethodList(
     "a method or 'endInterface'"
   ),
@@ -956,10 +1154,40 @@ export function syntaxWording(report: Report, context: SyntaxContext): Wording {
   }
   const place = new Place(context.source.indexOf(report.token), context);
   const result =
-    (place.isAfterSlashes
-      ? notKpl("//", context.operators)
-      : misspelled(place)) ?? wording(place);
+    (place.slashes === undefined
+      ? misspelled(place)
+      : notKplAt(place, place.slashes)) ?? wording(place);
   return typeof result === "string" ? { message: result } : result;
+}
+
+/** The place of the token before, such as the name of a method. */
+const before = ({ i, context }: Place) => new Place(i - 1, context);
+
+/** With the first line of a file, and the last one if that is missing too. */
+function startFixes({ source, i }: Place, word: string, end: string): KplFix[] {
+  const name = source.file.replace(/\.\w+$/, "");
+  const start = `${word} ${name}`;
+  if ([Op.HEADER, Op.CODE].includes(source.type(i))) {
+    const last = source.type(i + 1) === Op.ID ? i + 1 : i;
+    return [change(source, i, last, start)];
+  }
+  const { file } = source;
+  const at = source.text.lastIndexOf("\n", source.tokens[0]?.start) + 1;
+  const added = [{ file, start: at, end: at, text: `${start}\n\n` }];
+  return [
+    { title: `Add '${start}'`, edits: added },
+    {
+      title: `Add '${start}' and '${end}'`,
+      edits: [...added, ...addAtEnd(source, end).edits],
+    },
+  ];
+}
+
+function addAtEnd(source: SourceTokens, word: string): KplFix {
+  const { text } = source;
+  const start = text === "" || text.endsWith("\n") ? "" : "\n";
+  const end = text.length;
+  return changeText(source, end, end, `${start}${word}\n`, `Add '${word}'`);
 }
 
 function packageName(p: Place): string {
