@@ -4,7 +4,7 @@ import { Method, MethOrFunction, SendExpr, Type } from "./compiler/ast";
 import { extractFileIndex, extractLineNumber, Token } from "./compiler/lexer";
 import { Op } from "./compiler/symbols";
 import { expressionType, membersOf, Named, routineAt } from "./program";
-import { SourceTokens, sourceTokens } from "./sourceTokens";
+import { AFTER_ROUTINES, SourceTokens, sourceTokens } from "./sourceTokens";
 
 // Finds out what an expression in a half-written line is.  All offsets are in
 // bytes, as in "sourceTokens".
@@ -152,8 +152,9 @@ export function withAllNames(analysis: Analysis, file: string): Analysis {
 }
 
 /**
- * The text with spaces for the code of the routines, but for the one that starts
- * at "kept".  Offsets stay the same, and comments stay there.
+ * The text with spaces for the code of the routines.  Comments stay there.  If
+ * it is not to change the routine that starts at "kept", offsets stay the same;
+ * else each routine also gets the end that it may lack.
  */
 function withoutBodies(source: SourceTokens, kept?: number): string {
   const { text, tokens } = source;
@@ -169,14 +170,29 @@ function withoutBodies(source: SourceTokens, kept?: number): string {
     }
     const isTyped = source.type(head) === Op.RETURNS;
     const first = isTyped ? source.lineEnd(head) + 1 : head;
-    let end = (starts[n + 1] ?? tokens.length) - 1;
-    while (end > first && !ROUTINE_ENDS.includes(source.type(end))) {
+    let limit = first;
+    while (
+      limit < (starts[n + 1] ?? tokens.length) &&
+      !AFTER_ROUTINES.has(source.type(limit))
+    ) {
+      limit++;
+    }
+    // The last one, since those of closures come before it.
+    let end = limit - 1;
+    while (end >= first && !ROUTINE_ENDS.includes(source.type(end))) {
       end--;
     }
-    for (const token of tokens.slice(first, end)) {
+    const hasEnd = end >= first;
+    for (const token of tokens.slice(first, hasEnd ? end : limit)) {
       result += text.slice(at, token.start);
       result += " ".repeat(token.end - token.start);
       at = token.end;
+    }
+    if (!hasEnd && kept === undefined) {
+      const last = tokens[limit - 1].end;
+      const closer = source.type(start) === Op.METHOD ? "Method" : "Function";
+      result += `${text.slice(at, last)} end${closer} `;
+      at = last;
     }
   });
   return result + text.slice(at);

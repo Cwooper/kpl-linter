@@ -36,7 +36,11 @@ export const OPENERS = new Map(
 const BEFORE_FUNCTION_TYPE = new Set([Op.TO, Op.OF, Op.COLON, Op.RETURNS]);
 
 /** What cannot be inside of a routine, besides the next one. */
-const AFTER_ROUTINES = new Set([Op.BEHAVIOR, Op.END_BEHAVIOR, Op.END_CODE]);
+export const AFTER_ROUTINES: ReadonlySet<Op> = new Set([
+  Op.BEHAVIOR,
+  Op.END_BEHAVIOR,
+  Op.END_CODE,
+]);
 
 export interface Block {
   /** Such as the "if". */

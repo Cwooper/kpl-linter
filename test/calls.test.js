@@ -201,6 +201,11 @@ test("the values of a constructor are shown like arguments", () => {
   assert.equal(array("5 of 0, |"), COUNTED);
 });
 
+test("a function can call itself before it has an end", () => {
+  const code = `code Zoo\n function f (n: int)\n if n > 0\n f (|`;
+  assert.equal(shown(helpIn({ ...ZOO, "Zoo.k": code })), "f (<n: int>)");
+});
+
 test("the comment of the declaration comes with it", () => {
   const { signatures } = hint("a.init (|");
   assert.equal(signatures[0].text, "Sets the number of legs.");
