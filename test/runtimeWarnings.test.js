@@ -11,6 +11,7 @@ const SYNCH = `header Synch
     FatalError (message: ptr to array of char)
     StrEqual (a, b: ptr to array of char) returns bool
     Work ()
+    HandOver (mutex: ptr to Mutex)
   class Object
   endClass
   class Mutex
@@ -239,6 +240,8 @@ test("a mutex that a routine is meant to leave locked", () => {
   assert.deepEqual(inTake("lock.Lock ()\n return size"), [
     "lock.Lock: 'lock' is locked here, but may never be unlocked",
   ]);
+  // Another package may unlock what it gets.
+  assert.deepEqual(inTake("lock.Lock ()\n HandOver (& lock)\n return size"), []);
   const release = `function Release (b: ptr to Buffer)
       b.lock.Unlock ()
     endFunction`;
