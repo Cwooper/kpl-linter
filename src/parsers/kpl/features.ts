@@ -45,7 +45,8 @@ export interface HoverInfo {
 export function hoverAt(
   analysis: Analysis,
   file: string,
-  offset: number
+  offset: number,
+  isForAssembly = false
 ): HoverInfo | undefined {
   const source = analysis.source(file);
   if (!source) {
@@ -58,12 +59,16 @@ export function hoverAt(
     // First, since a name can end where a number starts, as in "-1".
     hoverOfToken(analysis, tokens, inside) ??
     (name
-      ? hoverOfName(name, analysis)
+      ? hoverOfName(name, analysis, isForAssembly)
       : hoverOfToken(analysis, tokens, before))
   );
 }
 
-function hoverOfName(name: NameAt, analysis: Analysis): HoverInfo | undefined {
+function hoverOfName(
+  name: NameAt,
+  analysis: Analysis,
+  isForAssembly: boolean
+): HoverInfo | undefined {
   const { node, span } = name;
   const declaration = declarationOf(node, analysis.state);
   if (!declaration) {
@@ -76,7 +81,7 @@ function hoverOfName(name: NameAt, analysis: Analysis): HoverInfo | undefined {
       : signatureOf(declaration),
     kind: kindOf(declaration),
     declaredAt: analysis.spanOf(declaration.tokn),
-    facts: layoutOf(declaration, analysis),
+    facts: layoutOf(declaration, analysis, isForAssembly),
     comment: commentAt(declaration, analysis),
     ...(declaration.op === Op.CONST_DECL
       ? describeConstant(declaration as ConstDecl, analysis)

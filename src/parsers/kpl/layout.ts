@@ -19,7 +19,12 @@ import { Op } from "./compiler/symbols";
  * the assembly that uses it.  Empty where that says nothing, and where any of
  * it is not known.
  */
-export function layoutOf(node: AstNode, analysis: Analysis): string {
+export function layoutOf(
+  node: AstNode,
+  analysis: Analysis,
+  /** Then it matters for any function where its arguments are. */
+  isForAssembly = false
+): string {
   if (isUncertain(node, analysis)) {
     return "";
   }
@@ -52,7 +57,9 @@ export function layoutOf(node: AstNode, analysis: Analysis): string {
         : `${bytes(sizeInBytes)}, of which the first 4 say what class it is.`;
     }
     case Op.FUNCTION_PROTO:
-      return isExternalFunction(node) ? callOf(node as FunctionProto) : "";
+      return isForAssembly || isExternalFunction(node)
+        ? callOf(node as FunctionProto)
+        : "";
     default:
       return "";
   }

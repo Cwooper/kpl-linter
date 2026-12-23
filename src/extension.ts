@@ -109,7 +109,7 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     vscode.languages.registerHoverProvider(
       "blitz-asm",
-      new BlitzHoverProvider(blitz)
+      new BlitzHoverProvider(blitz, kpl)
     ),
     vscode.languages.registerDefinitionProvider(
       "blitz-asm",

@@ -1,7 +1,9 @@
+import { basename } from "path";
 import { wordAt } from "../parsers/blitz/features";
 import type { Reference } from "../parsers/blitz/assembler/expressions";
 import type { Span } from "../parsers/blitz/assembler/reporting";
 import type { Analysis } from "../parsers/kpl/analysis";
+import { hoverAt, HoverInfo } from "../parsers/kpl/features";
 import type { Token } from "../parsers/kpl/compiler/lexer";
 import type { NameUse } from "../parsers/kpl/nameIndex";
 import type { SourceText } from "../parsers/shared/sourceText";
@@ -86,6 +88,23 @@ export function linkedDefinitionsOf(
       : // The body of a function, if it has one.
         !path.endsWith(".h") || !paths.has(path.replace(/\.h$/, ".k"))
   );
+}
+
+/** What KPL says about a name in an assembly file that the linker knows. */
+export function hoverFromKpl(
+  project: Project,
+  offset: number
+): { info: HoverInfo; analysis: Analysis } | undefined {
+  const inKpl = referencesAt(project, offset).filter(
+    ({ isDeclaration, path }) => isDeclaration && !path.endsWith(".s")
+  );
+  const isInHeader = ({ path }: Occurrence) => path.endsWith(".h");
+  const found = inKpl.find(isInHeader) ?? inKpl[0];
+  const analysis =
+    found && project.packages.find((p) => p.isOwnFile(found.path))?.analysis;
+  const file = found && basename(found.path);
+  const info = analysis && hoverAt(analysis, file!, found.span.start, true);
+  return info && { info, analysis };
 }
 
 /** Those in one file, as far as its own package knows. */

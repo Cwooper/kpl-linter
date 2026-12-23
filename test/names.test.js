@@ -11,6 +11,7 @@ const { Project } = require("../out/project/project");
 const { implementationsAt } = require("../out/project/implementations");
 const { renamableAt, rename } = require("../out/project/rename");
 const {
+  hoverFromKpl,
   linkedDefinitionsOf,
   referencesAt,
 } = require("../out/project/sharedName");
@@ -335,6 +336,27 @@ test("from KPL to assembly and back, a name leads to its definition", () => {
   // Not the prototype, since there is a body.
   const handler = ["Runtime.s", "call\t|_P_Main_Handler"];
   assert.deepEqual(definitions(handler), ["Main.k:27 Handler"]);
+});
+
+test("assembly shows how KPL declares a name of the same program", () => {
+  const hover = (place) => {
+    const { project, offset } = find(kernel, place);
+    const { signature, facts } = hoverFromKpl(project, offset)?.info ?? {};
+    return [signature, facts];
+  };
+  const onEntry = "On entry: s at [r15+4].";
+  assert.deepEqual(hover(["Runtime.s", "|print:"]), [
+    ...["external function print (s: int)", onEntry],
+  ]);
+  // Also for one that is not external, unlike in KPL itself.
+  assert.deepEqual(hover(["Runtime.s", "jmp\t|_P_System_KPLMemoryAlloc"]), [
+    "function KPLMemoryAlloc (size: int) returns int",
+    "On entry: size at [r15+4].\nThe result goes to [r15+4].",
+  ]);
+  assert.deepEqual(hover(["Runtime.s", "jmp\t|_mainEntry"]), [
+    ...["function main ()", ""],
+  ]);
+  assert.deepEqual(hover(["Runtime.s", "|_heapAlloc:"]), [undefined, undefined]);
 });
 
 test("an implementation is a body, an override, or a class", () => {
