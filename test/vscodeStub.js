@@ -131,6 +131,7 @@ function createStub() {
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),
     },
+    window: { visibleTextEditors: [] },
     workspace: {
       textDocuments: documents,
       ...{ onDidOpenTextDocument, onDidCloseTextDocument },

@@ -10,6 +10,7 @@ import {
   BlitzOutlineProvider,
 } from "./providers/blitzProviders";
 import { FormattingProvider } from "./providers/formattingProvider";
+import { applyIndentation } from "./providers/indentation";
 import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
 import { KplLanguageService } from "./providers/kplLanguageService";
 import {
@@ -43,6 +44,7 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   // Blitz assembly
+  applyIndentation(vscode.window.visibleTextEditors, "blitz-asm");
   const blitz = new BlitzLanguageService();
   context.subscriptions.push(
     blitz,

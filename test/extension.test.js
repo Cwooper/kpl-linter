@@ -9,6 +9,7 @@ const { createStub } = require("./vscodeStub");
 
 const editor = createStub();
 const { activate } = require("../out/extension");
+const { applyIndentation } = require("../out/providers/indentation");
 const { keywords } = require("../out/parsers/kpl/compiler/lexer");
 
 const FIXTURES = path.join(__dirname, "fixtures");
@@ -468,6 +469,24 @@ test("Blitz assembly is formatted with the settings as well", () => {
   editor.configure("editor.indentSize", "tabSize");
   assert.deepEqual(edits()[0], [0, 0, 0, 1, " ".repeat(8)]);
   editor.close(source);
+});
+
+test("a file on the screen at the start gets the indentation we set", () => {
+  const editorOf = (languageId) => ({
+    document: { languageId },
+    options: { tabSize: 4, insertSpaces: true },
+  });
+  const editors = [editorOf("blitz-asm"), editorOf("plaintext")];
+  const widths = () => editors.map(({ options }) => options.tabSize);
+  editor.configure("editor.tabSize", 8);
+  editor.configure("editor.insertSpaces", false);
+  editor.configure("editor.detectIndentation", true);
+  applyIndentation(editors, "blitz-asm");
+  assert.deepEqual(widths(), [4, 4]);
+  editor.configure("editor.detectIndentation", false);
+  applyIndentation(editors, "blitz-asm");
+  assert.deepEqual(widths(), [8, 4]);
+  assert.equal(editors[0].options.insertSpaces, false);
 });
 
 const blitz = (file) =>
