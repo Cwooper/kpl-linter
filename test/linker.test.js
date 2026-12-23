@@ -264,6 +264,35 @@ free:\tret
   );
 });
 
+test("an import is a sure fix once a linked file exports the name", async () => {
+  const text = `\t.text\n_entry:\tcall\t_P_List_Ad\n_P_List_Af:\tret\n`;
+  const document = await openIn({ "Runtime.s": text }, "Runtime.s");
+  const directory = path.dirname(document.uri.fsPath);
+  const at = document.positionAt(text.indexOf("_P_List_Ad") + 1);
+  const titles = () =>
+    editor.providers["blitz-asm fixes"]
+      .provideCodeActions(...[document, { start: at, end: at }], {
+        diagnostics: [],
+      })
+      .map(({ title, isPreferred }) => `${title}${isPreferred ? "!" : ""}`);
+  const guesses = ["Change to '_P_List_Af'!"];
+  assert.deepEqual(titles(), guesses);
+  // The fixes follow the other files, though nothing changes in this one.
+  const list = editor.open(path.join(directory, "List.h"), FILES["List.h"]);
+  editor.edit(list, FILES["List.h"].replace("Add (", "Ad ("));
+  assert.deepEqual(titles(), ["Add '.import _P_List_Ad'!"]);
+  editor.close(list);
+  assert.deepEqual(titles(), guesses);
+  // A file that only happens to be next to it says nothing for certain.
+  fs.writeFileSync(
+    path.join(directory, "Other.s"),
+    "\t.export\t_P_List_Ad\n\t.text\n_P_List_Ad:\tret\n"
+  );
+  fs.rmSync(path.join(directory, "makefile"));
+  assert.deepEqual(titles(), guesses);
+  editor.close(document);
+});
+
 test("the errors of the assembler and the linker are links", async () => {
   const provider = editor.providers["terminal links"];
   const document = await openIn(changed("Runtime.s", "debug", "debugg"));

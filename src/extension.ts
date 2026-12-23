@@ -130,7 +130,7 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     vscode.languages.registerCodeActionsProvider(
       "blitz-asm",
-      new BlitzQuickFixProvider(blitz),
+      new BlitzQuickFixProvider(blitz, links),
       BlitzQuickFixProvider.metadata
     ),
     ...registerFormatter(

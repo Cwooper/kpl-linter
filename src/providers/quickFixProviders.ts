@@ -15,6 +15,7 @@ import {
   workingFixes,
 } from "../parsers/shared/fixes";
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
+import type { LinkService } from "./linkService";
 import {
   KplLanguageService,
   rangeOf as kplRangeOf,
@@ -44,8 +45,14 @@ abstract class QuickFixProvider<E extends Edit, F extends Finding<E>>
   static readonly metadata: vscode.CodeActionProviderMetadata = {
     providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
   };
-  /** The editor asks again each time that the cursor moves. */
-  private readonly known = new WeakMap<object, Fix<E>[]>();
+  /**
+   * The editor asks again each time that the cursor moves.  "from" is what the
+   * fixes were chosen from, which also depends on other files.
+   */
+  private readonly known = new WeakMap<
+    object,
+    { readonly from: string; readonly fixes: Fix<E>[] }
+  >();
 
   protected abstract open(
     document: vscode.TextDocument
@@ -80,10 +87,14 @@ abstract class QuickFixProvider<E extends Edit, F extends Finding<E>>
 
   private actionsFor(finding: F, opened: Opened<E, F>): vscode.CodeAction[] {
     const { program } = opened;
-    const fixes =
-      this.known.get(finding) ??
-      workingFixes(opened.complete(finding), program);
-    this.known.set(finding, fixes);
+    const completed = opened.complete(finding);
+    const from = JSON.stringify(completed.fixes);
+    let known = this.known.get(finding);
+    if (known?.from !== from) {
+      known = { from, fixes: workingFixes(completed, program) };
+      this.known.set(finding, known);
+    }
+    const { fixes } = known;
     return fixes.flatMap((fix) => {
       const { QuickFix } = vscode.CodeActionKind;
       const action = new vscode.CodeAction(fix.title, QuickFix);
@@ -159,7 +170,10 @@ export class BlitzQuickFixProvider extends QuickFixProvider<
 > {
   private readonly programs = new WeakMap<BlitzAnalysis, FixableBlitz>();
 
-  constructor(private readonly service: BlitzLanguageService) {
+  constructor(
+    private readonly service: BlitzLanguageService,
+    private readonly links: LinkService
+  ) {
     super();
   }
 
@@ -179,7 +193,17 @@ export class BlitzQuickFixProvider extends QuickFixProvider<
         service.isShown(diagnostic, document)
       ),
       messageOf: ({ diagnostic }) => diagnostic.message,
-      complete: (finding) => finding,
+      complete: (finding) => {
+        const fix = finding.fixes.find(({ imports }) => imports);
+        if (!fix) {
+          return finding;
+        }
+        const { units, areLinked } = this.links.neighborsOf(document);
+        const isExported =
+          areLinked && units.some(({ exports }) => exports.has(fix.imports!));
+        const sure = { ...fix, isGuess: false, isFallback: false };
+        return isExported ? { ...finding, fixes: [sure] } : finding;
+      },
       toWorkspaceEdit: ({ edits }) => {
         const result = new vscode.WorkspaceEdit();
         for (const edit of edits) {
