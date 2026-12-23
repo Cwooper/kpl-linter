@@ -26,6 +26,8 @@ All notable changes to the KPL Language Support extension will be documented in 
 - `.import` in Blitz assembly and `external` in KPL headers offer what the other language exports, and a missing `.import` has a quick fix
 - A run button that builds a program with its `makefile` and starts it in the emulator; the targets of the makefile are tasks, and build errors show up under Problems
 - Warnings for what the linker will not find, before you build
+- Links in the terminal to the places that stack traces, the assembler, and the linker name
+- Errors, completion, hovers, and formatting also work in Restricted Mode, without reading files outside of the folder
 - Enter inserts the missing end of a block; the setting `kpl-linter.autoCloseBlocks` turns this off
 - Format Selection, and formatting only the changed lines on save
 - Hovers show offsets and sizes in KPL, numbers in decimal and hex, what each keyword does, and where an assembly function finds its arguments

@@ -64,7 +64,7 @@ The extension also warns about code that compiles but may fail when it runs: a m
 
 ### Build and run
 
-The run button builds your program with its `makefile` and starts it in the Blitz emulator, in the terminal. The targets of the makefile are also tasks, and build errors show up under Problems.
+The run button builds your program with its `makefile` and starts it in the Blitz emulator, in the terminal. The targets of the makefile are also tasks, and build errors show up under Problems. Click a line of a stack trace in the terminal to go to that place in your code.
 
 ### Completion
 
@@ -110,12 +110,12 @@ Checks run when you pause typing, and are done before you notice:
 
 | | Size | Time |
 | --- | ---: | ---: |
-| Check a KPL kernel with everything it uses | 7,200 lines | 11 ms |
-| Check the assembly that the compiler makes of it | 74,000 lines | 37 ms |
-| Format the kernel | 6,300 lines | 18 ms |
-| Format that assembly | 74,000 lines | 119 ms |
+| Check a KPL kernel with everything it uses | 7,200 lines | 15 ms |
+| Check the assembly that the compiler makes of it | 74,000 lines | 33 ms |
+| Format the kernel | 6,300 lines | 22 ms |
+| Format that assembly | 74,000 lines | 112 ms |
 
-Medians on a Ryzen 7 9800X3D. The first check after a file is opened takes longer, up to about 70 ms for these.
+Medians on a Ryzen 7 9800X3D. The first check after a file is opened takes longer, up to about 80 ms for these.
 
 ## Getting Started
 
@@ -126,6 +126,8 @@ Medians on a Ryzen 7 9800X3D. The first check after a file is opened takes longe
 To install it by hand instead, press `Ctrl+P` (`Cmd+P` on a Mac) in VS Code and enter `ext install CwooperDev.kpl-linter`.
 
 You need VS Code 1.96 or later. The Blitz tools do not have to be installed, except to build and run your program.
+
+In a folder that you do not trust yet, everything that only reads your code works. To build and run programs, trust the folder.
 
 ## Settings
 
