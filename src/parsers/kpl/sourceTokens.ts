@@ -91,7 +91,9 @@ export class SourceTokens {
   constructor(
     readonly file: string,
     readonly text: string,
-    private readonly functionTypes?: ReadonlySet<number>
+    private readonly functionTypes?: ReadonlySet<number>,
+    /** The bytes of the file, if "text" is not all that is written there. */
+    private readonly bytes = text
   ) {
     this.tokens = tokenize(file, text);
   }
@@ -139,6 +141,19 @@ export class SourceTokens {
   textAt(i: number): string {
     const token = this.tokens[i];
     return token ? this.text.slice(token.start, token.end) : "";
+  }
+
+  /** From one token to another with all characters, for use in an edit. */
+  written(from: number, to: number): string {
+    const { start } = this.tokens[from];
+    const bytes = this.bytes.slice(start, this.tokens[to].end);
+    return Buffer.from(bytes, "latin1").toString("utf8");
+  }
+
+  /** What is between a token, or the end of the file, and the one before. */
+  spaceBefore(i: number): string {
+    const start = this.tokens[i - 1]?.end ?? 0;
+    return this.text.slice(start, this.tokens[i]?.start);
   }
 
   /** Whether a line ends between the token and the one before it. */
@@ -377,10 +392,11 @@ export function sourceTokens(analysis: Analysis, file: string): SourceTokens {
   cache.set(analysis, files);
   let tokens = files.get(file);
   if (!tokens) {
-    const bytes = analysis.state.files.find((f) => f.name === file)?.bytes;
+    const bytes =
+      analysis.state.files.find((f) => f.name === file)?.bytes ?? "";
     // The compiler ignores each byte of a character that is not ASCII.
-    const text = (bytes ?? "").replace(/[\x80-\xff]/g, " ");
-    tokens = new SourceTokens(file, text);
+    const text = bytes.replace(/[\x80-\xff]/g, " ");
+    tokens = new SourceTokens(file, text, undefined, bytes);
     files.set(file, tokens);
   }
   return tokens;

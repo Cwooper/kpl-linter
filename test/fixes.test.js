@@ -257,6 +257,14 @@ const KPL = [
   [inMain("      cages[0].number++\n"), "= cages[0].number + 1\n"],
   [inMain("      total -= total + 1\n"), "total = total - (total + 1)\n"],
   [inMain("      total += 2 * total\n"), "total = total + 2 * total\n"],
+  // The value goes on in the next line, and has a comment in it.
+  [
+    inMain("      total -= total -- \u00e9\n        + 1 total = 2\n"),
+    "total = total - (total -- \u00e9\n        + 1) total = 2\n",
+  ],
+  // For a "double", the order can matter.
+  [inMain("      total += -1 + total\n"), "total = total + (-1 + total)\n"],
+  [inMain("      total+=(1 + total)\n"), "total = total + (1 + total)\n"],
   [
     inMain("      total = 1 // One\n      // Two\n"),
     "= 1 -- One\n      -- Two",
@@ -401,6 +409,63 @@ test("there is no sure fix in KPL if more than one may be meant", () => {
     const program = kpl(edited(change));
     assert.deepEqual(titles(program.findings[0], program), wanted, change[2]);
   }
+});
+
+test("removing a variable takes only its own value along", () => {
+  for (const [lines, wanted] of [
+    ["spare: int = 1 debug\n", "main ()\n    debug\n"],
+    ["spare: int = 1 +\n        2\n      total: int\n", "      total: int\n"],
+    ["spare: int = 1 total: int\n", "      total: int\n"],
+  ]) {
+    const main = "code Zoo\n  function main ()\n    var\n";
+    const files = {
+      ...ZOO,
+      "Zoo.k": `${main}      ${lines}    endFunction\nendCode\n`,
+    };
+    const program = kpl(files);
+    const finding = program.findings.find((f) =>
+      /'spare'/.test(f.diagnostic.message)
+    );
+    const [fix] = workingFixes(finding, program);
+    const after = changed(files, fix)["Zoo.k"];
+    assert.ok(after.includes(wanted), after);
+    assert.ok(!after.includes("spare"), after);
+  }
+});
+
+test("a heading that is made to match another one keeps its comments", () => {
+  const prototype = "    move (from1: int, to1: ptr to int)\n";
+  const heading = (second) =>
+    `  function move (from1: int,  -- \u00e9\n      ${second})  -- b\n`;
+  const titlesAfter = (second) => {
+    const files = {
+      ...ZOO,
+      "Zoo.h": ZOO["Zoo.h"].replace(/ +main \(\)\n/, `$&${prototype}`),
+      "Zoo.k": ZOO["Zoo.k"].replace(
+        "  behavior",
+        `${heading(second)}  endFunction\n\n  behavior`
+      ),
+    };
+    const program = kpl(files);
+    const [here, there] = workingFixes(program.findings[0], program);
+    const after = [changed(files, here), changed(files, there)];
+    after.forEach((f) => assert.ok(isAccepted.kpl(f), second));
+    return [here, after[0]["Zoo.k"], after[1]["Zoo.h"]];
+  };
+  for (const [second, inHeader] of [
+    ["to1: ptr to char", "to1: ptr to char)"],
+    ["to1: int", "to1: int)"],
+    ["to1: ptr to int, more: int", "to1: ptr to int, more: int)"],
+  ]) {
+    const [fix, code, header] = titlesAfter(second);
+    assert.ok(!fix.isGuess);
+    assert.ok(code.includes(heading("to1: ptr to int")), code);
+    assert.ok(header.includes(`move (from1: int, ${inHeader}\n`), header);
+  }
+  // This one goes with the parameter.
+  const [fix, code] = titlesAfter("extra: int, -- c\n      to1: ptr to int");
+  assert.ok(fix.isGuess);
+  assert.ok(code.includes(heading("to1: ptr to int")), code);
 });
 
 test("a renamed parameter takes its uses along", () => {

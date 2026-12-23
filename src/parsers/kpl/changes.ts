@@ -1,5 +1,10 @@
 import type { Edit, Fix } from "../shared/fixes";
 import { areAlike } from "../shared/spelling";
+import { Expression, SendExpr } from "./compiler/ast";
+import { initScanner } from "./compiler/lexer";
+import { parseExpr, parseExpr0 } from "./compiler/parser";
+import { CompilerStopped } from "./compiler/reporting";
+import { resetState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
 import { Block, SourceTokens } from "./sourceTokens";
 
@@ -100,14 +105,6 @@ function lineStartOf({ text, tokens }: SourceTokens, i: number): number {
 /** The white space at the start of the line of a token. */
 export function indentOf(source: SourceTokens, i: number): string {
   return /^[ \t]*/.exec(source.text.slice(lineStartOf(source, i)))![0];
-}
-
-export function textBetween(
-  { text, tokens }: SourceTokens,
-  from: number,
-  to: number
-): string {
-  return text.slice(tokens[from].start, tokens[to].end);
 }
 
 /** The place of the next token of a kind; the end of the file if none is. */
@@ -213,6 +210,36 @@ export function headingAt(
     : { start: isOperator ? name - 1 : name, end };
 }
 
+/**
+ * The expression that starts at a place, and its last token, as the compiler
+ * reads it: over line breaks, but not into a statement behind it on the line.
+ * Undefined if there is an error in it.
+ */
+function expressionAt(
+  source: SourceTokens,
+  from: number,
+  parse = parseExpr
+): { expression: Expression; end: number } | undefined {
+  const { file, text, tokens } = source;
+  if (from >= tokens.length) {
+    return undefined;
+  }
+  const { start } = tokens[from];
+  const state = resetState();
+  try {
+    initScanner(file, text.slice(start));
+    const expression = parse("");
+    return state.reports.some(({ kind }) => kind === "syntax")
+      ? undefined
+      : { expression, end: source.firstFrom(start + state.token.start) - 1 };
+  } catch (e) {
+    if (!(e instanceof CompilerStopped) && !(e instanceof RangeError)) {
+      throw e;
+    }
+    return undefined;
+  }
+}
+
 // -------------------------------------------------------------------- Ends
 
 /** What a block consists of, which is level with its start and end. */
@@ -305,8 +332,8 @@ export function declarationAt(
   return to === undefined || source.type(from) !== Op.ID
     ? undefined
     : {
-        names: textBetween(source, from, colon - 1),
-        type: textBetween(source, colon + 1, to),
+        names: source.written(from, colon - 1),
+        type: source.written(colon + 1, to),
         ...{ from, to },
       };
 }
@@ -351,6 +378,13 @@ export function declareFixes(
   return [{ title, edits: [...added.edits, ...old.edits] }];
 }
 
+/** The last token of a declaration with its value, given that of its type. */
+function valueEnd(source: SourceTokens, to: number): number | undefined {
+  return source.textAt(to + 1) === "="
+    ? expressionAt(source, to + 2, parseExpr0)?.end
+    : to;
+}
+
 /** At a "var" after the first one. */
 export function secondVar(source: SourceTokens, i: number): KplFix[] {
   const routine = source.routineAt(i);
@@ -358,7 +392,7 @@ export function secondVar(source: SourceTokens, i: number): KplFix[] {
   let at = heading ? heading.end + 2 : i;
   while (at < i) {
     const { to } = declarationAt(source, at) ?? { to: i };
-    at = source.textAt(to + 1) === "=" ? source.lineEnd(to) + 1 : to + 1;
+    at = (valueEnd(source, to) ?? i) + 1;
   }
   if (at === i) {
     // The names stay in their column.
@@ -380,16 +414,14 @@ export function removeVariable(source: SourceTokens, i: number): KplFix[] {
     return [remove(source, i - 1, i, title)];
   }
   const to = declarationAt(source, i)?.to;
-  if (to === undefined) {
+  const end = to === undefined ? to : valueEnd(source, to);
+  if (
+    to === undefined ||
+    end === undefined ||
+    // A call may do more than give a value.
+    source.tokens.slice(to, end + 1).some(({ type }) => type === Op.L_PAREN)
+  ) {
     return [];
-  }
-  let end = to;
-  if (source.textAt(to + 1) === "=") {
-    end = source.lineEnd(to);
-    const value = textBetween(source, to + 1, end);
-    if (/[(]/.test(value)) {
-      return []; // A call may do more than give a value.
-    }
   }
   const isFirst = source.type(i - 1) === Op.VAR;
   const hasMore =
@@ -432,36 +464,58 @@ export function incrementFixes(source: SourceTokens, i: number): KplFix[] {
   if (from === undefined) {
     return [];
   }
-  const variable = textBetween(source, from, i - 1);
-  return [change(source, from, i, `${variable} = ${variable} + 1`)];
+  const variable = source.written(from, i - 1);
+  const title = `Change to '${variable} = ${variable} + 1'`;
+  return [toAssignment(source, i, `${variable} + 1`, title)];
+}
+
+/** Changes only the operator, so that what is around it stays as it is. */
+function toAssignment(
+  source: SourceTokens,
+  i: number,
+  value: string,
+  title: string
+): KplFix {
+  const space = source.spaceBefore(i) ? "" : " ";
+  return change(source, i, i, `${space}= ${value}`, title);
 }
 
 /** At an operator such as "+=". */
 function compoundFixes(source: SourceTokens, i: number): KplFix[] {
   const from = variableBefore(source, i);
-  let end = i;
-  for (let depth = 0; !source.startsLine(end + 1); end++) {
-    const text = source.textAt(end + 1);
-    depth += /^[([{]$/.test(text) ? 1 : /^[)\]}]$/.test(text) ? -1 : 0;
-    if (depth < 0 || text === ";") {
-      break;
-    }
-  }
-  if (from === undefined || end === i) {
+  const found = expressionAt(source, i + 1);
+  if (from === undefined || !found) {
     return [];
   }
-  const variable = textBetween(source, from, i - 1);
+  const { expression, end } = found;
+  const variable = source.written(from, i - 1);
   const [operator] = source.textAt(i);
-  const value = textBetween(source, i + 1, end);
-  const others = source.tokens
-    .slice(i + 1, end + 1)
-    .filter(({ type }) => type === Op.OPERATOR || type === Op.EQUAL)
-    .map(({ start, end: to }) => source.text.slice(start, to));
-  const isSame = others.every((o) => operator === "+" && /^[-+*/%]$/.test(o));
-  const whole = isSame ? value : `(${value})`;
-  return [
-    change(source, from, end, `${variable} = ${variable} ${operator} ${whole}`),
+  const value = source.written(i + 1, end).replace(/\s+/g, " ");
+  const isWhole =
+    bindsTighter(expression, operator) ||
+    (source.textAt(i + 1) === "(" && closerOf(source, i + 1) === end);
+  const title = `Change to '${variable} = ${variable} ${operator} ${
+    isWhole ? value : `(${value})`
+  }'`;
+  const space = source.spaceBefore(i + 1) ? "" : " ";
+  const start = `${variable} ${operator}${space}`;
+  const { edits } = toAssignment(source, i, start, title);
+  const parentheses = [
+    ...addBefore(source, i + 1, "(").edits,
+    ...addAfter(source, end, ")").edits,
   ];
+  return [{ title, edits: isWhole ? edits : [...edits, ...parentheses] }];
+}
+
+/** Whether an expression can follow an operator without parentheses. */
+function bindsTighter(expression: Expression, operator: string): boolean {
+  if (expression.op !== Op.SEND_EXPR) {
+    return true;
+  }
+  const { kind, selector } = expression as SendExpr;
+  return kind === Op.INFIX
+    ? /^[-+]$/.test(operator) && /^[*/%]$/.test(selector)
+    : kind !== Op.KEYWORD;
 }
 
 const HERE = new Map([

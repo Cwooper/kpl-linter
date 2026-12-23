@@ -18,7 +18,6 @@ import {
   parenthesesFixes,
   remove,
   secondVar,
-  textBetween,
 } from "./changes";
 import { Token } from "./compiler/lexer";
 import { inFirstExpr, inFirstType } from "./compiler/parser";
@@ -351,7 +350,7 @@ function misspelled({ i, source, context }: Place): Wording | undefined {
         source.textAt(last + 1) === keyword
       ) {
         // Such as when the editor inserted the right one below it.
-        const title = `Remove '${textBetween(source, near, last)}'`;
+        const title = `Remove '${source.written(near, last)}'`;
         fixes.push({ ...remove(source, near, last, title), isFallback: true });
       }
       return {
@@ -557,7 +556,7 @@ function notAStatement(p: Place): string | Wording {
   }
   // Such as "x.init", with nothing after it.
   const last = source.lineEnd(p.i);
-  const line = textBetween(source, source.lineStart(p.i), last);
+  const line = source.written(source.lineStart(p.i), last);
   const isMember = /^(\w+\.)+\w+$/.test(line);
   return {
     message: "This is not a statement by itself",

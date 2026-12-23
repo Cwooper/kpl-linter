@@ -16,7 +16,6 @@ import {
   indentOf,
   KplFix,
   next,
-  textBetween,
 } from "./changes";
 import { extractFileIndex, Token } from "./compiler/lexer";
 import { Op } from "./compiler/symbols";
@@ -44,7 +43,7 @@ function placeOf(token: Token, analysis: Analysis): Place | undefined {
 /** The heading of a routine or a prototype as it is written. */
 function headingText({ source, i }: Place): string | undefined {
   const heading = headingAt(source, i);
-  return heading && textBetween(source, heading.start, heading.end);
+  return heading && source.written(heading.start, heading.end);
 }
 
 /** Lists a method of a behavior in its class. */
@@ -223,19 +222,67 @@ function headings(
 /** Makes a heading the same as the one that declares it, or that one as this. */
 export function matchHeadings(token: Token, analysis: Analysis): KplFix[] {
   const found = headings(token, analysis);
-  const texts = found && [found.here, found.there].map(headingText);
-  if (!found || !texts?.[0] || !texts[1]) {
-    return [];
+  const [here, there] = [found?.here, found?.there].map((place) => {
+    const heading = place && headingAt(place.source, place.i);
+    return heading && { source: place.source, ...heading };
+  });
+  return found && here && there
+    ? [
+        matchTokens(here, there, `Change this to match the ${found.where}`),
+        matchTokens(there, here, `Change the ${found.where} to match this`),
+      ]
+    : [];
+}
+
+/** The tokens of a file from one to another. */
+interface Tokens {
+  readonly source: SourceTokens;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Changes only those that differ, to keep the comments and the line breaks. */
+function matchTokens(here: Tokens, there: Tokens, title: string): KplFix {
+  const { source } = here;
+  const isSame = (i: number, n: number) =>
+    source.textAt(i) === there.source.textAt(n);
+  const shift = there.start - here.start;
+  if (here.end + shift === there.end) {
+    const edits: FileEdit[] = [];
+    for (let i = here.start; i <= here.end; i++) {
+      if (!isSame(i, i + shift)) {
+        const text = there.source.textAt(i + shift);
+        edits.push(...change(source, i, i, text).edits);
+      }
+    }
+    return { title, edits };
   }
-  const { here, there, where } = found;
-  const to = ({ source, i }: Place, text: string, title: string) => {
-    const { start, end } = headingAt(source, i)!;
-    return change(source, start, end, text, title);
-  };
-  return [
-    to(here, texts[1], `Change this to match the ${where}`),
-    to(there, texts[0], `Change the ${where} to match this`),
-  ];
+  let { start, end } = here;
+  let { start: from, end: to } = there;
+  while (start <= end && from <= to && isSame(start, from)) {
+    start++;
+    from++;
+  }
+  while (start <= end && from <= to && isSame(end, to)) {
+    end--;
+    to--;
+  }
+  if (start > end || from > to) {
+    // With a token next to it, the space comes from the other heading as well.
+    if (end < here.end) {
+      end++;
+      to++;
+    } else {
+      start--;
+      from--;
+    }
+  }
+  const text = there.source.written(from, to);
+  const fix = change(source, start, end, text, title);
+  while (end > start && !source.commentsBefore(end).length) {
+    end--;
+  }
+  return { ...fix, isGuess: end > start }; // It would take a comment away.
 }
 
 /** Gives a parameter the name that it has in the other heading, or that this. */
