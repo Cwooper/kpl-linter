@@ -189,7 +189,8 @@ export function withoutFollowOns(
     errors.filter(
       (problem, i) =>
         errors.some((other, j) => explains(other, problem, j < i, state)) ||
-        hasErrorInArraySize(problem, errors, analysis)
+        hasErrorInArraySize(problem, errors, analysis) ||
+        isInForeignComment(problem, errors, analysis)
     )
   );
   return rest.filter((problem) => !explained.has(problem));
@@ -491,6 +492,29 @@ export function protoNamedLike(method: Method): MethodProto | undefined {
 
 function isClose(a: string, b: string): boolean {
   return closestName(a, [b]) !== undefined;
+}
+
+/** Whether it is a word in "x = 1 // One", which has an error at the "//". */
+function isInForeignComment(
+  { report, span }: Problem,
+  problems: readonly Problem[],
+  analysis: Analysis
+): boolean {
+  const source = sourceTokens(analysis, span.file);
+  const i = source.indexOf(report.token);
+  const line = source.lineStart(i);
+  return (
+    UNDEFINED.test(report.message) &&
+    source.tokens
+      .slice(line, i)
+      .some((_, n) => source.textAt(line + n) === "//") &&
+    problems.some(
+      (other) =>
+        NOT_UNDERSTOOD.test(other.report.message) &&
+        other.report.token.value === "//" &&
+        other.span.file === span.file
+    )
+  );
 }
 
 /** Whether the size cannot be evaluated because of another error in it. */

@@ -9,7 +9,7 @@ import {
 } from "./assembler/expressions";
 import type { Statement } from "./assembler/parser";
 import type { Message, Report, Span } from "./assembler/reporting";
-import { change, lineEnd, lineStart } from "./changes";
+import { change, lineStart, nextLine } from "./changes";
 import { MAX_REPEATS, Problem, withoutFollowOns } from "./followOn";
 import { isMissingLineBreak, wordingOf } from "./wording";
 
@@ -27,6 +27,8 @@ export interface BlitzDiagnostic {
   readonly fixes: readonly Fix[];
   /** What the assembler said, unless this is only ours. */
   readonly said?: string;
+  /** It is not about a mistake, but about how much is shown. */
+  readonly isNote?: boolean;
   /** What else is wrong in a line that cannot be read is not checked. */
   readonly hidesOthers: boolean;
 }
@@ -50,7 +52,15 @@ const DEFINED_TWICE: Message = "This symbol is already defined";
  * What the assembler reports, in our words, without what is only the result of
  * an earlier error; and two mistakes that it says nothing about.
  */
-export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
+export function diagnosticsOf(analysis: Analysis): readonly BlitzDiagnostic[] {
+  const found = cache.get(analysis) ?? findDiagnostics(analysis);
+  cache.set(analysis, found);
+  return found;
+}
+
+const cache = new WeakMap<Analysis, readonly BlitzDiagnostic[]>();
+
+function findDiagnostics(analysis: Analysis): BlitzDiagnostic[] {
   const { source, assembly } = analysis;
   const problems = withoutFollowOns(analysis);
   const errors = problems.filter(({ report }) => report.severity === "error");
@@ -65,6 +75,7 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
       message: `${all.length - MAX_SHOWN} more problems are not shown`,
       severity: report.severity,
       ...PLAIN,
+      isNote: true,
     });
   }
   if (analysis.isCut) {
@@ -74,6 +85,7 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
       message: "This file is too large to check it from here on",
       severity: "warning",
       ...PLAIN,
+      isNote: true,
     });
   }
 
@@ -281,7 +293,7 @@ function moveAbove(
 ): Fix {
   const i = analysis.indexAt(definition.start);
   const start = lineStart(analysis, i);
-  const { end } = analysis.tokens[lineEnd(analysis, i)];
+  const end = nextLine(analysis, i);
   const line = analysis.textOf({ start, end }).trimEnd();
   const above = lineStart(analysis, analysis.indexAt(to));
   const [removed] = change({ start, end }, "").edits;

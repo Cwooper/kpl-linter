@@ -39,6 +39,15 @@ export function lineEnd(analysis: Analysis, i: number): number {
   return i + restOfTokens(analysis, i).length;
 }
 
+/** Where the line after that of a token starts. */
+export function nextLine(analysis: Analysis, i: number): number {
+  const at = lineEnd(analysis, i);
+  const [end, next] = analysis.tokens.slice(at, at + 2);
+  // The assembler takes a CRLF for two ends.
+  const isPair = analysis.textOf(end) === "\r" && next?.start === end.end;
+  return isPair && analysis.textOf(next) === "\n" ? next.end : end.end;
+}
+
 /** Without what is on the line after a token, but for a comment. */
 export function removeFrom(analysis: Analysis, i: number, title: string): Fix {
   const rest = restOfTokens(analysis, i);
@@ -70,7 +79,11 @@ export function withDirective(
   };
   const { tokens } = analysis;
   const edits = [
-    { start: tokens[i].start, end: tokens[i].end, text: directiveOf(operands[0]) },
+    {
+      start: tokens[i].start,
+      end: tokens[i].end,
+      text: directiveOf(operands[0]),
+    },
   ];
   operands.forEach((token, n) => {
     const next = operands[n + 1];

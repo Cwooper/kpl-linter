@@ -7,6 +7,8 @@ export interface Fix<E extends Edit = Edit> {
   /** Such as "Change to 'load'", for a menu. */
   readonly title: string;
   readonly edits: readonly E[];
+  /** The title without what is only about this place, if there is any. */
+  readonly group?: string;
   /** It may not be what was meant, so nobody should make it without a look. */
   readonly isGuess?: boolean;
   /** Only worth a try if none of the fixes before it helps. */
@@ -68,28 +70,52 @@ export function workingFixes<E extends Edit>(
   return [...fixes.values()];
 }
 
-/** One fix for all findings in a file that have the same one. */
+/** The findings in a file that a fix of one of them would help as well. */
+export function findingsAlike<E extends Edit>(
+  wanted: Fix<E>,
+  file: string | undefined,
+  { findings }: Fixable<E>
+): Finding<E>[] {
+  return findings.filter((finding) => {
+    const [fix, ...others] = finding.fixes;
+    return (
+      finding.file === file &&
+      fix !== undefined &&
+      !fix.isGuess &&
+      groupOf(fix) === groupOf(wanted) &&
+      others.every((other) => other.isFallback)
+    );
+  });
+}
+
+/**
+ * A fix with the changes of all like it in a file.  Only the first few of many
+ * mistakes are shown, so this goes on with those that show up later.
+ */
 export function fixForAll<E extends Edit>(
-  { title, isGuess }: Fix<E>,
+  wanted: Fix<E>,
   file: string | undefined,
   program: Fixable<E>
-): { fix: Fix<E>; count: number } | undefined {
-  const same = isGuess
-    ? []
-    : program.findings.flatMap((finding) => {
-        const [fix, ...others] = finding.fixes;
-        const isSame = finding.file === file && fix?.title === title;
-        return isSame && others.every((other) => other.isFallback)
-          ? [{ finding, fix }]
-          : [];
-      });
-  const edits = unique(same.flatMap(({ fix }) => fix.edits));
-  if (same.length < 2 || edits.length === same[0].fix.edits.length) {
-    return undefined;
+): Fix<E> {
+  const title = groupOf(wanted);
+  let best = wanted;
+  let targets = findingsAlike(wanted, file, program);
+  let edits = targets.flatMap(({ fixes: [fix] }) => fix.edits);
+  for (let i = 0; i < MAX_STEPS && targets.length; i++) {
+    const fix = tryFix({ title, edits: unique(edits) }, targets, program);
+    if (!fix) {
+      break;
+    }
+    best = fix;
+    const text = new EditedText(fix.edits.filter((e) => fileOf(e) === file));
+    const later = findingsAlike(wanted, file, program.edited(fix.edits));
+    const more = later
+      .flatMap(({ fixes: [next] }) => next.edits)
+      .flatMap((e) => (fileOf(e) === file && text.original(e)) || []);
+    targets = more.length ? targets : [];
+    edits = [...fix.edits, ...more];
   }
-  const findings = same.map(({ finding }) => finding);
-  const fix = tryFix({ title, edits }, findings, program);
-  return fix && { fix, count: findings.length };
+  return best;
 }
 
 /** The fix, or undefined if it does not help. */
@@ -125,7 +151,7 @@ function tryFix<E extends Edit>(
     if (isWrongStill) {
       return undefined;
     }
-    const added = after.findings.find((f) => {
+    const added = after.findings.filter((f) => {
       const text = textOf(f.file);
       const wasHidden =
         targets.some((target) => target.hidesOthers) &&
@@ -133,26 +159,33 @@ function tryFix<E extends Edit>(
         (f.isUnused || !text.isAtNewText(f));
       return !wasHidden && !known.has(keyOf(f, text.originOf(f.start)));
     });
-    if (!added) {
+    if (!added.length) {
       return { ...fix, edits };
     }
     // The parser may only get to the next mistake once the first is gone, or
     // miss an end because of one before it.
-    const same =
-      added.fixes.find(({ title }) => title === fix.title) ??
-      after.findings
-        .filter((f) => f.file === added.file && f.start <= added.start)
-        .sort((a, b) => b.start - a.start)
-        .flatMap((f) => f.fixes)
-        .find(({ isForHabit }) => isForHabit);
-    const more = same?.edits.map((edit) => textOf(fileOf(edit)).original(edit));
-    if (!more?.length || more.includes(undefined)) {
+    const same = added.flatMap(({ fixes }) => {
+      const alike = fixes.find((other) => groupOf(other) === groupOf(fix));
+      return alike ? [alike] : [];
+    });
+    const [{ file, start }] = added;
+    const habits = after.findings
+      .filter((f) => f.file === file && f.start <= start)
+      .sort((x, y) => y.start - x.start)
+      .flatMap(({ fixes }) => fixes)
+      .filter(({ isForHabit }) => isForHabit);
+    const more = (same.length ? same : habits.slice(0, 1))
+      .flatMap((other) => other.edits)
+      .map((edit) => textOf(fileOf(edit)).original(edit));
+    if (!more.length || more.includes(undefined)) {
       return undefined;
     }
-    edits = [...edits, ...(more as E[])];
+    edits = unique([...edits, ...(more as E[])]);
   }
   return undefined;
 }
+
+const groupOf = ({ title, group }: Fix): string => group ?? title;
 
 const keyOf = (
   { what, file }: Pick<Finding, "what" | "file">,
@@ -167,11 +200,11 @@ function inOrder<E extends Edit>(edits: readonly E[]): E[] {
 }
 
 function haveOverlap(edits: readonly Edit[]): boolean {
-  return inOrder(edits).some((edit, i, sorted) => {
-    const next = sorted
-      .slice(i + 1)
-      .find((other) => fileOf(other) === fileOf(edit));
-    return next && next.start < edit.end;
+  const ends = new Map<string | undefined, number>();
+  return inOrder(edits).some((edit) => {
+    const end = ends.get(fileOf(edit)) ?? 0;
+    ends.set(fileOf(edit), edit.end);
+    return edit.start < end;
   });
 }
 
@@ -229,7 +262,8 @@ class EditedText {
       ({ start, end }) => edit.start < end && start < edit.end
     );
     const start = this.originOf(edit.start);
-    const end = edit.end === edit.start ? start : this.originOf(edit.end - 1) + 1;
+    const end =
+      edit.end === edit.start ? start : this.originOf(edit.end - 1) + 1;
     return isInNew ? undefined : { ...edit, start, end };
   }
 }

@@ -142,6 +142,17 @@ export class KplLanguageService implements vscode.Disposable {
     }
   }
 
+  /** The texts of their headers, also of those that are not saved. */
+  headersNextTo(document: vscode.TextDocument): Map<string, string> {
+    const directory = path.dirname(document.uri.fsPath);
+    return new Map(
+      this.packagesNextTo(document).map((name) => [
+        name,
+        readFile(path.join(directory, `${name}.h`)) ?? "",
+      ])
+    );
+  }
+
   uriOf(document: vscode.TextDocument, file: string): vscode.Uri {
     const directory = path.dirname(document.uri.fsPath);
     const { searchPrefix } = this.buildOptions(

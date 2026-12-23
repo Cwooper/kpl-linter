@@ -685,10 +685,19 @@ const ERRORS: Record<
       const [name, other] = [m.state.code, m.state.mainHeader].map(
         (part) => part?.packageName
       );
-      return m.fixed(
-        `The package is '${name}' here, but '${other}' in the header file`,
-        (source, i) => (other ? [change(source, i, i, other)] : [])
-      );
+      // The compiler finds a package by the name of its files.
+      const { packageName } = m.analysis.options;
+      const wrong = `${packageName}.${name === packageName ? "h" : "k"}`;
+      const source = sourceTokens(m.analysis, wrong);
+      return {
+        message: `The package is '${name}' here, but '${other}' in the header file`,
+        fixes: [
+          change(
+            ...([source, 1, 1, packageName] as const),
+            `Change the name in ${wrong} to '${packageName}'`
+          ),
+        ],
+      };
     },
 
   // Classes and interfaces
@@ -1152,10 +1161,11 @@ function renamed(
       namesInstead(message, other, analysis)?.includes(name)
     );
     const { length } = places;
+    const group = `Change to '${word}'`;
     return [
       {
-        title:
-          `Change to '${word}'` + (length ? ` in ${length + 1} places` : ""),
+        title: length ? `${group} in ${length + 1} places` : group,
+        group,
         edits: [token, ...places].flatMap((at) => renameAt(at, word, analysis)),
         isGuess: !isSurelyMeant(written, word),
       },

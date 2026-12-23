@@ -89,7 +89,11 @@ export function characterFixes(
   if (plain === "'" || plain === '"') {
     return change("Change to plain quotes", (other) => {
       const quote = PLAIN[other];
-      return string && quote === '"' ? '\\"' : quote === "-" ? undefined : quote;
+      return string && quote === '"'
+        ? '\\"'
+        : quote === "-"
+        ? undefined
+        : quote;
     });
   } else if (plain) {
     return changeSame(

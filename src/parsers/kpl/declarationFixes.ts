@@ -260,7 +260,13 @@ export function matchParameters(
   const { source, i } = place;
   return [
     { title: `Rename '${name}' to '${otherName}' here`, edits },
-    change(source, i, i, name, `Change '${otherName}' to '${name}' in the ${where}`),
+    change(
+      source,
+      i,
+      i,
+      name,
+      `Change '${otherName}' to '${name}' in the ${where}`
+    ),
   ];
 }
 
@@ -270,9 +276,7 @@ export function renameAt(
   analysis: Analysis
 ): FileEdit[] {
   const place = placeOf(token, analysis);
-  return place
-    ? [...change(place.source, place.i, place.i, name).edits]
-    : [];
+  return place ? [...change(place.source, place.i, place.i, name).edits] : [];
 }
 
 // ------------------------------------------------------------------- "uses"
@@ -320,7 +324,9 @@ export function useFixes(
     const isFirst = !!last.renamings;
     const token = isFirst ? header.uses.tokn : last.tokn;
     const i = source.indexOf(token);
-    const text = isFirst ? `${other}, ${token.value}` : `${token.value}, ${other}`;
+    const text = isFirst
+      ? `${other}, ${token.value}`
+      : `${token.value}, ${other}`;
     return change(source, i, i, text, title);
   });
 }

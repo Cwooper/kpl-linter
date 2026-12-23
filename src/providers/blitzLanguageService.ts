@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as vscode from "vscode";
 import { Analysis } from "../parsers/blitz/analysis";
 import type { Span } from "../parsers/blitz/assembler/reporting";
-import { diagnosticsOf } from "../parsers/blitz/diagnostics";
+import { BlitzDiagnostic, diagnosticsOf } from "../parsers/blitz/diagnostics";
 
 const TYPING_PAUSE_MS = 250;
 
@@ -54,6 +54,19 @@ export class BlitzLanguageService implements vscode.Disposable {
     return open?.analysis;
   }
 
+  /** Not if the editor puts it right when it saves the file. */
+  isShown(
+    { isMissingLineBreak }: BlitzDiagnostic,
+    document: vscode.TextDocument
+  ): boolean {
+    const willAddLineBreak =
+      document.isDirty &&
+      vscode.workspace
+        .getConfiguration("files", document)
+        .get<boolean>("insertFinalNewline");
+    return !(isMissingLineBreak && willAddLineBreak);
+  }
+
   private opened(document: vscode.TextDocument): void {
     const { languageId, uri } = document;
     // Others are not files that people edit, such as one side of a diff.
@@ -94,13 +107,8 @@ export class BlitzLanguageService implements vscode.Disposable {
       open.version = undefined;
     }
     const analysis = this.analysisOf(document);
-    const willAddLineBreak =
-      isDirty &&
-      vscode.workspace
-        .getConfiguration("files", document)
-        .get<boolean>("insertFinalNewline");
-    const found = (analysis ? diagnosticsOf(analysis) : []).filter(
-      ({ isMissingLineBreak }) => !(isMissingLineBreak && willAddLineBreak)
+    const found = (analysis ? diagnosticsOf(analysis) : []).filter((problem) =>
+      this.isShown(problem, document)
     );
     this.collection.set(
       uri,

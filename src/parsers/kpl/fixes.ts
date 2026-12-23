@@ -23,7 +23,8 @@ export class FixableKpl implements Fixable<FileEdit> {
   readonly findings: readonly KplFinding[];
 
   constructor(private readonly analysis: Analysis) {
-    this.findings = diagnosticsOf(analysis).map((diagnostic) => {
+    const mistakes = diagnosticsOf(analysis).filter(({ isNote }) => !isNote);
+    this.findings = mistakes.map((diagnostic) => {
       const { span, message, said, related, unnecessary } = diagnostic;
       const { hidesOthers, fixes } = diagnostic;
       return {
@@ -36,13 +37,15 @@ export class FixableKpl implements Fixable<FileEdit> {
 
   get notShown(): readonly Pick<Finding, "what" | "file" | "start">[] {
     const { analysis } = this;
-    return analysis.state.reports.flatMap(({ kind, message, token, usedAt }) => {
-      const span = analysis.spanOf(usedAt ?? token);
-      const isError = ["syntax", "lexical", "error"].includes(kind);
-      return span && isError
-        ? [{ what: message, file: span.file, start: span.start }]
-        : [];
-    });
+    return analysis.state.reports.flatMap(
+      ({ kind, message, token, usedAt }) => {
+        const span = analysis.spanOf(usedAt ?? token);
+        const isError = ["syntax", "lexical", "error"].includes(kind);
+        return span && isError
+          ? [{ what: message, file: span.file, start: span.start }]
+          : [];
+      }
+    );
   }
 
   /** Also those that need to know the other files next to the package. */

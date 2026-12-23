@@ -26,6 +26,7 @@ import {
   insert,
   lineEnd,
   lineStart,
+  nextLine,
   removeFrom,
   restOfTokens,
   withDirective,
@@ -247,7 +248,10 @@ function characterHint(char: string, p: Place): Hint | undefined {
       if (define) {
         const end = report.start + 1 + Buffer.byteLength(define[0]);
         const span = { start: report.start, end };
-        return hinted(HOW_TO_DEFINE, change(span, `${define[1]} = ${define[2]}`));
+        return hinted(
+          HOW_TO_DEFINE,
+          change(span, `${define[1]} = ${define[2]}`)
+        );
       } else if (/^\s*define\b/.test(rest)) {
         return hinted(HOW_TO_DEFINE);
       }
@@ -447,7 +451,11 @@ function otherDirective(
       ? "Change to '.ascii' with a '\\0' at the end"
       : `Change to '${name}'`;
     return hinted(hint, withDirective(analysis, i, name, title, addsZero));
-  } else if (/^\.(equv?|set|eqv)$/.test(word) && second?.kind === "," && third) {
+  } else if (
+    /^\.(equv?|set|eqv)$/.test(word) &&
+    second?.kind === "," &&
+    third
+  ) {
     const { end } = operands[operands.length - 1];
     const value = analysis.textOf({ start: third.start, end });
     const span = { start: lineStart(analysis, i), end };
@@ -486,10 +494,10 @@ function missingColon(
         )}:'`,
         change(token, `${word.replace(/\./g, "_")}:`)
       )
-    : hinted(
-        `A label needs a ':' after it, as in '${name}:'`,
-        { ...insert(token.end, ":", "Add ':'"), isGuess }
-      );
+    : hinted(`A label needs a ':' after it, as in '${name}:'`, {
+        ...insert(token.end, ":", "Add ':'"),
+        isGuess,
+      });
 }
 
 /** What someone meant who wrote another word, given what is after it. */
@@ -710,9 +718,10 @@ function wrongPeriod(p: Place): Wording {
   return {
     message: `The name ${quoted(p.marked)} cannot have a '.' in it`,
     // In "r1.r2" it was meant to be a comma.
-    fixes: assembly.symbols.has(name) || /^[rf]\d+\./.test(p.marked)
-      ? []
-      : [{ title: `Change to '${name}'`, edits }],
+    fixes:
+      assembly.symbols.has(name) || /^[rf]\d+\./.test(p.marked)
+        ? []
+        : [{ title: `Change to '${name}'`, edits }],
   };
 }
 
@@ -1202,6 +1211,7 @@ function changedName(
         `Did you mean '${first}'?`,
         ...names.map((name) => ({
           title: `Change to '${name}'${places}`,
+          group: `Change to '${name}'`,
           edits: wrong.map(({ start, end }) => ({ start, end, text: name })),
           isGuess: !isSurelyMeant(symbol.name, name),
         }))
@@ -1215,9 +1225,8 @@ function importOf(name: string, analysis: Analysis): Fix {
     /^\.(im|ex)port$/.test(operation?.name ?? "")
   );
   const last = others[others.length - 1];
-  const { tokens } = analysis;
   const at = last
-    ? tokens[lineEnd(analysis, analysis.indexAt(last.start))].end
+    ? nextLine(analysis, analysis.indexAt(last.start))
     : lineStart(analysis, analysis.indexAt(statements[0].start));
   const title = `Add '.import ${name}'`;
   return { ...insert(at, `\t.import\t${name}\n`, title), isGuess: true };
@@ -1400,7 +1409,10 @@ function tooLarge(p: Place): Wording {
   return withHint(
     `Expected a value that fits in 16 bits (-32768 to 32767), but found ${value}`,
     p.operation?.name === "mov"
-      ? hinted("Use 'set' for a larger value", change(p.statement!.token, "set"))
+      ? hinted(
+          "Use 'set' for a larger value",
+          change(p.statement!.token, "set")
+        )
       : "'set' can put a larger value into a register"
   );
 }
@@ -1445,7 +1457,9 @@ function unclosed({ analysis, report }: Place): Wording {
   return {
     message: "This string has no closing '\"'",
     // A "!" may start a comment.
-    fixes: /\s!|[^\\](\\\\)*\\$/.test(text) ? [] : [insert(end, '"', "Add '\"' at the end")],
+    fixes: /\s!|[^\\](\\\\)*\\$/.test(text)
+      ? []
+      : [insert(end, '"', "Add '\"' at the end")],
   };
 }
 

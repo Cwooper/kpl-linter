@@ -194,7 +194,8 @@ export function headingAt(
       }
     }
   } else {
-    end = source.textAt(name + 1) === "(" ? closerOf(source, name + 1) : undefined;
+    end =
+      source.textAt(name + 1) === "(" ? closerOf(source, name + 1) : undefined;
   }
   end = withResult(source, end);
   return end === undefined
@@ -229,7 +230,8 @@ export function endFixes(
   const lines = Array.from({ length: i - at - 1 }, (_, n) => at + 1 + n).filter(
     (n) => source.startsLine(n) && !PARTS.has(source.type(n))
   );
-  const end = lines.length && !isLeft(lines[0]) ? lines.find(isLeft) : undefined;
+  const end =
+    lines.length && !isLeft(lines[0]) ? lines.find(isLeft) : undefined;
   const add = (before: number, title: string) =>
     addBelow(source, before - 1, indent + closer, title);
   if (end === undefined) {
@@ -256,7 +258,9 @@ export function braceFixes(source: SourceTokens, i: number): KplFix[] {
     const type = source.type(close + 1);
     if (type !== Op.ELSE && type !== Op.ELSE_IF) {
       edits.push(...change(source, close, close, closer).edits);
-      return [{ title: `Change '{' and '}' to '${closer}'`, edits, isForHabit: true }];
+      return [
+        { title: `Change '{' and '}' to '${closer}'`, edits, isForHabit: true },
+      ];
     }
     edits.push(...remove(source, close, close).edits);
     let at = close + 2;
@@ -378,7 +382,9 @@ export function removeVariable(source: SourceTokens, i: number): KplFix[] {
     }
   }
   const isFirst = source.type(i - 1) === Op.VAR;
-  const hasMore = source.type(end + 1) === Op.ID && [":", ","].includes(source.textAt(end + 2));
+  const hasMore =
+    source.type(end + 1) === Op.ID &&
+    [":", ","].includes(source.textAt(end + 2));
   return isFirst && hasMore
     ? [changeText(source, tokens[i].start, tokens[end + 1].start, "", title)]
     : [remove(source, isFirst ? i - 1 : i, end, title)];
@@ -517,11 +523,36 @@ function closeFixes(source: SourceTokens, i: number, text: string): KplFix[] {
   if (lineEnd === i - 1) {
     return [add(lineEnd)];
   }
-  const line = source.text.slice(0, source.tokens[open].start).split("\n").length;
+  const line = source.text
+    .slice(0, source.tokens[open].start)
+    .split("\n").length;
   return [
     { ...add(lineEnd), title: `Add '${text}' at the end of line ${line}` },
-    ...(source.type(open - 1) === Op.FOR ? [] : [{ ...add(i - 1), isFallback: true }]),
+    ...(source.type(open - 1) === Op.FOR
+      ? []
+      : [{ ...add(i - 1), isFallback: true }]),
   ];
+}
+
+/** Around what is behind a name, or an empty pair if nothing is. */
+export function parenthesesFixes(source: SourceTokens, name: number): KplFix[] {
+  const end = source.lineEnd(name);
+  if (end === name || [Op.RETURNS, Op.COLON].includes(source.type(name + 1))) {
+    return [addAfter(source, name, " ()")];
+  }
+  const depth = source.tokens.slice(name + 1, end + 1).reduce((sum, _, n) => {
+    const text = source.textAt(name + 1 + n);
+    return sum + (text === "(" ? 1 : text === ")" ? -1 : 0);
+  }, 0);
+  const open = addBefore(source, name + 1, "(");
+  return depth < 0
+    ? [open]
+    : [
+        {
+          title: "Add '(' and ')'",
+          edits: [...open.edits, ...addAfter(source, end, ")").edits],
+        },
+      ];
 }
 
 /** With a word or a sign that is missing before a token, or in its place. */
@@ -546,6 +577,12 @@ export function expectedFixes(
     // One is easily written for another, as in "ptr of int".
     return /^\w+$/.test(text) && LINKS.has(source.type(i))
       ? [change(source, i, i, text)]
-      : [addAfter(source, i - 1, spaced)];
+      : [
+          {
+            ...addAfter(source, i - 1, spaced),
+            // The next line may be the start of something else.
+            isGuess: text === "," && source.startsLine(i),
+          },
+        ];
   });
 }

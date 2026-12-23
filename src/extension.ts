@@ -26,6 +26,10 @@ import {
 } from "./providers/kplProviders";
 import { LinkService } from "./providers/linkService";
 import { ProgramRunner } from "./providers/programRunner";
+import {
+  BlitzQuickFixProvider,
+  KplQuickFixProvider,
+} from "./providers/quickFixProviders";
 import { LEGEND } from "./providers/semanticTokens";
 import { ErrorLinkProvider } from "./providers/terminalLinks";
 
@@ -69,6 +73,11 @@ export function activate(context: vscode.ExtensionContext) {
       new KplSemanticTokensProvider(kpl),
       LEGEND
     ),
+    vscode.languages.registerCodeActionsProvider(
+      "kpl",
+      new KplQuickFixProvider(kpl),
+      KplQuickFixProvider.metadata
+    ),
     vscode.languages.registerDocumentFormattingEditProvider(
       "kpl",
       new FormattingProvider(formatKpl, { tabSize: 2, insertSpaces: true })
@@ -105,6 +114,11 @@ export function activate(context: vscode.ExtensionContext) {
       "blitz-asm",
       new BlitzSemanticTokensProvider(blitz),
       LEGEND
+    ),
+    vscode.languages.registerCodeActionsProvider(
+      "blitz-asm",
+      new BlitzQuickFixProvider(blitz),
+      BlitzQuickFixProvider.metadata
     ),
     vscode.languages.registerDocumentFormattingEditProvider(
       "blitz-asm",

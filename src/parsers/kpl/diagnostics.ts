@@ -32,6 +32,8 @@ export interface KplDiagnostic {
   readonly fixes: readonly KplFix[];
   /** What the compiler said, unless this is only ours. */
   readonly said?: string;
+  /** It is not about a mistake, but about how much is shown. */
+  readonly isNote?: boolean;
   /** After an error like this one, the compiler does not check the rest. */
   readonly hidesOthers: boolean;
 }
@@ -66,7 +68,15 @@ const IN_A_STATEMENT =
  * value of a constant is shown where the constant is used instead.  Those that
  * are only the result of an earlier error are left out.
  */
-export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
+export function diagnosticsOf(analysis: Analysis): readonly KplDiagnostic[] {
+  const found = cache.get(analysis) ?? findDiagnostics(analysis);
+  cache.set(analysis, found);
+  return found;
+}
+
+const cache = new WeakMap<Analysis, readonly KplDiagnostic[]>();
+
+function findDiagnostics(analysis: Analysis): KplDiagnostic[] {
   const { state } = analysis;
   const root = analysis.options.packageName;
   const printed = state.stoppedAt ?? state.reports.length;
@@ -114,6 +124,7 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
       related: [],
       fixes: (fixes ?? []).map((fix) => forEditor(fix, analysis)),
       said: report.message,
+      isNote: report.kind === "tooMany",
       hidesOthers: report.kind !== "error",
     };
     if (open) {
@@ -465,7 +476,9 @@ function carriageReturns(file: string, analysis: Analysis): Draft {
   return {
     ...PLAIN,
     span: { file, start: 0, end: edits[0].start },
-    fixes: [{ title: "Change the line ends to LF", edits, isForLineEnds: true }],
+    fixes: [
+      { title: "Change the line ends to LF", edits, isForLineEnds: true },
+    ],
     message:
       "This file has CRLF line endings.  The compiler reports 'Illegal " +
       "character 0x0d ignored' for every line; change them to LF",

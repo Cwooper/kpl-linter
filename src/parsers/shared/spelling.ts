@@ -45,8 +45,10 @@ export function closestNames(
 /** Whether a close name can take the place of another one without asking. */
 export function isSurelyMeant(name: string, meant: string): boolean {
   const digits = (text: string) => text.replace(/\D/g, "");
+  const sorted = (text: string) =>
+    Array.from(text.toLowerCase()).sort().join("");
   return (
-    name.toLowerCase() === meant.toLowerCase() ||
+    sorted(name) === sorted(meant) ||
     (digits(name) === digits(meant) &&
       editDistance(name, meant) <= Math.max(1, Math.floor(name.length / 5)))
   );

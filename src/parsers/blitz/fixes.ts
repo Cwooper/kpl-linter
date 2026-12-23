@@ -11,7 +11,8 @@ export class FixableBlitz implements Fixable {
   readonly findings: readonly BlitzFinding[];
 
   constructor(private readonly analysis: Analysis) {
-    this.findings = diagnosticsOf(analysis).map((diagnostic) => {
+    const mistakes = diagnosticsOf(analysis).filter(({ isNote }) => !isNote);
+    this.findings = mistakes.map((diagnostic) => {
       const { span, message, said, related, hidesOthers, fixes } = diagnostic;
       const links = related.map((link) => link.span.start);
       const what = said ?? message;

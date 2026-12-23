@@ -65,15 +65,15 @@ export function lexicalFixes(
   const { file, tokens } = source;
   const { start, end } = token;
   const [line] = /^[^\n]*/.exec(source.text.slice(start))!;
+  const lineStart = source.text.lastIndexOf("\n", start) + 1;
+  if (source.text.slice(lineStart, start).includes("//")) {
+    return []; // It is in what was meant to be a comment.
+  }
   const change = (length: number, by: string) =>
     changeText(source, start, start + length, by, `Change to '${by}'`);
   switch (message) {
     case SHARED_QUOTE:
     case "End-of-line encountered within a char constant": {
-      const lineStart = source.text.lastIndexOf("\n", start) + 1;
-      if (source.text.slice(lineStart, start).includes("//")) {
-        return []; // It is in what was meant to be a comment.
-      }
       const [quoted] = /^'[^'"]{2,}'/.exec(line) ?? [];
       const [open] = /^'(\\?[^'\\])(?![\w'])/.exec(line) ?? [];
       return quoted

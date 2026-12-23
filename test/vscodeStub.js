@@ -81,6 +81,16 @@ class SemanticTokensBuilder {
   }
 }
 
+class WorkspaceEdit {
+  edits = [];
+  replace(uri, range, newText) {
+    this.edits.push({ uri, range, newText });
+  }
+  set(uri, edits) {
+    this.edits.push(...edits.map((edit) => ({ uri, ...edit })));
+  }
+}
+
 /** An enum whose members are their own names. */
 const names = new Proxy({}, { get: (_, name) => name });
 
@@ -133,7 +143,12 @@ function createStub() {
     SnippetString: record("value"),
     RelativePattern: record("baseUri", "pattern"),
     Location: record("uri", "range"),
-    TextEdit: { replace: (range, newText) => ({ range, newText }) },
+    TextEdit: {
+      replace: (range, newText) => ({ range, newText }),
+      setEndOfLine: (newEol) => ({ newEol }),
+    },
+    WorkspaceEdit,
+    CodeAction: record("title", "kind"),
     Diagnostic: record("range", "message", "severity"),
     DiagnosticRelatedInformation: record("location", "message"),
     Hover: record("contents", "range"),
@@ -183,6 +198,7 @@ function createStub() {
     ...{ DiagnosticSeverity: names, DiagnosticTag: names, SymbolKind: names },
     ...{ CompletionItemKind: names, SignatureHelpTriggerKind: names },
     InlayHintKind: names,
+    ...{ CodeActionKind: names, EndOfLine: names },
     languages: {
       createDiagnosticCollection(name) {
         const collection = new Map();
@@ -215,6 +231,7 @@ function createStub() {
       registerDocumentFormattingEditProvider: register("format"),
       registerDocumentHighlightProvider: register("highlights"),
       registerDocumentSemanticTokensProvider: register("semanticTokens"),
+      registerCodeActionsProvider: register("fixes"),
     },
     window: {
       visibleTextEditors: [],

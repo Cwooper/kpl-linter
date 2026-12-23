@@ -15,6 +15,7 @@ import {
   indentOf,
   KplFix,
   notKplFixes,
+  parenthesesFixes,
   remove,
   secondVar,
   textBetween,
@@ -274,7 +275,10 @@ const expectedColon =
         fixes: expectedFixes(source, i, [","]),
       };
     }
-    const isOther = areAlike(p.text, ":") && p.isType(i + 1);
+    const isOther =
+      areAlike(p.text, ":") &&
+      p.isType(i + 1) &&
+      source.type(i + 1) !== Op.RECORD; // That is a type definition.
     return {
       message: `This ${what} needs a type, as in '${name}: int'`,
       fixes: isOther ? [change(source, i, i, ":")] : [],
@@ -311,9 +315,7 @@ function expectedEnd(p: Place, block: Block): string | Wording {
   return {
     message:
       expected(`'${closer}'`)(p) +
-      (elseIfs.length
-        ? "\nDid you mean 'elseIf' instead of 'else if'?"
-        : ""),
+      (elseIfs.length ? "\nDid you mean 'elseIf' instead of 'else if'?" : ""),
     open: token,
     fixes: elseIfs.length
       ? [{ title: "Change 'else if' to 'elseIf'", edits: elseIfs }]
@@ -541,7 +543,7 @@ function notAStatement(p: Place): string | Wording {
   } else if (p.type === Op.ID && context.functions.has(p.text)) {
     return {
       message: `'${p.text}' is not a statement by itself; to call it, write '${p.text} (...)'`,
-      fixes: [addAfter(source, p.i, " ()")],
+      fixes: parenthesesFixes(source, p.i),
     };
   }
   // Such as "x.init", with nothing after it.
@@ -732,15 +734,15 @@ const inClass =
       ? noSemicolon(p)
       : outOfOrder(p) ??
           typeBeforeName(p) ?? {
-          message: expected(what)(p),
-          fixes: p.isDeclaration
-            ? listedAfter("fields", "Fields")(p).fixes
-            : p.type === Op.ID && p.isPrototype
-            ? listedAfter("methods", "Methods")(p).fixes
-            : cl
-            ? endFixes(p.source, p.i, cl)
-            : [],
-        };
+            message: expected(what)(p),
+            fixes: p.isDeclaration
+              ? listedAfter("fields", "Fields")(p).fixes
+              : p.type === Op.ID && p.isPrototype
+              ? listedAfter("methods", "Methods")(p).fixes
+              : cl
+              ? endFixes(p.source, p.i, cl)
+              : [],
+          };
   };
 
 /** At the token that is not a prototype, in "methods" or "messages". */
@@ -779,7 +781,7 @@ function expectedParentheses({ source }: Place, name: number): Wording {
     message: source.startsLine(name + 1)
       ? `Expected '()' after '${text}', as in '${text} ()'`
       : `Expected '(' after '${text}', but found '${source.textAt(name + 1)}'`,
-    fixes: name >= 0 ? [addAfter(source, name, " ()")] : [],
+    fixes: name >= 0 ? parenthesesFixes(source, name) : [],
   };
 }
 
@@ -1131,10 +1133,8 @@ const SYNTAX: Record<
   "Expecting next field or 'endRecord' in record type": recordEnd,
   "Must have at least one field in a record type":
     "A record must have at least one field",
-  "Expecting '(Type, Type, ...)' after 'function' in function type": expectedText(
-    ["("],
-    "ptr to function (int)"
-  ),
+  "Expecting '(Type, Type, ...)' after 'function' in function type":
+    expectedText(["("], "ptr to function (int)"),
   "Expecting next type in 'function (Type, Type, ...)'": expectedType,
   "Expecting ',' or ')' in parameter type list": expectedText([",", ")"]),
   "Parameter names are not allowed in function types": ({ source, i }) => ({
