@@ -73,7 +73,10 @@ export function hoverAt(
     return { span, code, kind: "number", text: "" };
   } else if (word.kind === "name") {
     const symbol = symbols.get(word.text);
-    return symbol && { span, ...describeSymbol(symbol, analysis) };
+    if (!symbol || isUndefined(symbol, analysis)) {
+      return undefined;
+    }
+    return { span, ...describeSymbol(symbol, analysis) };
   }
   return { span, code: written, ...describeRegister(written) };
 }
@@ -102,6 +105,12 @@ function describeRegister(name: string) {
       : "register, 32 bits",
     text: SPECIAL_REGISTERS.get(name) ?? "",
   };
+}
+
+/** The error about it says so already, next to the hover. */
+function isUndefined(symbol: AsmSymbol, { isCut }: Analysis): boolean {
+  const { base, imported } = symbol;
+  return !base && !imported && !isCut && !definitionOf(symbol);
 }
 
 function describeSymbol(symbol: AsmSymbol, analysis: Analysis) {
