@@ -107,9 +107,17 @@ function createStub() {
     SignatureHelp: record(),
     SignatureInformation: record("label", "documentation"),
     ParameterInformation: record("label", "documentation"),
+    InlayHint: record("position", "label", "kind"),
+    EventEmitter: class {
+      constructor() {
+        [this.event, this.fire] = event();
+      }
+      dispose() {}
+    },
     DocumentSymbol: record("name", "detail", "kind", "range", "selectionRange"),
     ...{ DiagnosticSeverity: names, DiagnosticTag: names, SymbolKind: names },
     ...{ CompletionItemKind: names, SignatureHelpTriggerKind: names },
+    InlayHintKind: names,
     languages: {
       createDiagnosticCollection(name) {
         const collection = new Map();
@@ -133,6 +141,7 @@ function createStub() {
       registerCompletionItemProvider: register("completion"),
       registerHoverProvider: register("hover"),
       registerSignatureHelpProvider: register("signature"),
+      registerInlayHintsProvider: register("inlay"),
       registerDefinitionProvider: register("definition"),
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),

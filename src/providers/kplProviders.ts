@@ -7,6 +7,7 @@ import {
   OutlineItem,
   outlineOf,
 } from "../parsers/kpl/features";
+import { parameterNamesIn } from "../parsers/kpl/parameterNames";
 import { signatureAt } from "../parsers/kpl/signature";
 import { asMarkdown } from "./hoverText";
 import { KplLanguageService, rangeOf } from "./kplLanguageService";
@@ -128,5 +129,48 @@ export class KplSignatureProvider implements vscode.SignatureHelpProvider {
       triggerKind === vscode.SignatureHelpTriggerKind.Invoke ||
       triggerCharacter === "(";
     return help?.isStatement && !isWanted ? undefined : toSignatureHelp(help);
+  }
+}
+
+/** Names of parameters in calls, which are off unless a setting is on. */
+export class KplInlayHintsProvider implements vscode.InlayHintsProvider {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeInlayHints = this.changed.event;
+  private readonly listener = vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration("kpl-linter.parameterNames")) {
+      this.changed.fire();
+    }
+  });
+
+  constructor(private readonly service: KplLanguageService) {}
+
+  dispose(): void {
+    this.listener.dispose();
+    this.changed.dispose();
+  }
+
+  provideInlayHints(
+    document: vscode.TextDocument,
+    { start, end }: vscode.Range
+  ): vscode.InlayHint[] {
+    const isOn = vscode.workspace
+      .getConfiguration("kpl-linter")
+      .get<boolean>("parameterNames", false);
+    const analysis = isOn ? this.service.analysisOf(document) : undefined;
+    if (!analysis) {
+      return [];
+    }
+    const [from, to] = [document.offsetAt(start), document.offsetAt(end)];
+    return parameterNamesIn(analysis, path.basename(document.uri.fsPath))
+      .filter(({ offset }) => from <= offset && offset <= to)
+      .map(({ offset, name }) => {
+        const hint = new vscode.InlayHint(
+          document.positionAt(offset),
+          `${name}:`,
+          vscode.InlayHintKind.Parameter
+        );
+        hint.paddingRight = true;
+        return hint;
+      });
   }
 }

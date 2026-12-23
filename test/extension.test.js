@@ -428,6 +428,31 @@ test("a keyword method puts in the words that are not there yet", () => {
   editor.close(zoo);
 });
 
+test("the names of parameters are shown for plain values, if wanted", () => {
+  const code = text("Zoo.k").replace(
+    "a = a.init (4)",
+    "a = a.init (4)\n throw ZooFull (-1)\n throw ZooFull (2 + 1)"
+  );
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), code);
+  const all = {
+    start: { line: 0, character: 0 },
+    end: { line: 99, character: 0 },
+  };
+  const shown = () =>
+    editor.providers["kpl inlay"]
+      .provideInlayHints(zoo, all)
+      .map(({ position, label }) => [
+        label,
+        zoo.lineAt(position).text.slice(position.character),
+      ]);
+  assert.deepEqual(shown(), []);
+  editor.configure("kpl-linter.parameterNames", true);
+  // Not for "n: int", which says nothing.
+  assert.deepEqual(shown(), [["count:", "-1)"]]);
+  editor.configure("kpl-linter.parameterNames", false);
+  editor.close(zoo);
+});
+
 test("a 'for' is explained only when that is asked for", () => {
   const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
   const hint = (statement, context) => {

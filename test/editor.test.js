@@ -8,6 +8,7 @@ const { optionsFromMakefile } = require(`${KPL}/buildOptions`);
 const { completionsAt } = require(`${KPL}/completion`);
 const { diagnosticsOf } = require(`${KPL}/diagnostics`);
 const { definitionAt, hoverAt, outlineOf } = require(`${KPL}/features`);
+const { parameterNamesIn } = require(`${KPL}/parameterNames`);
 const { signatureAt } = require(`${KPL}/signature`);
 const { SourceText } = require("../out/parsers/shared/sourceText");
 const { SourceTokens } = require(`${KPL}/sourceTokens`);
@@ -1183,6 +1184,7 @@ test("a file that ends anywhere can be asked anything", () => {
       }
       completionsAt(analysis, file, end);
       signatureAt(analysis, file, end);
+      parameterNamesIn(analysis, file);
     }
   }
 });

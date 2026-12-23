@@ -17,14 +17,18 @@ import { KplLanguageService } from "./providers/kplLanguageService";
 import {
   KplDefinitionProvider,
   KplHoverProvider,
+  KplInlayHintsProvider,
   KplOutlineProvider,
   KplSignatureProvider,
 } from "./providers/kplProviders";
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
+  const inlayHints = new KplInlayHintsProvider(kpl);
   context.subscriptions.push(
     kpl,
+    inlayHints,
+    vscode.languages.registerInlayHintsProvider("kpl", inlayHints),
     vscode.languages.registerCompletionItemProvider(
       "kpl",
       new KPLCompletionProvider(kpl),
