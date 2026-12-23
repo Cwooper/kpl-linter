@@ -89,9 +89,8 @@ function elements(type: Type, offset: number): string {
   const { sizeOfElements } = stored as ArrayType;
   return sizeOfElements < 0
     ? ""
-    : `: the count, then the elements from offset ${
-        offset + 4
-      }, ${bytes(sizeOfElements)} each`;
+    : `: the number of elements, and from offset ${offset + 4} on ` +
+        `the elements, ${bytes(sizeOfElements)} each`;
 }
 
 /** "call" pushes the return address, so all is 4 bytes further than before. */

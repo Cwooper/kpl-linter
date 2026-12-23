@@ -10,7 +10,7 @@ export function isAboutBits(written: string): boolean {
 
 /** Whether a number has the value 0 only because it is out of range. */
 export function isOutOfRange(written: string, value: number): boolean {
-  return value === 0 && /^(0x)?0*[1-9a-f]/i.test(written);
+  return value === 0 && /^-?(0x)?0*[1-9a-f]/i.test(written);
 }
 
 /** In decimal and in hex, with the one in which it was written first. */

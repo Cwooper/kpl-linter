@@ -36,12 +36,8 @@ export function blockPartsAt(
     return undefined;
   }
   const tokens = sourceTokens(analysis, file);
-  const at = tokens.at(source.byteOffsetOf(offset));
-  const block =
-    blockOf(tokens, at) ??
-    (tokens.tokens[at - 1]?.end === source.byteOffsetOf(offset)
-      ? blockOf(tokens, at - 1)
-      : undefined);
+  const { inside, before } = tokens.around(source.byteOffsetOf(offset));
+  const block = blockOf(tokens, inside) ?? blockOf(tokens, before);
   return (
     block &&
     partsOf(tokens, block).map((i) => {
@@ -76,12 +72,12 @@ export function blockOf(tokens: SourceTokens, i: number): Block | undefined {
 
 function partsOf(tokens: SourceTokens, block: Block): number[] {
   const parts = [block.at];
-  for (let i = block.at + 1; isIn(block, tokens.innermostBlock(i)); i++) {
-    if (blockOf(tokens, i) === block) {
-      parts.push(i);
-    }
-    if (i >= tokens.tokens.length) {
+  const { length } = tokens.tokens;
+  for (let i = block.at + 1; i < length; i++) {
+    if (!isIn(block, tokens.innermostBlock(i))) {
       break;
+    } else if (blockOf(tokens, i) === block) {
+      parts.push(i);
     }
   }
   return parts;

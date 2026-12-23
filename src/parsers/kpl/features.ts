@@ -51,10 +51,7 @@ export function hoverAt(
     return undefined;
   }
   const tokens = sourceTokens(analysis, file);
-  const start = source.byteOffsetOf(offset);
-  const at = tokens.at(start);
-  const inside = tokens.tokens[at]?.start <= start ? at : -1;
-  const before = tokens.tokens[at - 1]?.end === start ? at - 1 : -1;
+  const { inside, before } = tokens.around(source.byteOffsetOf(offset));
   const name = analysis.nameAt(file, offset);
   return (
     // First, since a name can end where a number starts, as in "-1".

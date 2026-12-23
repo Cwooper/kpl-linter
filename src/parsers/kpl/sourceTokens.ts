@@ -99,10 +99,17 @@ export class SourceTokens {
     return i < 0 || token.type === Op.EOF ? this.tokens.length : i;
   }
 
-  /** The place of the first token that ends after an offset in the text. */
-  at(offset: number): number {
+  /**
+   * The places of the token that starts at or before an offset in the text and
+   * goes on after it, and of the one that ends there; -1 if there is none.
+   */
+  around(offset: number): { inside: number; before: number } {
     const i = this.tokens.findIndex(({ end }) => end > offset);
-    return i < 0 ? this.tokens.length : i;
+    const next = i < 0 ? this.tokens.length : i;
+    return {
+      inside: this.tokens[next]?.start <= offset ? next : -1,
+      before: this.tokens[next - 1]?.end === offset ? next - 1 : -1,
+    };
   }
 
   type(i: number): Op {
