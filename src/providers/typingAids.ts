@@ -49,12 +49,18 @@ export class TypingAids implements vscode.Disposable {
       vscode.workspace.onDidChangeTextDocument((event) => {
         const { document, contentChanges } = event;
         const language = languages.get(document.languageId);
-        if (!language || !contentChanges.length) {
+        if (!contentChanges.length) {
+          return;
+        } else if (!language) {
+          this.documents.delete(document);
           return;
         }
         const editor = vscode.window.activeTextEditor;
+        const known = this.documents.get(document);
         const typed =
-          this.documents.get(document) ?? new TypedDocument(document, language);
+          known?.language === language
+            ? known
+            : new TypedDocument(document, language);
         this.documents.set(document, typed);
         typed.changed(event, editor?.document === document);
       }),
@@ -88,7 +94,7 @@ class TypedDocument {
 
   constructor(
     private readonly document: vscode.TextDocument,
-    private readonly language: TypingLanguage
+    readonly language: TypingLanguage
   ) {}
 
   changed(

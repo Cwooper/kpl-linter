@@ -206,6 +206,9 @@ function open(marked, languageId = "kpl") {
       replace(edits);
       await settle();
     },
+    changeLanguage(language) {
+      document.languageId = language;
+    },
     cursor: () => cursors[0],
     show: () =>
       cursors

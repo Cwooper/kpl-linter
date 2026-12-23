@@ -271,6 +271,14 @@ test("a completed function takes on that style as well", async () => {
   }
 });
 
+test("a file can get another language while it is open", async () => {
+  const editor = open("code T\n|", "kpl");
+  await editor.type("if");
+  editor.changeLanguage("blitz-asm");
+  await editor.type("\n\tfoo:");
+  assert.match(editor.show(), /\nfoo:/);
+});
+
 test("nothing that is typed gets lost, whatever it is", async (t) => {
   const complaints = t.mock.method(console, "error", () => {});
   const visible = (text) => text.replace(/\s/g, "");
