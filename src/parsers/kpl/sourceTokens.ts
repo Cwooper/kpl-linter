@@ -182,6 +182,36 @@ export class SourceTokens {
     return this.blocks[Math.min(before, this.tokens.length)];
   }
 
+  /**
+   * Whether the end of a block is missing.  One that is further out than its
+   * start belongs to a block around it, which then has none.
+   */
+  lacksEnd({ at, end, closer, outer }: Block): boolean {
+    if (end === undefined) {
+      return true;
+    }
+    let other = outer;
+    while (other && (other.closer !== closer || other.end !== undefined)) {
+      other = other.outer;
+    }
+    return (
+      !!other &&
+      this.startsLine(end) &&
+      this.indentAt(end) < this.indentAt(this.lineStart(at))
+    );
+  }
+
+  /** The column of the first token on a line. */
+  private indentAt(i: number): number {
+    const { start } = this.tokens[i];
+    const lineStart = this.text.lastIndexOf("\n", start - 1) + 1;
+    let column = 0;
+    for (let at = lineStart; at < start; at++) {
+      column += this.text[at] === "\t" ? 8 - (column % 8) : 1;
+    }
+    return column;
+  }
+
   private findBlocks(): (Block | undefined)[] {
     const blocks: (Block | undefined)[] = [undefined];
     let open: Block | undefined;

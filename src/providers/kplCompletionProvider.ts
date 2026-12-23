@@ -54,8 +54,12 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
   ): vscode.CompletionItem[] {
     const items: vscode.CompletionItem[] = [];
     const analysis = this.service.analysisOf(document);
-    // A period is also part of a number, and of the text of a C header.
+    // A period is also part of a number, a comment, and the text of a C header.
     const isAfterPeriod = triggerCharacter === ".";
+    const code = document.getText().replace(/--.*|\/\*[^]*?\*\//g, "");
+    if (!isAfterPeriod && /^\s*\w*\s*$/.test(code)) {
+      return [this.skeletonCompletion(document)];
+    }
     if (!analysis) {
       if (isAfterPeriod) {
         return items;
@@ -68,28 +72,34 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     }
 
     const file = path.basename(document.uri.fsPath);
-    const { context, names, messages, missing, takesFunction } = completionsAt(
+    const completion = completionsAt(
       analysis,
       file,
       document.offsetAt(position)
     );
+    const { context, names, words } = completion;
+    const { localCount = names.length } = completion;
     if (isAfterPeriod && context !== "member") {
       return items;
     }
     const { line, character } = position;
     const { text } = document.lineAt(position);
     const rest = text.slice(character);
-    const isCalled = !takesFunction && !/^\w*\s*\(/.test(rest);
+    const isCalled = !completion.takesFunction && !/^\w*\s*\(/.test(rest);
     // "x.at: i" is not KPL, but the period is where people look for methods.
     const period = text.slice(0, character).search(/\.\s*\w*$/);
     const replaced =
       context === "member" && period >= 0
         ? new vscode.Range(line, period, line, period + 1)
         : undefined;
+    const named = names.map((name) => this.nameCompletion(name, isCalled));
+    for (const item of named.slice(localCount)) {
+      item.sortText = `0b-${item.label as string}`;
+    }
     items.push(
-      ...missing.map((routine) => this.missingCompletion(routine)),
-      ...names.map((named) => this.nameCompletion(named, isCalled)),
-      ...messages.map((message) =>
+      ...completion.missing.map((routine) => this.missingCompletion(routine)),
+      ...named,
+      ...completion.messages.map((message) =>
         this.messageCompletion(message, /^\w*\s*:/.test(rest), replaced)
       )
     );
@@ -103,15 +113,47 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       this.addTypeCompletions(items, true);
       this.addOtherKeywords(items, TYPE_KEYWORDS);
     } else if (context === "any") {
+      const others: vscode.CompletionItem[] = [];
       if (isCalled) {
-        this.addBuiltInFunctions(items);
+        this.addBuiltInFunctions(others);
       }
-      this.addBlockCompletions(items);
-      this.addTypeCompletions(items, false);
-      this.addSpecialStatementCompletions(items);
-      this.addOtherKeywords(items);
+      this.addBlockCompletions(others);
+      this.addTypeCompletions(others, false);
+      this.addSpecialStatementCompletions(others);
+      this.addOtherKeywords(others);
+      for (const item of others) {
+        if (item.label === words?.missingEnd) {
+          item.sortText = "0";
+        }
+      }
+      items.push(
+        ...others.filter(({ label }) => words?.allows(label as string) ?? true)
+      );
     }
     return items;
+  }
+
+  /** All that a new file needs, with the name that it has to have. */
+  private skeletonCompletion(
+    document: vscode.TextDocument
+  ): vscode.CompletionItem {
+    const { name, ext } = path.parse(document.uri.fsPath);
+    const word = ext === ".h" ? "header" : "code";
+    const end = ext === ".h" ? "endHeader" : "endCode";
+    const uses =
+      ext === ".h" && this.service.packagesNextTo(document).includes("System")
+        ? "\tuses System\n\n"
+        : "";
+    const packageName = /^\w+$/.test(name) ? name : "${1:Name}";
+    const item = new vscode.CompletionItem(
+      word,
+      vscode.CompletionItemKind.Snippet
+    );
+    item.insertText = new vscode.SnippetString(
+      `${word} ${packageName}\n\n${uses}\t$0\n\n${end}\n`
+    );
+    item.detail = `${word} ${/^\w+$/.test(name) ? name : "Name"} ... ${end}`;
+    return item;
   }
 
   private nameCompletion(

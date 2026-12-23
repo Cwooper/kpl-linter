@@ -4,6 +4,7 @@ import { FormatOptions, OLD_TAB_WIDTH } from "../formatters/kplLayout";
 import { tokenize } from "../parsers/blitz/assembler/lexer";
 import { SourceText } from "../parsers/shared/sourceText";
 import {
+  continueComment,
   Correction,
   indentOf,
   Lines,
@@ -43,38 +44,46 @@ class BlitzCorrector {
 
   correct({ newLines, changed, tabs, isIndented }: Typed): Correction {
     const { lines } = this;
-    const edits: (Edit & { hasMark?: boolean })[] = [];
-    const indent = (line: number, text: string, hasMark = false) => {
-      const start = lines.starts[line];
-      const end = start + indentOf(lines.at(line)).length;
-      edits.push({ start, end, text, hasMark });
-    };
+    const edits: Edit[] = [];
+    const indents = new Map<number, string>();
     for (const line of isIndented ? changed : []) {
       const [first, second] = tokenize(lines.at(line)).tokens;
       if (ONLY_LABEL.test(lines.at(line))) {
-        indent(line, "");
+        indents.set(line, "");
       } else if (
         first.kind === "operation" &&
         first.start === 0 &&
         second.kind !== ":" &&
         second.kind !== "="
       ) {
-        indent(line, this.usualIndent());
+        indents.set(line, this.usualIndent());
       }
     }
     for (const { line, isRest } of newLines) {
       const start = isRest
         ? this.startOfRest(line)
         : this.startOfNew(lines.at(line - 1));
-      if (start !== undefined && (isRest || isIndented)) {
-        indent(line, start, isRest);
+      if (start !== undefined && isRest) {
+        edits.push(...continueComment(lines, line, start));
+      } else if (start !== undefined && isIndented) {
+        indents.set(line, start);
       }
     }
+    indents.forEach((text, line) => {
+      const start = lines.starts[line];
+      const end = start + indentOf(lines.at(line)).length;
+      edits.push({ start, end, text });
+    });
+    const tabbed = new Set(tabs.map(({ line }) => line));
     for (const { line, start, end } of tabs) {
       const at = lines.starts[line] + end;
-      const code = lines.at(line).slice(0, start);
-      const from = this.width(lines.at(line).slice(0, end));
-      edits.push({ start: at, end: at, text: this.toNext(line, code, from) });
+      const text = lines.at(line);
+      const { length } = indentOf(text);
+      const indent = indents.get(line) ?? text.slice(0, length);
+      const code = indent + text.slice(length, start);
+      const from = this.width(indent + text.slice(length, end));
+      const by = this.toNext(line, code, from, tabbed);
+      edits.push({ start: at, end: at, text: by });
     }
     return { edits: sortedEdits(lines.text, edits), closers: [] };
   }
@@ -107,19 +116,25 @@ class BlitzCorrector {
   }
 
   /** What is missing between a tab and the column for the next part. */
-  private toNext(line: number, before: string, column: number): string {
+  private toNext(
+    line: number,
+    before: string,
+    column: number,
+    tabbed: ReadonlySet<number>
+  ): string {
     const { lines, options } = this;
     const code = before.trimEnd();
     const operation = OPERATION.exec(`${code} `)?.[0];
     if (!operation || commentIn(code) !== undefined || IS_OPEN.test(code)) {
       return "";
     }
+    const { text } = lines;
     const [start, end] = [lines.starts[line], lines.end(line)];
     const next = [...(code === operation ? ["x"] : []), "! x"]
       .map((part) => {
-        const { text } = lines;
-        const whole = `${text.slice(0, start)}${code} ${part}${text.slice(end)}`;
-        return lastColumn(whole, line, options) ?? 0;
+        const [above, below] = [text.slice(0, start), text.slice(end)];
+        const whole = `${above}${code} ${part}${below}`;
+        return lastColumn(whole, line, options, tabbed) ?? 0;
       })
       .find((c) => c > this.width(before));
     return next !== undefined && next > column

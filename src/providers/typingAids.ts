@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import type { FormatOptions } from "../formatters/kplLayout";
-import type { Correction, TypingRules } from "../typing/correction";
+import type { Closer, Correction, TypingRules } from "../typing/correction";
 import { indentOf } from "../typing/correction";
 import { formatOptionsFor } from "./formattingProvider";
 
@@ -17,8 +17,8 @@ interface Mark {
   line: number;
   readonly kind: "new" | "rest" | "changed" | "tab" | "closer";
   /** Where a tab starts and ends in the line. */
-  readonly start: number;
-  readonly end: number;
+  start: number;
+  end: number;
 }
 
 const ENTER = /^\r?\n[ \t]*$/;
@@ -77,8 +77,8 @@ class TypedDocument {
   private byHand = new Map<number, string>();
   /** The lines with an end that was inserted, with their text. */
   private closers = new Map<number, string>();
-  /** The texts of the edits that are on their way. */
-  private own: readonly string[] | undefined;
+  /** The edits that are on their way, as they will come back. */
+  private own: ReadonlySet<string> | undefined;
   /**
    * When the text changed, until the editor also tells where the cursors are
    * now, which it does in another message right after that.
@@ -98,11 +98,19 @@ class TypedDocument {
     const { document } = this;
     const lineOf = movesOf(contentChanges);
     const isOwn =
-      this.own?.length === contentChanges.length &&
-      contentChanges.every(({ text }) => this.own?.includes(text));
+      this.own?.size === contentChanges.length &&
+      contentChanges.every((change) => this.own?.has(keyOf(change)));
     // The same objects, since some may be about to be dealt with.
     this.marks = this.marks.filter((mark) => {
       const line = lineOf(mark.line);
+      for (const { text, range } of contentChanges) {
+        const { start, end } = range;
+        if (end.line === mark.line && end.character <= mark.start) {
+          const by = text.length - (end.character - start.character);
+          mark.start += by;
+          mark.end += by;
+        }
+      }
       mark.line = line ?? mark.line;
       return line !== undefined;
     });
@@ -369,7 +377,7 @@ class TypedDocument {
     }
     const { selections } = editor;
     const isAtEnd = inserted.has(document.lineCount - 1);
-    this.own = replacements.map(({ text }) => text);
+    this.own = new Set(replacements.map(keyOf));
     const isApplied = await editor.edit(
       (builder) =>
         replacements.forEach(({ range, text }) => builder.replace(range, text)),
@@ -391,7 +399,7 @@ class TypedDocument {
 
   private async insertAtEnd(
     editor: vscode.TextEditor,
-    closers: Correction["closers"]
+    closers: readonly Closer[]
   ): Promise<boolean> {
     const { active } = editor.selection;
     const { text, range } = this.document.lineAt(active.line);
@@ -410,6 +418,18 @@ class TypedDocument {
       WITHOUT_UNDO_STOPS
     );
   }
+}
+
+/** Tells changes from each other. */
+function keyOf({
+  text,
+  range: { start, end },
+}: {
+  readonly text: string;
+  readonly range: vscode.Range;
+}): string {
+  const { line, character } = start;
+  return `${line}:${character}-${end.line}:${end.character}:${text}`;
 }
 
 type Changes = readonly vscode.TextDocumentContentChangeEvent[];

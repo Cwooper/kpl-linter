@@ -22,18 +22,18 @@ export const BLOCK_STATEMENTS: BlockStatement[] = [
     {
         start: 'interface',
         end: 'endInterface',
-        snippet: 'interface ${1:name}\n\t$0\nendInterface'
+        snippet: 'interface ${1:Name}\n\t$0\nendInterface'
     },
     {
         start: 'class',
         end: 'endClass',
-        snippet: 'class ${1:name}\n\t$0\nendClass'
+        snippet: 'class ${1:Name}\n\tsuperclass ${2:Object}\n\t$0\nendClass'
     },
     // Behavior and Function blocks
     {
         start: 'behavior',
         end: 'endBehavior',
-        snippet: 'behavior ${1:name}\n\t$0\nendBehavior'
+        snippet: 'behavior ${1:Name}\n\t$0\nendBehavior'
     },
     {
         start: 'function',
@@ -80,20 +80,20 @@ export const BLOCK_STATEMENTS: BlockStatement[] = [
     {
         start: 'record',
         end: 'endRecord',
-        snippet: 'record\n\t${1:name}: $0\nendRecord'
+        snippet: 'record\n\t${1:name}: ${2:int}$0\nendRecord'
     },
     {
         start: 'var',
-        snippet: 'var\n\t${1:name}: $0'
+        snippet: 'var\n\t${1:name}: ${2:int}$0'
     },
     // Section blocks
     {
         start: 'fields',
-        snippet: 'fields\n\t${1:name}: $0'
+        snippet: 'fields\n\t${1:name}: ${2:int}$0'
     },
     {
         start: 'methods',
-        snippet: 'methods\n\t${1:name} ($2) $0'
+        snippet: 'methods\n\t${1:name} ($2)$0'
     }
 ];
 

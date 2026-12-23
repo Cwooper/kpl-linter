@@ -25,7 +25,7 @@ export interface FormatOptions {
 
 /** What can be special about a layout. */
 export interface LayoutRequest {
-  /** Lines with anything outside of this stay as they are.  All move if none. */
+  /** Lines that are not inside of this stay as they are. */
   readonly isSelected?: IsSelected;
   /** Whether only the start of a line changes, and not the spaces in it. */
   readonly keepsSpaces?: boolean;
@@ -145,6 +145,8 @@ export interface Line {
   statement: Line;
   /** Whether it is a later line of a statement or declaration. */
   isRest?: boolean;
+  /** Whether that is certain even if the program is not finished. */
+  isSurelyRest?: boolean;
   place: Place;
   /** The pieces by where they start, up to one that spans lines. */
   byColumn?: ReadonlyMap<number, Piece>;
@@ -384,7 +386,7 @@ export class Layout {
     return column + (indent ?? place.by);
   }
 
-  /** How far in lines like this one are if they cannot move, if there are any. */
+  /** How far in lines like this one are, among those that cannot move. */
   private usualIndent(
     { like = [], by }: Place,
     index: number,
@@ -648,13 +650,13 @@ export class Layout {
   private newLine(start: number, next: number): Line {
     const { source } = this;
     const above = this.pieceOf[next - 1]?.line;
-    const [blanks] = /^[ \t]*/.exec(source.text.slice(start)) as RegExpExecArray;
+    const { length } = source.text.slice(start).match(/^[ \t]*/)?.[0] ?? "";
     const line = {
       ...{ pieces: [], above, place: OUTERMOST, isFixed: false },
       index: (above?.index ?? -1) + 1,
     } as unknown as Line;
     line.pieces.push({
-      column: this.advance(0, start, start + blanks.length),
+      column: this.advance(0, start, start + length),
     } as Piece);
     line.statement = line;
     line.place = this.placeOfNew(line, start, next);
@@ -748,7 +750,7 @@ export class Layout {
     const { source } = this;
     const type = source.type(i);
     const block = source.innermostBlock(i);
-    if (FILE_STARTS.has(type) || FILE_ENDS.has(type)) {
+    if (i === 0 || FILE_STARTS.has(type) || FILE_ENDS.has(type)) {
       return OUTERMOST;
     } else if (OPENERS.has(type)) {
       return this.inside(block, 0, "end");
@@ -849,6 +851,8 @@ export class Layout {
     const { statement } = this.pieceOf[bracket ?? i - 1].line;
     line.statement = statement;
     line.isRest = true;
+    line.isSurelyRest =
+      bracket !== undefined || UNFINISHED.has(source.type(i - 1));
     if (source.type(i - 1) === Op.COMMA && bracket === undefined) {
       const first = this.firstOfList(statement, i);
       if (first) {

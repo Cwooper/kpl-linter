@@ -1,0 +1,333 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { applyEdits } = require("../out/formatters/edits");
+const { formatBlitz } = require("../out/formatters/blitzFormatter");
+const { formatKpl } = require("../out/formatters/kplFormatter");
+const { allCases: blitzCases } = require("./assembler/cases");
+const { allCases: kplCases } = require("./compiler/cases");
+const { configure, open } = require("./typingEditor");
+
+/** The text without the margin that it has in this file. */
+function dedent([text]) {
+  const lines = text.replace(/^\n/, "").trimEnd().split("\n");
+  const margin = Math.min(
+    ...lines.filter((l) => l.trim()).map((l) => l.search(/\S/))
+  );
+  return lines.map((l) => l.slice(margin) + "\n").join("");
+}
+
+/** Types something where the "|" is. */
+async function typed(marked, keys, { language, atOnce } = {}) {
+  const editor = open(marked, language);
+  await editor.type(keys, atOnce);
+  return editor.show();
+}
+
+const inFunction = (...lines) =>
+  ["code T", "  function f ()", ...lines, "  endFunction", "endCode", ""].join(
+    "\n"
+  );
+
+test("Enter inserts the end of a block below the cursor", async () => {
+  const cases = [
+    ["if x == 1", "endIf"],
+    ["while x", "endWhile"],
+    ["for i = 1 to 3 -- all", "endFor"],
+    ["for (i = 1; i < 3; i = i + 1)", "endFor"],
+    ["switch x", "endSwitch"],
+    ["do", "until"],
+    ["try", "endTry"],
+    ["f = function (a: int)", "endFunction"],
+  ];
+  for (const [line, end] of cases) {
+    assert.equal(
+      await typed(inFunction(`    ${line}|`), "\n"),
+      inFunction(`    ${line}`, "      |", `    ${end}`)
+    );
+  }
+  for (const [start, end] of [
+    ["class A", "endClass"],
+    ["interface A", "endInterface"],
+    ["behavior A", "endBehavior"],
+    ["type R = record", "endRecord"],
+    ["function f (a: int) returns int", "endFunction"],
+  ]) {
+    assert.equal(
+      await typed(`code T\n  ${start}|\nendCode\n`, "\n"),
+      `code T\n  ${start}\n    |\n  ${end}\nendCode\n`
+    );
+  }
+  assert.equal(
+    await typed("code T\n  behavior A\n    method m ()|\n  endBehavior\n", "\n"),
+    "code T\n  behavior A\n    method m ()\n      |\n    endMethod\n  endBehavior\n"
+  );
+  for (const [start, end] of [
+    ["code T", "endCode"],
+    ["header T", "endHeader"],
+  ]) {
+    assert.equal(await typed(`${start}|`, "\n"), `${start}\n  |\n${end}`);
+  }
+});
+
+test("only a missing end is inserted, and the one of the right block", async () => {
+  const nested = inFunction(
+    "    if a",
+    "      if b|",
+    "      x = 1",
+    "    endIf"
+  );
+  assert.equal(
+    await typed(nested, "\n"),
+    inFunction(
+      ...["    if a", "      if b", "        |", "      endIf"],
+      ...["      x = 1", "    endIf"]
+    )
+  );
+  for (const body of [
+    ["    if a|", "    endIf"],
+    ["    if a|", "      x = 1", "    else", "    endIf"],
+    ["    if a x = 1 endIf|"],
+    ["    if a| x = 1"],
+    ["    if a &&|"],
+    ["    x = 1 -- if a|"],
+    ["    -- if a|"],
+    ["    /*", "    if a|", "    */"],
+    ['    print ("', "    if a|", '    ")'],
+  ]) {
+    const text = await typed(inFunction(...body), "\n");
+    const count = (all) => all.split("endIf").length;
+    assert.equal(count(text), count(body.join("\n")), text);
+  }
+  // Types of functions, and what has no body.
+  for (const text of [
+    "code T\n  type F = function (int)|\nendCode\n",
+    "code T\n  var g: ptr to function (int)|\nendCode\n",
+    "header T\n  functions\n    f ()|\nendHeader\n",
+    "header T\n  function f ()|\nendHeader\n",
+    "header T\n  class A\n    methods\n      m ()|\n  endClass\nendHeader\n",
+  ]) {
+    assert.doesNotMatch(await typed(text, "\n"), /endFunction|endMethod/);
+  }
+});
+
+test("the end is not inserted if the setting is off", async () => {
+  configure("kpl-linter.autoCloseBlocks", false);
+  const text = await typed(inFunction("    if a|"), "\n");
+  configure("kpl-linter.autoCloseBlocks", undefined);
+  assert.equal(text, inFunction("    if a", "      |"));
+});
+
+test("there is one end if somebody types it, too", async () => {
+  const start = inFunction("    |");
+  const result = inFunction("    if a", "      x = 1", "    endIf|");
+  for (const atOnce of [1, 2, 3, 5, 8, 100]) {
+    const text = await typed(start, "if a\nx = 1\nendIf", { atOnce });
+    assert.equal(text, result, `${atOnce} at once`);
+  }
+  assert.equal(
+    await typed(start, "do\nx = 1\nuntil x > 1"),
+    inFunction("    do", "      x = 1", "    until x > 1|")
+  );
+  // The end of the outer block is still needed.
+  assert.equal(
+    await typed(start, "if a\nif b\nendIf"),
+    inFunction("    if a", "      if b", "      endIf|", "    endIf")
+  );
+  const editor = open(start);
+  await editor.type("if a\n");
+  const at = editor.cursor();
+  await editor.replace({ start: at, end: at, text: "x = 1\n    endIf\n" });
+  assert.equal(editor.show().split("endIf").length, 2);
+});
+
+test("each cursor gets its own end", async () => {
+  assert.equal(
+    await typed(
+      "code T\n  function f ()\n    if a|\n    while b|\n  endFunction\n  function g ()|",
+      "\n"
+    ),
+    "code T\n  function f ()\n    if a\n      |\n    endIf\n    while b\n      |\n    endWhile\n  endFunction\n  function g ()\n    |\n  endFunction"
+  );
+});
+
+const PROGRAM = dedent`
+  code T
+    uses System
+
+    const
+      A = 1
+      B = 2
+
+    -- What it does
+    function main ()
+      var
+        x: int
+        y: int
+      x = 1
+      if x == 1
+        y = foo (x,
+                 y)
+      elseIf x == 2
+        y = 2
+      else
+        y = 3
+      endIf
+      switch x
+        case 1:
+          return
+        case 2:
+          while y
+            y = y - 1
+          endWhile
+          break
+        default:
+          return
+      endSwitch
+      try
+        throw Bad ()
+      catch Bad ():
+        x = 2
+      endTry
+      do
+        x = x + 1
+      until x > 3
+    endFunction
+
+    class C
+      superclass Object
+      fields
+        a: int
+      methods
+        m ()
+    endClass
+
+    behavior C
+      method m ()
+        var i: int
+        for i = 1 to 3
+          a = i
+        endFor
+      endMethod
+    endBehavior
+  endCode
+`;
+
+const withoutIndent = (text) => text.replace(/^[ \t]+/gm, "").trimEnd();
+
+test("a program lands where the formatter would put it", async () => {
+  const code = PROGRAM.replace("  uses System\n\n", "");
+  const format = (text) =>
+    applyEdits(text, formatKpl(text, { tabSize: 2, insertSpaces: true }));
+  assert.equal(format(code), code);
+  for (const atOnce of [1, 2, 3, 7, 20]) {
+    const text = await typed("|", withoutIndent(code), { atOnce });
+    assert.equal(text, `${code.trimEnd()}|`, `${atOnce} at once`);
+  }
+});
+
+test("code takes on the style of the code around it", async () => {
+  const start = (more) => dedent`
+    code T
+      function g ()
+        var a: int
+          a = 1
+          if a == 1
+            a = 2
+          endIf
+        endFunction
+    MORE
+    endCode
+  `.replace("MORE\n", more);
+  assert.equal(
+    await typed(
+      start("|\n"),
+      "function f ()\nvar b: int\nb = 1\nif b == 2\nb = 3\nendIf\nendFunction"
+    ),
+    start(
+      "  function f ()\n    var b: int\n      b = 1\n      if b == 2\n        b = 3\n      endIf\n    endFunction|\n"
+    )
+  );
+});
+
+test("nothing that is typed gets lost, whatever it is", async (t) => {
+  const complaints = t.mock.method(console, "error", () => {});
+  const visible = (text) => text.replace(/\s/g, "");
+  const kpl = kplCases().flatMap(({ files }) => Object.values(files));
+  const programs = [
+    ...kpl.map((text) => [text, "kpl"]),
+    ...blitzCases().map(({ text }) => [text, "blitz-asm"]),
+  ];
+  for (const [i, [text, language]] of programs.entries()) {
+    // In the middle of the rest, and with broken lines.
+    const lines = text.replace(/[|\r]/g, "").split("\n");
+    const from = (i * 7) % lines.length;
+    const keys = lines.slice(from, from + 20).join("\n").slice(3);
+    const marked = [...lines.slice(0, from), "|", ...lines.slice(from)];
+    const editor = open(marked.join("\n"), language);
+    await editor.type(keys, 1 + (i % 4));
+    let found = 0;
+    const all = visible(keys);
+    for (const char of visible(editor.show())) {
+      found += Number(char === all[found]);
+    }
+    assert.equal(found, all.length, `${i}: ${keys}`);
+  }
+  assert.equal(complaints.mock.callCount(), 0);
+});
+
+test("a line that was indented by hand stays there", async () => {
+  const editor = open(inFunction("    x = 1|"));
+  await editor.type("\n");
+  const at = editor.cursor();
+  await editor.replace({ start: at - 2, end: at, text: "" });
+  await editor.type("y = 2\n");
+  assert.match(editor.show(), /\n {2}y = 2\n/);
+});
+
+test("Enter in the middle of a comment continues it", async () => {
+  assert.equal(
+    await typed(inFunction("    x = 1   -- one |two"), "\n"),
+    inFunction("    x = 1   -- one ", "            -- |two")
+  );
+  assert.equal(
+    await typed(inFunction("    -- one| two"), "\n"),
+    inFunction("    -- one", "    -- |two")
+  );
+  assert.equal(
+    await typed("\tadd\tr1,r2,r3\t! one |two\n", "\n", {
+      language: "blitz-asm",
+    }),
+    "\tadd\tr1,r2,r3\t! one \n\t\t\t\t! |two\n"
+  );
+  assert.equal(
+    await typed('\t.ascii\t"! |x"\n', "\n", { language: "blitz-asm" }),
+    '\t.ascii\t"! \n\t|x"\n'
+  );
+});
+
+test("Blitz code lands in its columns", async () => {
+  const code = dedent`
+    main:
+    	set	10,r1			! count
+    loop:
+    	cmp	r1,0
+    	sub	r1,1,r1			! down
+    	ret
+    x:	.word	1
+    y:	.word	2
+  `;
+  const options = { tabSize: 8, insertSpaces: false };
+  assert.equal(applyEdits(code, formatBlitz(code, options)), code);
+  const keys = withoutIndent(code).replace(/\t+/g, "\t");
+  for (const atOnce of [1, 2, 3, 7]) {
+    assert.equal(
+      await typed("|", keys, { language: "blitz-asm", atOnce }),
+      `${code.trimEnd()}|`,
+      `${atOnce} at once`
+    );
+  }
+  assert.equal(
+    await typed("\tadd\tr1,r2,r3\n\t|", "foo:", { language: "blitz-asm" }),
+    "\tadd\tr1,r2,r3\nfoo:|"
+  );
+});

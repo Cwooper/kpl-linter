@@ -8,6 +8,11 @@ class Position {
   constructor(line, character) {
     Object.assign(this, { line, character });
   }
+  isAfter({ line, character }) {
+    return this.line === line
+      ? this.character > character
+      : this.line > line;
+  }
 }
 
 class Range {
@@ -18,6 +23,16 @@ class Range {
       this.start = new Position(startLine, startCharacter);
       this.end = new Position(endLine, endCharacter);
     }
+  }
+  get isEmpty() {
+    return !this.start.isAfter(this.end) && !this.end.isAfter(this.start);
+  }
+}
+
+class Selection extends Range {
+  constructor(anchor, active) {
+    super(anchor, active);
+    Object.assign(this, { anchor, active });
   }
 }
 
@@ -115,6 +130,7 @@ function createStub() {
   const [onDidChangeConfiguration, configured] = event();
   const [onDidEndTask, taskEnded] = event();
   const [onDidEndTaskProcess, taskProcessEnded] = event();
+  const [onDidChangeTextEditorSelection, selected] = event();
   const noEvent = event()[0];
   const watchers = new Set();
   const workspaceFolders = [];
@@ -138,7 +154,7 @@ function createStub() {
   };
 
   const vscode = {
-    ...{ Position, Range, Uri, MarkdownString, WorkspaceEdit },
+    ...{ Position, Range, Selection, Uri, MarkdownString, WorkspaceEdit },
     ...{ EventEmitter, SemanticTokensBuilder, extensions },
     SemanticTokensLegend: record("tokenTypes", "tokenModifiers"),
     SnippetString: record("value"),
@@ -241,7 +257,7 @@ function createStub() {
     window: {
       visibleTextEditors: [],
       onDidChangeVisibleTextEditors: noEvent,
-      onDidChangeTextEditorSelection: noEvent,
+      onDidChangeTextEditorSelection,
       registerTerminalLinkProvider(provider) {
         providers["terminal links"] = provider;
         return { dispose() {} };
@@ -372,9 +388,10 @@ function createStub() {
   }
 
   return {
-    ...{ providers, collections, workspaceFolders, extensions },
+    ...{ vscode, providers, collections, workspaceFolders, extensions },
     ...{ window: vscode.window, workspace: vscode.workspace },
     ...{ commands, shown, ran, answers, exitCodes },
+    ...{ changed, selected },
     ...{
       open,
       restore,

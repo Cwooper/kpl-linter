@@ -27,6 +27,7 @@ import {
 } from "./receivers";
 import { selectorOf, takesFunction } from "./signature";
 import { sourceTokens } from "./sourceTokens";
+import { WordsHere, wordsBefore } from "./wordsHere";
 
 export interface Completion {
   /** What belongs here; the editor adds keywords to "any" and "type". */
@@ -38,6 +39,10 @@ export interface Completion {
   readonly missing: readonly MissingRoutine[];
   /** Whether a function is wanted here itself, and not what it returns. */
   readonly takesFunction: boolean;
+  /** How many of the names, the first ones, are those of a function. */
+  readonly localCount?: number;
+  /** Which keywords belong here; only for "any". */
+  readonly words?: WordsHere;
 }
 
 /** A method such as "at:put:", or what is still to be written of it. */
@@ -151,6 +156,8 @@ export function completionsAt(
     messages: messagesAt(analysis, file, cursor, count),
     missing,
     takesFunction: takesFunction(analysis, file, cursor, count),
+    localCount: locals.length,
+    words: wordsBefore(sourceTokens(given, file), before.length),
   };
 }
 
