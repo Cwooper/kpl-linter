@@ -168,7 +168,7 @@ export function unitOfPackage(
   };
 }
 
-function* listOf<T extends AstNode>(
+export function* listOf<T extends AstNode>(
   first: (T & { next?: unknown }) | null | undefined
 ): Iterable<T> {
   for (let node = first; node; node = node.next as typeof first) {

@@ -229,6 +229,7 @@ function createStub() {
       registerSignatureHelpProvider: register("signature"),
       registerInlayHintsProvider: register("inlay"),
       registerDefinitionProvider: register("definition"),
+      registerImplementationProvider: register("implementations"),
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),
       registerReferenceProvider: register("references"),
