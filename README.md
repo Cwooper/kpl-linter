@@ -85,9 +85,11 @@ Medians on a Ryzen 7 9800X3D. The first check after a file is opened takes longe
 
 ## Getting Started
 
-1. Press `Ctrl+P` (`Cmd+P` on a Mac) and enter `ext install CwooperDev.kpl-linter`.
+1. **[Install KPL Language Support from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=CwooperDev.kpl-linter)**, or search for "KPL Language Support" in the Extensions view of VS Code.
 2. Open the folder with your code and its `makefile`.
 3. Open a `.k`, `.h`, or `.s` file.
+
+To install it by hand instead, press `Ctrl+P` (`Cmd+P` on a Mac) in VS Code and enter `ext install CwooperDev.kpl-linter`.
 
 You need VS Code 1.96 or later. The compiler and the assembler do not have to be installed.
 
