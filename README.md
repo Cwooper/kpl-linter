@@ -110,8 +110,8 @@ Checks run when you pause typing, and are done before you notice:
 
 | | Size | Time |
 | --- | ---: | ---: |
-| Check a KPL kernel with everything it uses | 7,200 lines | 15 ms |
-| Check the assembly that the compiler makes of it | 74,000 lines | 33 ms |
+| Check a KPL kernel with everything it uses | 7,200 lines | 17 ms |
+| Check the assembly that the compiler makes of it | 74,000 lines | 35 ms |
 | Format the kernel | 6,300 lines | 22 ms |
 | Format that assembly | 74,000 lines | 112 ms |
 
