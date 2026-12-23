@@ -125,14 +125,23 @@ function taskDirectory(values?: unknown): string {
   if (!folder) {
     return active ?? ".";
   }
-  const directories = directoriesInTasksJson(folder, active);
+  const root = folder.uri.fsPath;
+  const isActiveMeant =
+    active !== undefined &&
+    // Such as by "make -C ${fileDirname}", or "make -C p2" without a file.
+    (known.some((value) => path.relative(value, active) === "") ||
+      (vscode.workspace.getWorkspaceFolder(uri!)?.uri.fsPath === root &&
+        readMakefile(root) === undefined &&
+        readMakefile(active) !== undefined));
+  const usual = isActiveMeant ? active : root;
+  const directories = directoriesInTasksJson(folder, active, usual);
   // If there are several, it can only be guessed.
-  return directories.find((d) => d === active) ?? directories[0];
+  return directories.find((d) => d === active) ?? directories[0] ?? usual;
 }
 
 /** What a task looks like there, as far as it matters here. */
 interface TaskInJson {
-  readonly problemMatcher?: MatcherInJson | readonly MatcherInJson[];
+  readonly problemMatcher?: MatcherInJson | null | readonly MatcherInJson[];
   readonly options?: { readonly cwd?: string };
 }
 
@@ -143,23 +152,29 @@ type MatcherInJson =
 /** Where the tasks run that people wrote with our problem matchers. */
 function directoriesInTasksJson(
   { uri }: vscode.WorkspaceFolder,
-  active: string | undefined
+  active: string | undefined,
+  /** For a task that only says to run in the folder, or nothing. */
+  usual: string
 ): string[] {
   const json = vscode.workspace.getConfiguration("tasks", uri);
-  const usual = json.get<TaskInJson["options"]>("options")?.cwd;
-  const isOurs = (matcher: MatcherInJson | undefined) =>
-    typeof matcher === "object"
+  const shared = json.get<TaskInJson["options"]>("options")?.cwd;
+  const isOurs = (matcher: MatcherInJson | null | undefined) =>
+    matcher && typeof matcher === "object"
       ? !matcher.fileLocation && PROBLEM_MATCHERS.includes(matcher.base ?? "")
       : PROBLEM_MATCHERS.includes(matcher ?? "");
-  const directories = json
+  return json
     .get<TaskInJson[]>("tasks", [])
     .filter(({ problemMatcher }) => [problemMatcher].flat().some(isOurs))
-    .map(({ options }) => options?.cwd ?? usual ?? "")
+    .map(({ options }) => options?.cwd ?? shared ?? "")
     .map((cwd) =>
-      cwd
-        .replace(/\$\{(workspaceFolder|workspaceRoot|cwd)\}/g, () => uri.fsPath)
-        .replace(/\$\{fileDirname\}/g, () => active ?? "")
+      cwd.replace(/\$\{(workspaceFolder|workspaceRoot|cwd)\}/g, () => uri.fsPath)
+    )
+    .map((cwd) =>
+      path.resolve(uri.fsPath, cwd) === uri.fsPath
+        ? usual
+        : path.resolve(
+            uri.fsPath,
+            cwd.replace(/\$\{fileDirname\}/g, () => active ?? "")
+          )
     );
-  // VS Code runs a task in the folder unless it says otherwise.
-  return [...directories, ""].map((cwd) => path.resolve(uri.fsPath, cwd));
 }

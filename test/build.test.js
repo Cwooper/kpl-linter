@@ -182,7 +182,14 @@ test("problems are filed where the task runs, not next to the open file", () => 
   assert.equal(directoryOf([root]), at("p2"));
   tasks(inP2, { options: { cwd: at("p1") }, problemMatcher: "$kpl" });
   assert.equal(directoryOf([root]), at("p1"));
-  tasks({ problemMatcher: "$kpl" });
+  tasks({ problemMatcher: null }, { problemMatcher: "$kpl" });
+  // Where "make -C ${fileDirname}" goes, and "make -C p2" as well if only that
+  // has a makefile.
+  assert.equal(directoryOf([root, at("p1")]), at("p1"));
+  assert.equal(directoryOf([root]), root);
+  fs.mkdirSync(at("p1"));
+  fs.renameSync(at("makefile"), at("p1/makefile"));
+  assert.equal(directoryOf([root]), at("p1"));
   editor.window.activeTextEditor = undefined;
   assert.equal(directoryOf([root]), root);
 

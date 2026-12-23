@@ -205,7 +205,11 @@ export class KplLanguageService implements vscode.Disposable {
       if (isMakefile(base) ? dir === open.directory : isUsedBy(open, file)) {
         open.stale = open.unchecked = true;
         isUsed = true;
-      } else if (open.looksAround && dir === open.directory) {
+      } else if (
+        open.looksAround &&
+        dir === open.directory &&
+        /\.[kh]$/.test(base)
+      ) {
         open.unchecked = isUsed = true;
         open.diagnosed = undefined;
       }

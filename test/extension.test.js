@@ -112,6 +112,17 @@ endCode
   assert.deepEqual(problems("Lib.k"), [
     "'text' may be null: nothing in this package gives it a value",
   ]);
+  // Such as the log of a program that is running.
+  const log = editor.open(write("out.log", ""), "", "log");
+  const { text } = library;
+  editor.edit(library, text.replace("text[0]", "zork"));
+  for (let i = 0; i < 4; i++) {
+    await sleep(100);
+    editor.edit(log, `${i}`);
+  }
+  assert.deepEqual(problems("Lib.k"), ["'zork' is not defined"]);
+  editor.close(log);
+  editor.edit(library, text);
   editor.changedOnDisk(
     write("Main.k", 'code Main\n -- r.text = "a"\nendCode\n')
   );
