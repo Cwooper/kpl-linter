@@ -298,7 +298,7 @@ test("the errors of the assembler and the linker are links", async () => {
   const document = await openIn(changed("Runtime.s", "debug", "debugg"));
   const follow = async (line) => {
     const terminal = { creationOptions: {} };
-    const [link] = provider.provideTerminalLinks({ line, terminal });
+    const [link] = await provider.provideTerminalLinks({ line, terminal });
     editor.shown.length = 0;
     await provider.handleTerminalLink(link);
     const text = line.slice(link.startIndex, link.startIndex + link.length);
@@ -327,6 +327,64 @@ test("the errors of the assembler and the linker are links", async () => {
   );
   const terminal = { creationOptions: {} };
   const line = "make: *** [os] Error 1";
-  assert.deepEqual(provider.provideTerminalLinks({ line, terminal }), []);
+  const links = await provider.provideTerminalLinks({ line, terminal });
+  assert.deepEqual(links, []);
   editor.close(document);
 });
+
+test(
+  "places are links if the editor would look in another directory",
+  { skip: process.platform !== "linux" && "It has no /proc" },
+  async () => {
+    const provider = editor.providers["terminal links"];
+    const before = process.cwd();
+    const { uri } = await openIn({});
+    const directory = path.dirname(uri.fsPath);
+    const linksIn = async (line, cwd) => {
+      // This process stands in for the shell.
+      const terminal = { creationOptions: { cwd }, processId: process.pid };
+      const links = await provider.provideTerminalLinks({ line, terminal });
+      editor.shown.length = 0;
+      for (const link of links) {
+        await provider.handleTerminalLink(link);
+      }
+      return links.map(({ startIndex, length }, i) => [
+        line.slice(startIndex, startIndex + length),
+        editor.shown[i],
+      ]);
+    };
+    process.chdir(directory);
+    try {
+      const frame = `   ${"main".padEnd(27)} 00FFFEF8    Main.k, line 4`;
+      for (const [line, ...expected] of [
+        [frame, "Main.k, line 4", "Main.k:4"],
+        [
+          "   a_name_longer_than_the_column 00FFFEF8    List.k, line 5",
+          ...["List.k, line 5", "List.k:5"],
+        ],
+        [
+          "About to execute SEND      in main (Main.k, line 3)  time = 9",
+          ...["Main.k, line 3", "Main.k:3"],
+        ],
+        [
+          "   Location at time of THROW = Main.k:4",
+          ...["Main.k:4", "Main.k:4"],
+        ],
+        ["List.k:2: *****  ERROR at 'x': Bad", "List.k:2", "List.k:2"],
+      ]) {
+        assert.deepEqual(await linksIn(line, before), [expected], line);
+      }
+      // The editor itself finds these.
+      assert.deepEqual(await linksIn(frame, directory), []);
+      for (const line of [
+        frame.replace("Main.k", "Gone.k"),
+        "see Main.k, line 4",
+        "Runtime.s:4: Error: no such instruction",
+      ]) {
+        assert.deepEqual(await linksIn(line, before), [], line);
+      }
+    } finally {
+      process.chdir(before);
+    }
+  }
+);
