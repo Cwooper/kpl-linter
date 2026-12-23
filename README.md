@@ -56,6 +56,8 @@ It works the same way for Blitz assembly. [What is checked](docs/checks.md) has 
 
 Most messages come with a quick fix (`Ctrl+.`). Each one is tried first, and only offered if the error is gone after it and no new one is there.
 
+Change a header, and Problems shows what that breaks in the packages that use it, open or not. A package that you have not finished yet stays quiet.
+
 ### Mistakes that only show at run time
 
 The extension also warns about code that compiles but may fail when it runs: a mutex that stays locked, an object that is never created, a null pointer, or a loop that goes one too far. Each warning says what happens and links to the cause. [All of these warnings](docs/checks.md#warnings-about-kpl-code-that-compiles) are in the docs.
@@ -72,12 +74,16 @@ Completion knows your program, so it offers what fits at the cursor: the members
 
 ### Navigation
 
-Everything works by meaning, in all files of a program, and between KPL and Blitz assembly:
+Press `Alt+O` (`Alt+Cmd+O` on a Mac) to switch between a header and its code, at the same function, method, or class. From an `external` function it goes to the assembly routine, and back.
+
+Everything else works by meaning, in all files of a program, and between KPL and Blitz assembly:
 
 - **Go to Definition** (`F12`) on the name of a package opens its header, and from there its code.
 - **Go to Implementations** (`Ctrl+F12`) opens the body of a function or method, with all methods that override it. From an interface it goes to its classes, and from a class to its subclasses.
 - **Go to Symbol in Workspace** (`Ctrl+T`) finds any class, method, function, constant, or label in the folder, open or not.
 - **Rename Symbol** (`F2`) changes a name everywhere. A rename that would change what the program does is refused, and the message says why.
+
+In assembly, `.import` offers what the linked files export, and a hover shows how KPL declares a routine and where its arguments are. In a KPL header, `external` offers the assembly routines that are not declared yet.
 
 ### Typing
 

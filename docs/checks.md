@@ -10,6 +10,8 @@ The compiler often reports one mistake several times: without an `endFunction`, 
 
 A package is checked the way `kpl Package` would compile it, with the header files of the packages it uses. Whether the `-unsafe` option applies is taken from the line in the `makefile` next to the files that compiles the package. If the makefile does not settle that, the setting `kpl-linter.unsafe` decides; it is on by default.
 
+A package that is not open is checked once a header that it uses changes. Its errors are shown if it was compiled before or had no errors before the change.
+
 The compiler checks types only once a package has no syntax errors. The extension does the same, with one exception: if all the syntax errors are inside functions or methods, the errors in the other ones are still shown.
 
 ## Warnings about KPL code that compiles

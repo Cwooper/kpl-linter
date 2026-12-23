@@ -19,10 +19,11 @@ All notable changes to the KPL Language Support extension will be documented in 
 - Quick fixes for KPL and Blitz assembly, also for all mistakes of a kind in a file; they can add a missing `uses`, or list a method in its class
 - Warnings about KPL code that compiles but may fail when it runs, such as a `return` with a mutex locked; the setting `kpl-linter.runtimeWarnings` turns them off
 - Find All References, Rename Symbol, and highlighting by meaning, in all files of a program and between KPL and Blitz assembly; a rename that would change what the program does is refused, with the reason
+- `Alt+O` (`Alt+Cmd+O` on a Mac) switches between a header and its code, at the same place in both, and offers to add a body that is still missing
 - Go to Implementations, Go to Symbol in Workspace, and go to definition on the name of a package
 - Parameter hints for KPL calls and Blitz operands, and the setting `kpl-linter.parameterNames` to show names in front of plain values
 - Completion fills in calls, keyword methods, and the heads of functions and methods that are still to be written, and offers a skeleton in an empty file
-- Completion of `.import` in Blitz assembly and of `external` in KPL headers with what the other language exports
+- `.import` in Blitz assembly and `external` in KPL headers offer what the other language exports, and a missing `.import` has a quick fix
 - A run button that builds a program with its `makefile` and starts it in the emulator; the targets of the makefile are tasks, and build errors show up under Problems
 - Warnings for what the linker will not find, before you build
 - Enter inserts the missing end of a block; the setting `kpl-linter.autoCloseBlocks` turns this off
@@ -36,7 +37,7 @@ All notable changes to the KPL Language Support extension will be documented in 
 - `else`, `elseIf`, and `catch` line up with the start of their block while typing, and the snippet for `try` puts `catch` there
 - Each line goes where the formatter would put it while you type, and Enter in the middle of a comment continues it
 - KPL headers and Blitz assembly files are recognized by what is in them, so C headers no longer open as KPL
-- Only packages with an open file are checked, not the whole workspace
+- Only packages with an open file are checked, not the whole workspace, and those that a change to a header can break
 - Hover in Blitz assembly files shows the value and comment of a name wherever it is used
 - Blitz assembly files get a line break at the end when they are saved, which the assembler needs; a missing one is only an error if saving does not add it
 - The formatter for Blitz assembly is new: op-codes, operands, comments, equates, and tables of data line up, and what the assembler writes stays the same. It no longer splits a label from the operation on its line
