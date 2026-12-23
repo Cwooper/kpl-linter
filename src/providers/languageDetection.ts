@@ -175,7 +175,10 @@ async function isNextToOurs(
   return false;
 }
 
-/** The user's own "files.associations", not those of other extensions. */
+/**
+ * Whether the user's own "files.associations" gave a file its language, not
+ * those of other extensions.  One for an extension that is gone gives it none.
+ */
 function hasAssociation({ uri, languageId }: vscode.TextDocument): boolean {
   const { globalValue, workspaceValue, workspaceFolderValue } =
     vscode.workspace
@@ -185,12 +188,15 @@ function hasAssociation({ uri, languageId }: vscode.TextDocument): boolean {
     uri: uri.with({ path: uri.path.toLowerCase() }),
     languageId,
   } as vscode.TextDocument;
-  return Object.keys({
+  return Object.entries({
     ...{ ...globalValue, ...workspaceValue, ...workspaceFolderValue },
-  }).some((key) => {
+  }).some(([key, language]) => {
     const pattern = key.toLowerCase();
     const onPath = pattern.includes("/") ? pattern : `**/${pattern}`;
-    return vscode.languages.match({ pattern: onPath }, lowercase) > 0;
+    return (
+      language === languageId &&
+      vscode.languages.match({ pattern: onPath }, lowercase) > 0
+    );
   });
 }
 

@@ -124,6 +124,10 @@ test("a language that the user chose stays", async () => {
   editor.configure("files.associations", { "*.S": "arm" });
   assert.equal(await detect("X.s", "arm", BLITZ), "arm");
   assert.equal(await detect("X.h", "cpp", "header X"), "kpl");
+  // The extension with "arm" is gone, so VS Code has no language for the file.
+  assert.equal(await detect("X.s", "plaintext", BLITZ), "blitz-asm");
+  editor.configure("files.associations", { "*.s": "plaintext" });
+  assert.equal(await detect("X.s", "plaintext", BLITZ), "plaintext");
   editor.configure("files.associations", undefined);
 
   const detection = new LanguageDetection(storage);
