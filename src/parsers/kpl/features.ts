@@ -1,3 +1,4 @@
+import { describeBits, hex, isAboutBits } from "../shared/numbers";
 import {
   Analysis,
   counterpartOf,
@@ -6,11 +7,24 @@ import {
   NameAt,
   Span,
 } from "./analysis";
-import { AstNode, NamedType, SendExpr, VarDecl } from "./compiler/ast";
+import {
+  AstNode,
+  CharConst,
+  ConstDecl,
+  FunctionProto,
+  IntConst,
+  NamedType,
+  VarDecl,
+} from "./compiler/ast";
 import { Op } from "./compiler/symbols";
+import { describeWord } from "./keywordHelp";
+import { layoutOf } from "./layout";
 import { kindOf, nameOf, signatureOf, typeName } from "./program";
+import { sourceTokens } from "./sourceTokens";
+import { hoverOfToken } from "./tokenHover";
 
-// What the editor asks about a name.  Nothing here depends on VS Code.
+// What the editor asks about a place in a file.  Nothing here depends on VS
+// Code.
 
 export interface HoverInfo {
   readonly span: Span;
@@ -19,52 +33,106 @@ export interface HoverInfo {
   /** Such as "local variable". */
   readonly kind: string;
   readonly declaredAt: Span | undefined;
-  /** The comment next to the declaration, or an empty string. */
+  /** Such as "Offset 68, 4 bytes.", or an empty string. */
+  readonly facts: string;
+  /**
+   * The comment next to the declaration, or what a word of KPL does; can be an
+   * empty string.
+   */
   readonly comment: string;
 }
 
 export function hoverAt(
   analysis: Analysis,
   file: string,
-  offset: number
+  offset: number,
+  isForAssembly = false
 ): HoverInfo | undefined {
-  const name = analysis.nameAt(file, offset);
-  if (!name) {
+  const source = analysis.source(file);
+  if (!source) {
     return undefined;
   }
+  const tokens = sourceTokens(analysis, file);
+  const { inside, before } = tokens.around(source.byteOffsetOf(offset));
+  const name = analysis.nameAt(file, offset);
+  return (
+    // First, since a name can end where a number starts, as in "-1".
+    hoverOfToken(analysis, tokens, inside) ??
+    (name
+      ? hoverOfName(name, analysis, isForAssembly)
+      : hoverOfToken(analysis, tokens, before))
+  );
+}
+
+function hoverOfName(
+  name: NameAt,
+  analysis: Analysis,
+  isForAssembly: boolean
+): HoverInfo | undefined {
   const { node, span } = name;
   const declaration = declarationOf(node, analysis.state);
   if (!declaration) {
     return builtInHover(name);
   }
-  const declaredAt = analysis.spanOf(declaration.tokn);
-  const signature = isDeclaration(declaration)
-    ? withTypeDef(declaration)
-    : signatureOf(declaration);
-  const counterpart = counterpartOf(declaration);
-  const comment =
-    commentOf(declaration, analysis) ||
-    (counterpart ? commentOf(counterpart, analysis) : "");
-  return { span, signature, kind: kindOf(declaration), declaredAt, comment };
+  return {
+    span,
+    signature: isDeclaration(declaration)
+      ? withTypeDef(declaration)
+      : signatureOf(declaration),
+    kind: kindOf(declaration),
+    declaredAt: analysis.spanOf(declaration.tokn),
+    facts: layoutOf(declaration, analysis, isForAssembly),
+    comment: commentAt(declaration, analysis),
+    ...(declaration.op === Op.CONST_DECL
+      ? describeConstant(declaration as ConstDecl, analysis)
+      : undefined),
+  };
+}
+
+/** A constant that was written in hex, or with "<<", is shown in hex. */
+function describeConstant(
+  node: ConstDecl,
+  analysis: Analysis
+): Partial<HoverInfo> {
+  const { expr } = node;
+  if (expr?.op === Op.CHAR_CONST) {
+    const { ivalue } = expr as CharConst;
+    return { facts: `The code ${ivalue}, or ${hex(ivalue)} in hex.` };
+  } else if (expr?.op !== Op.INT_CONST) {
+    return {};
+  }
+  const { ivalue } = expr as IntConst;
+  const name = analysis.spanOf(node.tokn);
+  const end = analysis.spanOf(node.endTokn)?.end;
+  const written = name && analysis.source(name.file)?.text.slice(name.end, end);
+  if (written && end !== undefined && isAboutBits(written)) {
+    return {
+      signature: `const ${node.id} = ${hex(ivalue)}`,
+      facts: `${ivalue} in decimal.  ${describeBits(ivalue)}`.trimEnd(),
+    };
+  }
+  // The others are the same in hex.
+  const isDifferent = ivalue < 0 || ivalue > 9;
+  return { facts: isDifferent ? `${hex(ivalue)} in hex.` : "" };
 }
 
 /** Operators and functions such as "intToChar" have no declaration. */
 function builtInHover({ node, span }: NameAt): HoverInfo | undefined {
+  const about = { span, declaredAt: undefined, facts: "" };
   const { checkedType } = node;
-  if (!checkedType) {
-    return undefined;
+  const help = node.op === Op.CALL_EXPR ? describeWord(nameOf(node)) : undefined;
+  if (help) {
+    const { code, text } = help;
+    return { ...about, signature: code, kind: "built-in", comment: text };
   }
-  const name =
-    node.op === Op.SEND_EXPR
-      ? (node as SendExpr).selector.replace("_prefix_", "")
-      : nameOf(node);
-  return {
-    span,
-    signature: `${name}: ${typeName(checkedType)}`,
-    kind: "built-in",
-    declaredAt: undefined,
-    comment: "",
-  };
+  return checkedType
+    ? {
+        ...about,
+        signature: `${nameOf(node)}: ${typeName(checkedType)}`,
+        kind: "built-in",
+        comment: "",
+      }
+    : undefined;
 }
 
 /** With the type a name stands for, which says little by itself. */
@@ -74,6 +142,15 @@ function withTypeDef(node: AstNode): string {
   return def?.op === Op.TYPE_DEF && node.op !== Op.TYPE_DEF
     ? `${signatureOf(node)}\n${signatureOf(def)}`
     : signatureOf(node);
+}
+
+/** The comment of a declaration, or else of its body or prototype. */
+export function commentAt(declaration: AstNode, analysis: Analysis): string {
+  const counterpart = counterpartOf(declaration);
+  return (
+    commentOf(declaration, analysis) ||
+    (counterpart ? commentOf(counterpart, analysis) : "")
+  );
 }
 
 /**
@@ -126,14 +203,28 @@ function balance(line: string): number {
 
 /**
  * Where a name is declared.  For a function or method that is its body if
- * there is one, and from the body it is the prototype.
+ * there is one, and from the body it is the prototype.  For the name of a
+ * package it is the header, and from there the code.
  */
 export function definitionAt(
   analysis: Analysis,
   file: string,
   offset: number
 ): Span | undefined {
+  const { mainHeader, code } = analysis.state;
+  for (const [from, to] of [
+    [code, mainHeader],
+    [mainHeader, code],
+  ]) {
+    const span = analysis.spanOf(from?.tokn);
+    if (span?.file === file && span.start <= offset && offset <= span.end) {
+      return analysis.spanOf(to?.tokn);
+    }
+  }
   const name = analysis.nameAt(file, offset);
+  if (name?.node.op === Op.USES) {
+    return nameInHeader(analysis, `${nameOf(name.node)}.h`);
+  }
   const declaration = name && declarationOf(name.node, analysis.state);
   if (!name || !declaration) {
     return undefined;
@@ -144,6 +235,33 @@ export function definitionAt(
   const isBody =
     other && other.file === file && other.start === name.span.start;
   return (isBody ? own : other) ?? own;
+}
+
+/** The name after "header", even if there are errors in the file. */
+function nameInHeader(analysis: Analysis, file: string): Span | undefined {
+  const source = analysis.source(file);
+  const { start, end } = sourceTokens(analysis, file).tokens[1] ?? { start: 0, end: 0 };
+  return (
+    source && {
+      file,
+      start: source.offsetOf(start),
+      end: source.offsetOf(end),
+    }
+  );
+}
+
+/** The name of a routine at an offset that is written in assembly. */
+export function externalAt(
+  analysis: Analysis,
+  file: string,
+  offset: number
+): string | undefined {
+  const name = analysis.nameAt(file, offset);
+  const declaration = name && declarationOf(name.node, analysis.state);
+  return declaration?.op === Op.FUNCTION_PROTO &&
+    (declaration as FunctionProto).isExternal
+    ? nameOf(declaration)
+    : undefined;
 }
 
 export interface OutlineItem {

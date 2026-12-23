@@ -1,274 +1,160 @@
 # KPL Language Support
 
-Syntax highlighting and language support for the Kernel Programming Language
-(kpl) and the compiled Blitz Assembly Language (blitz-asm) from the
-[Blitz System](https://web.cecs.pdx.edu/~harry/Blitz/) (v2.0) in Visual
-Studio Code.
+[![CI](https://github.com/Cwooper/kpl-linter/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Cwooper/kpl-linter/actions/workflows/ci-cd.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Links:
-[Code Examples](https://web.cecs.pdx.edu/~harry/Blitz/OSProject/p2/),
-[KPL Overview](https://web.cecs.pdx.edu/~harry/Blitz/BlitzDoc/KPLOverview.pdf),
-[Context Free Language](https://web.cecs.pdx.edu/~harry/Blitz/BlitzDoc/Syntax.pdf), and
-[Instruction Set](https://web.cecs.pdx.edu/~harry/Blitz/BlitzDoc/InstructionSet.pdf),
+Full editor support for KPL (the Kernel Programming Language) and Blitz assembly, the languages of Harry H. Porter III's [Blitz system](https://web.cecs.pdx.edu/~harry/Blitz/). You see the errors of the real compiler and assembler while you type, with more detail than they print in the terminal.
+
+![A misspelled field in a KPL file, with the message "'Account' has no field 'balence'. Did you mean 'balance'?"](docs/images/kpl-errors.png)
 
 ## Features
 
-- Full syntax highlighting for KPL (`.k`, `.h`) and Blitz Assembly (`.s`) files
-- Smart bracket matching and autoclosing
-- Code folding
-- Comment toggling
-- Auto-indentation for code blocks
-- Syntax Highlighting Support for:
-  - Classes and interfaces
-  - Functions and methods
-  - Control structures
-  - Type declarations
-  - Error handling
-  - Parameterized classes
-  - Function types and pointers
-- Formatters for KPL and for Blitz Assembly, by "Format Document" or on save
-- For KPL, a port of the front end of the KPL compiler:
-  - The errors that the compiler reports, as you type, in plain words, with
-    links to the declarations involved and the name you probably meant
-  - Completion, including the fields and methods after a `.`
-  - Hover, go to definition, and an outline
-- For Blitz Assembly, a port of the checks of the BLITZ assembler:
-  - The errors and warnings that the assembler reports, as you type, in plain
-    words, with hints for habits from other assemblers
-  - Completion of op-codes, registers, and names, where each can be
-  - Hover, go to definition, and an outline
+| | KPL (`.k`, `.h`) | Blitz assembly (`.s`) |
+| --- | --- | --- |
+| **Errors** | Syntax, names, types, and constants, across all packages that a file uses | Syntax, operands, symbols, segments, and alignment |
+| **Warnings** | Code that compiles but may fail when it runs | Names that the linker will not find, and definitions with no effect |
+| **Quick fixes** | Names, keywords, missing ends, habits from C, and headers that do not match their code | Op-codes, operands, comments, and directives, also from other assemblers |
+| **Completion** | Keywords, types, names, whole calls, and the fields and methods after a `.` | Op-codes, directives, registers, labels, constants, and the names to `.import` |
+| **Parameter hints** | The signature, current parameter, and comment of what you call, also in unfinished code | The forms of an instruction, with the current operand |
+| **Hover** | Signature, comment, offset, and size of a name, and what each keyword does | What an op-code does and its operands; the value and comment of a name; where a function finds its arguments |
+| **Navigation** | Definition, implementations, references, rename, and outline, across packages and into assembly | Definition, references, rename, and outline, across files and into KPL |
+| **Formatting** | Indentation, spacing, and aligned columns, for a file, a selection, or while you type | Columns for labels, op-codes, operands, and comments, for the same |
+| **Highlighting** | A color each for constants, fields, parameters, locals, globals, and functions; the words of the block at the cursor | Op-codes, directives, registers, labels, and constants |
+| **Snippets and folding** | `if`, `while`, `class`, and all other blocks | N/A |
 
-### Errors in KPL files
+### The compiler's errors, with more detail
 
-Each error is one that the compiler reports, on the same line and token, but
-the words differ. For `if total`, the compiler says that "the conditional
-expression in this IF statement does not have type 'bool'"; the extension says
-that "an 'if' condition must be 'bool', but this is 'int'".
+The checks are not an approximation. They are ports of the KPL compiler's front end and of the Blitz assembler, tested against the originals on hundreds of thousands of broken programs. If your code compiles, the editor shows no errors. If it does not, you see why before you run `make`.
 
-An error about the value of a constant is the exception: the compiler reports it
-where the constant is defined, and the extension shows it where it is used.
+On top of what the compiler reports, you get:
 
-The compiler often reports one mistake several times: without an `endFunction`,
-the rest of the file makes no sense to it. The extension shows the first error
-of each mistake, so there can be fewer errors than the compiler prints.
+- **The exact place:** the words that are wrong are underlined, not only the line.
+- **The reason:** which type was expected and which one was found, or which fields a class has.
+- **A suggestion:** the name, op-code, or operand that you probably meant.
+- **Links:** the declaration that an error is about is one click away.
+- **One error per mistake:** what only follows from an earlier error is left out.
 
-A package is checked the way `kpl Package` would compile it, with the header
-files of the packages it uses. Whether the `-unsafe` option applies is taken
-from the line in the `makefile` next to the files that compiles the package.
-If the makefile does not settle that, the setting `kpl-linter.unsafe`
-decides; it is on by default.
+For the misspelled field above, the compiler prints this:
 
-The compiler checks types only once a package has no syntax errors. The
-extension does the same, with one exception: if all the syntax errors are
-inside functions or methods, the errors in the other ones are still shown.
-
-### Errors in Blitz Assembly files
-
-A file that the assembler accepts shows no errors, and one that it rejects shows
-at least one, unless there is nothing in it but comments. As for KPL, the words
-differ: for `load [r2-4],r1`, the assembler says "Expecting + or ]"; the
-extension says "Expected ']' or '+' after 'r2', but found '-'", and that a
-negative offset is written as `[r2+-4]`.
-
-An error that only follows from another one is left out. A name that is not
-defined, for example, is one error, with links to its other uses.
-
-The extension also warns about two mistakes that the assembler says nothing
-about:
-
-- A second definition such as `SIZE = 8` has no effect if the name already has a
-  value.
-- In a definition such as `x = -SIZE`, the minus sign gives 0 if `SIZE` is only
-  defined further down.
-
-The assembler rejects a file whose last line does not end with a line break, so
-VS Code adds one when it saves a `.s` file. While there are unsaved changes, the
-extension does not report a missing one. If you turn `files.insertFinalNewline`
-off under `[blitz-asm]` in your settings, it always does.
-
-Each file is checked by itself. Whether another file really exports what this
-one imports is up to the linker, `lddd`. Of a file with more than 4 million
-characters, only the start is checked.
-
-### Formatting KPL
-
-The formatter changes spaces and blank lines, never what is on a line: where a
-line ends is up to you, and to the compiler a `(` or a `*` at the start of a line
-can mean something else than at the end of the one before.
-
-- Each block goes in by one level, and its end lines up with its start. That
-  includes functions and methods, whose bodies go in twice in most KPL code.
-- Declarations go below the word that starts their list, such as `fields`, or
-  below the first one if it is on the same line as that word.
-- There is one space around operators, after commas, and before the `(` of a
-  call, but none after a prefix operator or before the `[` of an index.
-- Comments behind code stay aligned with each other, and so do columns that you
-  aligned in lines next to each other with more than one space, also before a
-  `:`. Lines that continue a statement stay where they are aligned.
-- Comments go with the code that they were level with. One in the first column
-  stays there, unless the code next to it is there as well.
-- There is at most one blank line in a row, and a line break at the end of the
-  file.
-
-A level is `editor.tabSize` wide, which is 2 for KPL unless you change it under
-`[kpl]` in your settings. The formatter goes by the settings alone, not by the
-indentation that VS Code detects in a file or that you pick in the status bar,
-so that all files of a project get the same. A file with syntax errors is not
-formatted.
-
-The settings for `[kpl]` also apply while you type in the headers of C, since
-`.h` files open as KPL; `"files.associations": { "*.h": "c" }` in the settings
-of a C project avoids that.
-
-### Formatting Blitz Assembly
-
-The formatter changes spaces and tabs only. It never adds, removes, or joins
-lines: their numbers are a part of what the assembler writes, so the `.o` file
-stays the same, byte for byte.
-
-- Labels and equates start in the first column, op-codes at the first tab stop,
-  and operands at the second. A label too long for that moves its op-code to the
-  next tab stop.
-- Comments behind code line up at column 40 (counting from 0), or at 48 if one of
-  the lines around them needs it. A line that is even longer has its comment right
-  behind it, unless most of the lines are that long, up to column 120. Two lines in a row that are
-  blank or have a comment in the first column end what is lined up.
-- In a table of data with labels, such as `count: .word 0`, the op-codes line up
-  behind the longest label. The names and values of equates line up as well.
-- There are no spaces after commas or in brackets, as in `load [r1+4],r2`. Around
-  the operators of other expressions there is one on both sides or on none, as
-  you had it.
-- A comment on a line of its own stays if it is in the first column. Others go to
-  the column of what they were nearest to: the op-code below, the one above, the
-  comment behind the code on the line right above, or the next one above or below
-  if they were level with it. Such comments on lines
-  right below each other move together and keep their shape, but for lines at the
-  start that continue the comment behind the code, which move with that.
-- The text of a comment never changes, and neither does a line that the assembler
-  cannot read, such as one with an open string or a comment that starts with `//`
-  or `--`.
-
-Tabs are 8 wide and are used for all of this, unless `editor.tabSize` or
-`editor.insertSpaces` under `[blitz-asm]` in your settings say otherwise. If the
-tab stops are closer than 8, the columns further to the right leave as much room
-as before.
-
-## Installation
-
-1. Open VS Code
-2. Press `Ctrl+P` / `Cmd+P` to open the Quick Open dialog
-3. Type `ext install kpl-linter`
-4. Press Enter
-
-## Requirements
-
-VS Code 1.96.0 or higher
-
-## Known Issues
-
-Please report any issues on the [GitHub repository](https://github.com/Cwooper/kpl-linter).
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-`src/parsers/kpl/compiler` is a port of the compiler's C++ source, function by
-function and with its names, so that the two can be read side by side. The
-comments are our own. Its errors are meant to be exactly the compiler's:
-anything the compiler does not say belongs outside of that directory.
-`syntaxWording.ts`, `typeWording.ts`, and `lexicalWording.ts` have our words
-for each error, by the compiler's text; `followOn.ts` and `syntaxMistakes.ts`
-find the errors that only follow from an earlier one.
-
-`npm test` compares the port with recorded output of the original compiler and
-does not need the compiler. To change a case in `test/compiler/cases`, or to
-compare the two on more programs, build the compiler as described in
-`test/compiler/oracle.js`, then:
-
-```sh
-node test/compiler/record.js path/to/kpl     # Record its output
-node test/compiler/compare.js path/to/kpl    # Compare on mutated programs
+```text
+Bank.k:9: *****  ERROR at 'balence': In field access 'ObjectExpr.field', this field is not in this class
+Bank.k:6:              The class of ObjectExpr is: Account
+Bank.k:9: *****  ERROR at "+": The expression on the righthand side of this assignment does not have the correct type
+Bank.k:0:              The type of the expression is: void
+Bank.k:7:              The expected type is: int
 ```
 
-`src/parsers/blitz/assembler` is a port of the checks of the BLITZ assembler,
-`asm.c`, under the same rule, and `test/assembler` works like `test/compiler`.
-Next to it, `wording.ts` has our words for each error, and `followOn.ts` leaves
-out what only follows from an earlier one.
+The extension shows one error:
 
-## Release Notes
+```text
+'Account' has no field 'balence'
+Did you mean 'balance'?  Its fields are: balance, owner, next
+```
 
-### 1.0.0
+It works the same way for Blitz assembly. [What is checked](docs/checks.md) has the details, and the few places where the number of errors differs.
 
-Basic `kpl` parsing and validation
+![A misspelled op-code in a Blitz assembly file, with the message "Did you mean 'load'?"](docs/images/blitz-errors.png)
 
-### 0.1.0
+Most messages come with a quick fix (`Ctrl+.`). Each one is tried first, and only offered if it removes the error and causes no new one.
 
-Added `kpl` autocompletion features, fixed `clr` command
+Change a header, and Problems shows what that breaks in the packages that use it, open or not. A package that you have not finished yet stays quiet.
 
-### 0.0.9
+### Mistakes that only show at run time
 
-Added constants checking to the KPL language syntax highlighting
+The extension also warns about code that compiles but may fail when it runs: a mutex that stays locked, an object that is never created, a null pointer, or a loop that goes one too far. Each warning says what happens and links to the cause. [All of these warnings](docs/checks.md#warnings-about-kpl-code-that-compiles) are in the docs.
 
-### 0.0.8
+### Build and run
 
-Added single quote string to the Blitz Assembly Language syntax highlighting
+The run button builds your program with its `makefile` and starts it in the Blitz emulator, in the terminal. The targets of the makefile are also tasks, and build errors show up under Problems. Click a line of a stack trace in the terminal to go to that place in your code.
 
-### 0.0.7
+### Completion
 
-Added `btst` instruction hotfix
+Completion knows your program, so it offers what fits at the cursor: the members of an object after a `.`, or only labels after a jump. Accepting a function fills in its parentheses and shows its parameters. Functions and methods that your header declares but your code lacks are offered whole.
 
-### 0.0.6
+![Completion of the fields and methods of an object in KPL](docs/images/kpl-completion.png)
 
-Added basic linting and hover support for Blitz Assembly files
+### Navigation
 
-### 0.0.5
+Press `Alt+O` (`Alt+Cmd+O` on a Mac) to switch between a header and its code, at the same function, method, or class. From an `external` function it goes to the assembly routine, and back.
 
-Added CI/CD for faster development
+Everything else works by meaning, in all files of a program, and between KPL and Blitz assembly:
 
-### 0.0.4
+- **Go to Definition** (`F12`) on the name of a package opens its header, and from there its code.
+- **Go to Implementations** (`Ctrl+F12`) opens the body of a function or method, with all methods that override it. From an interface it goes to its classes, and from a class to its subclasses.
+- **Go to Symbol in Workspace** (`Ctrl+T`) finds any class, method, function, constant, or label in the folder, open or not.
+- **Rename Symbol** (`F2`) changes a name everywhere. A rename that would change what the program does is refused, and the message says why.
 
-Added Blitz Assembly formatter with support for:
+In assembly, `.import` offers what the linked files export, and a hover shows how KPL declares a routine and where its arguments are. In a KPL header, `external` offers the assembly routines that are not declared yet.
 
-- Comment alignment and label-based indentation
-- Formatting instructions, labels, and comments with customizable tab spacing
-- Automatic handling of label lines and in-line comments
+### Typing
 
-### 0.0.3
+Press Enter after `if`, `while`, `function`, or any other block, and its end appears below the cursor if it is missing. Each line goes where the formatter would put it, in the style of the code around it.
 
-Added Blitz Assembly support with syntax highlighting, smart indentation, and more.
+### Formatting
 
-### 0.0.2
+"Format Document" lines up your code and never changes what it means. For Blitz assembly, the assembled `.o` file stays the same, byte for byte. See [the rules of both formatters](docs/formatting.md).
 
-Fixed package extensions
+![A Blitz assembly file before and after formatting](docs/images/blitz-format.png)
 
-### 0.0.1
+To format files when you save them, add this to your `settings.json`:
 
-Initial release of KPL Language Support:
+```json
+"[kpl]": { "editor.formatOnSave": true },
+"[blitz-asm]": { "editor.formatOnSave": true }
+```
 
-- Basic syntax highlighting
-- Code block detection
-- Smart indentation
-- Bracket matching
+In a repository that you share, add `"editor.formatOnSaveMode": "modificationsIfAvailable"`. Saving then formats only the lines that you changed.
 
-## TODO
+### Performance
 
-Features
+Checks run when you pause typing, and are done before you notice:
 
-- [x] Auto-closing statements (e.g., `if` and `endIf`)
-- [x] Auto-completion for common statements/fields
-- [x] `kpl` formatter
-- [x] Parse and check `kpl` as the compiler does
-- [x] Code auto-completion, hover support, and go to definition
+| | Size | Time |
+| --- | ---: | ---: |
+| Check a KPL kernel with everything it uses | 7,200 lines | 17 ms |
+| Check the assembly that the compiler makes of it | 74,000 lines | 35 ms |
+| Format the kernel | 6,300 lines | 22 ms |
+| Format that assembly | 74,000 lines | 112 ms |
 
-Bugs
+Medians on a Ryzen 7 9800X3D. The first check after a file is opened takes longer, up to about 80 ms for these.
 
-- [x] add `clr` `blitz-asm` command
-- [x] fix duplicating labels in `blitz-asm`
+## Getting Started
+
+1. **[Install KPL Language Support from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=CwooperDev.kpl-linter)**, or search for "KPL Language Support" in the Extensions view of VS Code.
+2. Open the folder with your code and its `makefile`.
+3. Open a `.k`, `.h`, or `.s` file.
+
+To install it by hand instead, press `Ctrl+P` (`Cmd+P` on a Mac) in VS Code and enter `ext install CwooperDev.kpl-linter`.
+
+You need VS Code 1.96 or later. The Blitz tools do not have to be installed, except to build and run your program.
+
+In a folder that you do not trust yet, everything that only reads your code works, but files outside of it are not read. To check packages that use such files, and to build and run programs, trust the folder.
+
+## Settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `kpl-linter.unsafe` | `true` | Allows unsafe constructs, as the compiler's `-unsafe` option does. Only used if the `makefile` does not settle it. |
+| `kpl-linter.runtimeWarnings` | `true` | Warns about code that compiles but may fail when it runs. |
+| `kpl-linter.autoCloseBlocks` | `true` | Inserts the missing end of a block when you press Enter after its first line. |
+| `kpl-linter.parameterNames` | `false` | Shows the name of the parameter in front of values such as `0`, `true`, or `null`. |
+| `kpl-linter.blitzOptions` | `-g` | The options that the run button starts `blitz` with. Use `-g -wait` for a program that waits for input. |
+
+KPL files are indented by 2 spaces, and new `.k` files get LF line ends, since the compiler accepts no others; for a header, there is a quick fix. Blitz assembly files use tabs that are 8 wide, and get a line break at the end when you save them, since the assembler needs it. You can change this under `[kpl]` and `[blitz-asm]` in your settings.
+
+Names are colored by what they are, even if you turned that off for other languages. To turn it off here too, set `"editor.semanticHighlighting.enabled": false` under `[kpl]` and `[blitz-asm]`.
+
+KPL headers and Blitz assembly files are recognized by what is in them, also if another extension claims `.h` or `.s`. C headers are left alone.
+
+## Learning KPL and Blitz
+
+- [KPL overview](https://web.cecs.pdx.edu/~harry/Blitz/BlitzDoc/KPLOverview.pdf) and [grammar](https://web.cecs.pdx.edu/~harry/Blitz/BlitzDoc/Syntax.pdf)
+- [Blitz instruction set](https://web.cecs.pdx.edu/~harry/Blitz/BlitzDoc/InstructionSet.pdf)
+- [Example programs](https://web.cecs.pdx.edu/~harry/Blitz/OSProject/p2/)
+
+## Feedback
+
+Is an error wrong, missing, or hard to understand? [Open an issue](https://github.com/Cwooper/kpl-linter/issues) with the lines that it is about. To work on the extension, see [CONTRIBUTING.md](CONTRIBUTING.md). What is new is in the [changelog](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE), except for `src/parsers/kpl/compiler`, which is ported from the
-KPL compiler, Copyright 2002-2007, Harry H. Porter III, and
-`src/parsers/blitz/assembler`, which is ported from the BLITZ assembler,
-Copyright 2000-2007, Harry H. Porter III. His terms are at the top of each file
-there.
+[MIT](LICENSE), except for `src/parsers/kpl/compiler`, which is ported from the KPL compiler, Copyright 2002-2007, Harry H. Porter III, and `src/parsers/blitz/assembler`, which is ported from the BLITZ assembler, Copyright 2000-2007, Harry H. Porter III. His terms are at the top of each file there.

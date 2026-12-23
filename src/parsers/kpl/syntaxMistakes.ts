@@ -276,7 +276,10 @@ function closeKeywords(
   }
   const close = (written: string, last: number) =>
     keywords
-      .filter((keyword) => isMisspelling(written, keyword))
+      .filter(
+        // Only the space is wrong in "end If".
+        (keyword) => keyword === written || isMisspelling(written, keyword)
+      )
       .map((keyword) => ({ keyword, last }));
   return [
     ...(/^end$/i.test(word) && !source.startsLine(i + 1)
@@ -298,25 +301,25 @@ function isMisspelling(word: string, keyword: string): boolean {
 }
 
 /**
- * The keyword that the name at an error was meant to be, if the parser gets
- * past the line with it.  After another error that cannot be tried, and only
- * the words that nothing else looks like count.
+ * The keyword that the name at an error was meant to be, and the last token
+ * that it replaces, if the parser then gets past the line.  Behind another
+ * error the parser cannot tell, so only a word like "endIf" counts there.
  */
 export function misspelledKeyword(
   source: SourceTokens,
   i: number,
   isFirst: boolean
-): string | undefined {
+): { keyword: string; last: number } | undefined {
   const candidates = closeKeywords(source, i);
   if (!candidates.length) {
     return undefined;
   } else if (!isFirst) {
-    return candidates.find(({ keyword }) => /^end./.test(keyword))?.keyword;
+    return candidates.find(({ keyword }) => /^end./.test(keyword));
   }
   const { file, text, tokens } = source;
   const { start } = tokens[i];
   const lineEnd = text.indexOf("\n", start);
-  let best: { keyword: string; reach: number } | undefined;
+  let best: { keyword: string; last: number; reach: number } | undefined;
   for (const { keyword, last } of candidates) {
     const { end } = tokens[last];
     const next = firstSyntaxError(
@@ -325,8 +328,8 @@ export function misspelledKeyword(
     );
     const reach = next ? next.start - (start + keyword.length) + end : Infinity;
     if (reach > Math.max(lineEnd, best?.reach ?? 0)) {
-      best = { keyword, reach };
+      best = { keyword, last, reach };
     }
   }
-  return best?.keyword;
+  return best;
 }

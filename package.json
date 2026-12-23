@@ -1,8 +1,8 @@
 {
   "name": "kpl-linter",
-  "displayName": "kpl-linter",
-  "description": "KPL Linting and Syntax Highlighting",
-  "version": "1.0.0",
+  "displayName": "KPL Language Support",
+  "description": "Errors in plain words, completion, and formatting for KPL and Blitz assembly, the languages of the Blitz operating system project",
+  "version": "2.0.0",
   "author": "Cwooper",
   "publisher": "CwooperDev",
   "license": "MIT",
@@ -19,13 +19,27 @@
     "kpl",
     "kernel programming language",
     "blitz assembly",
-    "syntax highlighting"
+    "blitz",
+    "operating systems",
+    "linter",
+    "formatter"
   ],
   "engines": {
     "vscode": "^1.96.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Everything that only reads your code works: errors, completion, hovers, and formatting. You can build and run programs once you trust the folder. Until then, files outside of it are not read, even if its makefile names them.",
+      "restrictedConfigurations": [
+        "kpl-linter.blitzOptions"
+      ]
+    }
+  },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Linters",
+    "Formatters"
   ],
   "contributes": {
     "languages": [
@@ -37,8 +51,7 @@
         ],
         "extensions": [
           ".kpl",
-          ".k",
-          ".h"
+          ".k"
         ],
         "configuration": "./language-configuration-kpl.json"
       },
@@ -66,6 +79,46 @@
         "path": "./syntaxes/blitz-asm.tmLanguage.json"
       }
     ],
+    "semanticTokenScopes": [
+      {
+        "language": "kpl",
+        "scopes": {
+          "namespace": [
+            "entity.name.namespace.kpl",
+            "entity.name.type.module.kpl"
+          ],
+          "variable": [
+            "variable.other.readwrite.cs"
+          ],
+          "variable.static": [
+            "variable.other.global.kpl"
+          ],
+          "variable.readonly": [
+            "constant.other.kpl",
+            "variable.other.constant.kpl"
+          ],
+          "enumMember": [
+            "constant.other.enummember.kpl",
+            "variable.other.enummember.kpl"
+          ],
+          "event": [
+            "entity.name.type.exception.kpl"
+          ]
+        }
+      },
+      {
+        "language": "blitz-asm",
+        "scopes": {
+          "function": [
+            "entity.name.function.label.blitz-asm"
+          ],
+          "variable.readonly": [
+            "constant.other.blitz-asm",
+            "variable.other.constant.blitz-asm"
+          ]
+        }
+      }
+    ],
     "configuration": {
       "title": "KPL",
       "properties": {
@@ -73,6 +126,28 @@
           "type": "boolean",
           "default": true,
           "description": "Allow unsafe language constructs, as the compiler's -unsafe option does. Only used if the makefile next to a package does not settle it."
+        },
+        "kpl-linter.parameterNames": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show the name of the parameter in front of values such as 0, true, or null in KPL calls."
+        },
+        "kpl-linter.blitzOptions": {
+          "type": "string",
+          "default": "-g",
+          "scope": "resource",
+          "description": "The options that the run button starts the emulator, blitz, with. -g begins to run the program at once; without it, blitz waits for a command. For a program that waits for something to be typed, use both, as in -g -wait."
+        },
+        "kpl-linter.runtimeWarnings": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn about code that compiles but may fail when it runs, such as a mutex that stays locked or an object that is never created."
+        },
+        "kpl-linter.autoCloseBlocks": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "Insert the end of a block, such as endIf, when you press Enter after its first line."
         }
       }
     },
@@ -80,15 +155,207 @@
       "[blitz-asm]": {
         "editor.tabSize": 8,
         "editor.insertSpaces": false,
+        "editor.detectIndentation": false,
+        "editor.semanticHighlighting.enabled": true,
         "files.insertFinalNewline": true
       },
       "[kpl]": {
         "editor.tabSize": 2,
-        "editor.insertSpaces": true
+        "editor.insertSpaces": true,
+        "editor.semanticHighlighting.enabled": true,
+        "files.eol": "\n"
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "kpl-linter.run",
+        "title": "Build and Run in Blitz",
+        "category": "KPL",
+        "icon": "$(play)"
+      },
+      {
+        "command": "kpl-linter.runOther",
+        "title": "Choose Which Program to Run...",
+        "category": "KPL"
+      },
+      {
+        "command": "kpl-linter.switchSides",
+        "title": "Switch Between Header and Code",
+        "category": "KPL",
+        "icon": "$(arrow-swap)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "kpl-linter.switchSides",
+        "key": "alt+o",
+        "mac": "alt+cmd+o",
+        "when": "editorTextFocus && resourceScheme == file && editorLangId =~ /^(kpl|blitz-asm)$/"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "kpl-linter.switchSides",
+          "group": "navigation@1",
+          "when": "resourceScheme == file && resourceLangId == kpl"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "command": "kpl-linter.run",
+          "group": "navigation@1",
+          "when": "resourceScheme == file && isWorkspaceTrusted && resourceLangId =~ /^(kpl|blitz-asm)$/ && resourceDirname in kpl-linter.canRun"
+        },
+        {
+          "command": "kpl-linter.runOther",
+          "group": "navigation@2",
+          "when": "resourceScheme == file && isWorkspaceTrusted && resourceLangId =~ /^(kpl|blitz-asm)$/ && resourceDirname in kpl-linter.canRunOther"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kpl-linter.run",
+          "when": "editorLangId =~ /^(kpl|blitz-asm)$/"
+        },
+        {
+          "command": "kpl-linter.runOther",
+          "when": "editorLangId =~ /^(kpl|blitz-asm)$/"
+        },
+        {
+          "command": "kpl-linter.switchSides",
+          "when": "editorLangId =~ /^(kpl|blitz-asm)$/"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "blitz-make",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The target in the makefile."
+          },
+          "directory": {
+            "type": "string",
+            "description": "Where the makefile is, from the folder that is open. Can be left out if it is right in there."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "kpl",
+        "label": "KPL compiler",
+        "owner": "kpl",
+        "source": "kpl",
+        "fileLocation": [
+          "relative",
+          "${command:kpl-linter.taskDirectory}"
+        ],
+        "applyTo": "closedDocuments",
+        "severity": "error",
+        "pattern": {
+          "regexp": "^(.+\\.[kh]):(\\d+): \\*{5}  (?:[A-Z]+ )?ERROR(?: at|:) (.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
+      },
+      {
+        "name": "blitz-asm",
+        "label": "Blitz assembler",
+        "owner": "blitz-asm",
+        "source": "blitz",
+        "fileLocation": [
+          "relative",
+          "${command:kpl-linter.taskDirectory}"
+        ],
+        "applyTo": "closedDocuments",
+        "pattern": [
+          {
+            "regexp": "^(?:\\S*/)?asm\\s(?:.*\\s)?(\\S+\\.s)(?:\\s.*)?$",
+            "file": 1
+          },
+          {
+            "regexp": "^(Error|Warning) on line (\\d+): (.*)$",
+            "severity": 1,
+            "line": 2,
+            "message": 3,
+            "loop": true
+          }
+        ]
+      },
+      {
+        "name": "lddd",
+        "label": "Blitz linker",
+        "owner": "blitz-link",
+        "source": "blitz",
+        "fileLocation": [
+          "relative",
+          "${command:kpl-linter.taskDirectory}"
+        ],
+        "severity": "error",
+        "pattern": [
+          {
+            "regexp": "^BLITZ Linker Error: (?!The symbol|Symbol)(.*)$",
+            "message": 1
+          },
+          {
+            "regexp": "^\\S*make(?:\\[\\d+\\])?: \\*\\*\\* \\[(?:(.+):(\\d+): )?.*\\] Error \\d+",
+            "file": 1,
+            "line": 2
+          }
+        ]
+      },
+      {
+        "name": "lddd-symbol",
+        "label": "Blitz linker, about a symbol",
+        "owner": "blitz-link",
+        "source": "blitz",
+        "fileLocation": [
+          "relative",
+          "${command:kpl-linter.taskDirectory}"
+        ],
+        "severity": "error",
+        "pattern": [
+          {
+            "regexp": "^BLITZ Linker Error: (.* symbol .*)$",
+            "message": 1
+          },
+          {
+            "regexp": "^BLITZ Linker: \\d+ errors were detected!$"
+          },
+          {
+            "regexp": "^\\S*make(?:\\[\\d+\\])?: \\*\\*\\* \\[(?:(.+):(\\d+): )?.*\\] Error \\d+",
+            "file": 1,
+            "line": 2
+          }
+        ]
+      },
+      {
+        "name": "blitz-makefile",
+        "label": "Mistakes in a makefile",
+        "owner": "blitz-makefile",
+        "source": "make",
+        "fileLocation": [
+          "relative",
+          "${command:kpl-linter.taskDirectory}"
+        ],
+        "severity": "error",
+        "pattern": {
+          "regexp": "^((?:.*/)?(?:GNU)?[mM]akefile):(\\d+): \\*{3} (.+?)\\.?\\s+Stop\\.$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
+      }
+    ]
   },
-  "main": "./out/extension.js",
+  "main": "./out/main.js",
   "files": [
     "out/**/*.js",
     "assets",
@@ -117,8 +384,8 @@
     "typescript": "^7.1.2"
   },
   "activationEvents": [
-    "onLanguage:blitz-asm",
-    "onLanguage:kpl"
+    "onLanguage",
+    "onCommand:kpl-linter.taskDirectory"
   ],
   "overrides": {
     "@vscode/vsce": {

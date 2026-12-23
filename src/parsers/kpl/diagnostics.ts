@@ -1,5 +1,6 @@
 import { byteOrderMark } from "../shared/wording";
 import { Analysis, Span } from "./analysis";
+import type { KplFix } from "./changes";
 import { MethOrFunction } from "./compiler/ast";
 import { Report } from "./compiler/reporting";
 import { Op } from "./compiler/symbols";
@@ -9,7 +10,7 @@ import {
   Problem,
   withoutFollowOns,
 } from "./followOn";
-import { lexicalWording } from "./lexicalWording";
+import { lexicalFixes, lexicalWording } from "./lexicalWording";
 import { functionNames, typeNames } from "./program";
 import { sourceTokens } from "./sourceTokens";
 import { syntaxWording } from "./syntaxWording";
@@ -27,6 +28,14 @@ export interface KplDiagnostic {
   /** The name is never used; editors fade it. */
   readonly unnecessary: boolean;
   readonly related: readonly { span: Span; message: string }[];
+  /** What may help; unlike elsewhere, the edits are for the editor. */
+  readonly fixes: readonly KplFix[];
+  /** What the compiler said, unless this is only ours. */
+  readonly said?: string;
+  /** It is not about a mistake, but about how much is shown. */
+  readonly isNote?: boolean;
+  /** After an error like this one, the compiler does not check the rest. */
+  readonly hidesOthers: boolean;
 }
 
 interface Draft extends KplDiagnostic {
@@ -34,7 +43,14 @@ interface Draft extends KplDiagnostic {
   related: { span: Span; message: string }[];
 }
 
-const UNUSED = /^This variable was never used/;
+const PLAIN = {
+  unnecessary: false,
+  related: [],
+  fixes: [],
+  hidesOthers: false,
+};
+
+export const UNUSED = /^This variable was never used/;
 const ILLEGAL_BYTE =
   /^Illegal character 0x[89a-f][0-9a-f] (in string )?ignored$/;
 const ILLEGAL_IN_STRING = /^Illegal character \S+ in string ignored$/;
@@ -52,7 +68,15 @@ const IN_A_STATEMENT =
  * value of a constant is shown where the constant is used instead.  Those that
  * are only the result of an earlier error are left out.
  */
-export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
+export function diagnosticsOf(analysis: Analysis): readonly KplDiagnostic[] {
+  const found = cache.get(analysis) ?? findDiagnostics(analysis);
+  cache.set(analysis, found);
+  return found;
+}
+
+const cache = new WeakMap<Analysis, readonly KplDiagnostic[]>();
+
+function findDiagnostics(analysis: Analysis): KplDiagnostic[] {
   const { state } = analysis;
   const root = analysis.options.packageName;
   const printed = state.stoppedAt ?? state.reports.length;
@@ -91,13 +115,17 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   const drafts: Draft[] = [];
   for (const problem of withoutFollowOns(problems, analysis)) {
     const { report, details, span, repeats } = problem;
-    const { message, open } = wordingOf(problem, problems, analysis);
+    const { message, open, fixes } = wordingOf(problem, problems, analysis);
     const current: Draft = {
       span: firstLineOf(span, analysis),
       message,
       severity: "error",
       unnecessary: UNUSED.test(report.message),
       related: [],
+      fixes: (fixes ?? []).map((fix) => forEditor(fix, analysis)),
+      said: report.message,
+      isNote: report.kind === "tooMany",
+      hidesOthers: report.kind !== "error",
     };
     if (open) {
       const what = analysis.source(open.file)?.text.slice(open.start, open.end);
@@ -134,6 +162,15 @@ export function diagnosticsOf(analysis: Analysis): KplDiagnostic[] {
   }
   drafts.push(...packagesWithErrors(drafts, root, analysis));
   return drafts;
+}
+
+export function forEditor(fix: KplFix, analysis: Analysis): KplFix {
+  const edits = fix.edits.map((edit) => {
+    const { file, start, end } = edit;
+    const offsetOf = (at: number) => analysis.source(file)?.offsetOf(at) ?? at;
+    return { ...edit, start: offsetOf(start), end: offsetOf(end) };
+  });
+  return { ...fix, edits };
 }
 
 function isFollowUp(report: Report): boolean {
@@ -379,10 +416,16 @@ function wordingOf(
   problem: Problem,
   problems: readonly Problem[],
   analysis: Analysis
-): { message: string; open?: Span } {
+): { message: string; open?: Span; fixes?: readonly KplFix[] } {
   const { report, span } = problem;
   const { message, token } = report;
   const source = analysis.source(span.file);
+  const isFirst = !problems.some(
+    (other) =>
+      ["syntax", "lexical"].includes(other.report.kind) &&
+      other.span.file === span.file &&
+      other.span.start < span.start
+  );
   if (report.kind === "logic") {
     return {
       message: `The compiler stops here with an internal error: ${message}`,
@@ -396,26 +439,26 @@ function wordingOf(
     // In a string, the token starts at the quote and ends at the character.
     const at = token ? source?.offsetOf(token.end - 1) : undefined;
     const char = source?.text.codePointAt(at ?? 0) ?? 0;
-    return { message: lexicalWording(report, String.fromCodePoint(char)) };
+    const tokens = sourceTokens(analysis, span.file);
+    return {
+      message: lexicalWording(report, String.fromCodePoint(char)),
+      fixes: token && source && lexicalFixes(report, tokens, source, isFirst),
+    };
   } else if (report.kind === "error") {
-    return { message: typeWording(problem, analysis) };
+    const { message: said, fixes } = typeWording(problem, analysis);
+    return { message: said, fixes };
   }
   const state = asSeenFrom(span.file, analysis.state);
   const wording = syntaxWording(report, {
     source: sourceTokens(analysis, span.file),
-    isFirst: !problems.some(
-      (other) =>
-        ["syntax", "lexical"].includes(other.report.kind) &&
-        other.span.file === span.file &&
-        other.span.start < span.start
-    ),
+    isFirst,
     types: new Set(typeNames(state)),
     functions: new Set(functionNames(state)),
     operators: operatorNames(state),
   });
-  const { open } = wording;
+  const { open, message: said, fixes } = wording;
   return {
-    message: wording.message,
+    ...{ message: said, fixes },
     open: open &&
       source && {
         file: span.file,
@@ -426,38 +469,41 @@ function wordingOf(
 }
 
 function carriageReturns(file: string, analysis: Analysis): Draft {
-  const end = analysis.source(file)?.text.indexOf("\r\n") ?? 0;
+  const text = analysis.source(file)?.text ?? "";
+  const edits = Array.from(text.matchAll(/\r(?=\n)/g), ({ index: start }) => ({
+    ...{ file, start, end: start + 1, text: "" },
+  }));
   return {
-    span: { file, start: 0, end },
+    ...PLAIN,
+    span: { file, start: 0, end: edits[0].start },
+    fixes: [
+      { title: "Change the line ends to LF", edits, isForLineEnds: true },
+    ],
     message:
       "This file has CRLF line endings.  The compiler reports 'Illegal " +
       "character 0x0d ignored' for every line; change them to LF",
     severity: "error",
-    unnecessary: false,
-    related: [],
   };
 }
 
 function byteOrderMarkIn(file: string): Draft {
   return {
+    ...PLAIN,
     span: { file, start: 0, end: 1 },
     message: byteOrderMark("compiler"),
     severity: "error",
-    unnecessary: false,
-    related: [],
   };
 }
 
 /** So that the package does not look correct. */
 function notFullyChecked(file: string): Draft {
   return {
+    ...PLAIN,
     span: { file, start: 0, end: 0 },
     message:
       "This package could not be checked completely, so it may have errors " +
       "that are not shown here.  Code that is nested very deeply can cause this",
     severity: "error",
-    unnecessary: false,
-    related: [],
   };
 }
 
@@ -497,10 +543,10 @@ function packagesWithErrors(
           ? `${file} has errors, which the compiler reports`
           : `'${uses.id}' needs ${file}, which has errors; the compiler reports them`;
       result.push({
+        ...PLAIN,
         span,
         message: `${hasErrors} when compiling this package`,
         severity: "warning",
-        unnecessary: false,
         related: [{ span: first.span, message: first.message }],
       });
     }

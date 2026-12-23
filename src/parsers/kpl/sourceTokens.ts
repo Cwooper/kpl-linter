@@ -1,9 +1,13 @@
 import type { Analysis } from "./analysis";
-import { Token, tokenize } from "./compiler/lexer";
+import { initScanner, Token, tokenize, tokenType } from "./compiler/lexer";
+import { resetState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
 
 /** What ends each thing that has an end, and how it is written. */
-const ENDS = new Map<Op, { end: Op; opener: string; closer: string }>([
+export const ENDS: ReadonlyMap<
+  Op,
+  { end: Op; opener: string; closer: string }
+> = new Map<Op, { end: Op; opener: string; closer: string }>([
   [Op.IF, { end: Op.END_IF, opener: "if", closer: "endIf" }],
   [Op.WHILE, { end: Op.END_WHILE, opener: "while", closer: "endWhile" }],
   [Op.FOR, { end: Op.END_FOR, opener: "for", closer: "endFor" }],
@@ -36,7 +40,11 @@ export const OPENERS = new Map(
 const BEFORE_FUNCTION_TYPE = new Set([Op.TO, Op.OF, Op.COLON, Op.RETURNS]);
 
 /** What cannot be inside of a routine, besides the next one. */
-const AFTER_ROUTINES = new Set([Op.BEHAVIOR, Op.END_BEHAVIOR, Op.END_CODE]);
+export const AFTER_ROUTINES: ReadonlySet<Op> = new Set([
+  Op.BEHAVIOR,
+  Op.END_BEHAVIOR,
+  Op.END_CODE,
+]);
 
 export interface Block {
   /** Such as the "if". */
@@ -47,6 +55,8 @@ export interface Block {
   readonly at: number;
   /** The block around it. */
   readonly outer: Block | undefined;
+  /** The place of the token that ends it, if there is one. */
+  end?: number;
 }
 
 /** A function or method, but not a closure. */
@@ -81,15 +91,46 @@ export class SourceTokens {
   constructor(
     readonly file: string,
     readonly text: string,
-    private readonly functionTypes?: ReadonlySet<number>
+    private readonly functionTypes?: ReadonlySet<number>,
+    /** The bytes of the file, if "text" is not all that is written there. */
+    private readonly bytes = text
   ) {
     this.tokens = tokenize(file, text);
   }
 
   /** The place in "tokens" of a token of the compiler; EOF is past the end. */
   indexOf(token: Token): number {
-    const i = this.tokens.findIndex((t) => t.start >= token.start);
-    return i < 0 || token.type === Op.EOF ? this.tokens.length : i;
+    return token.type === Op.EOF
+      ? this.tokens.length
+      : this.firstFrom(token.start);
+  }
+
+  /**
+   * The places of the token that starts at or before an offset in the text and
+   * goes on after it, and of the one that ends there; -1 if there is none.
+   */
+  around(offset: number): { inside: number; before: number } {
+    const i = this.tokens.findIndex(({ end }) => end > offset);
+    const next = i < 0 ? this.tokens.length : i;
+    return {
+      inside: this.tokens[next]?.start <= offset ? next : -1,
+      before: this.tokens[next - 1]?.end === offset ? next - 1 : -1,
+    };
+  }
+
+  /** The first token at or after an offset. */
+  firstFrom(offset: number): number {
+    let low = 0;
+    let high = this.tokens.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (this.tokens[middle].start < offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
   }
 
   type(i: number): Op {
@@ -100,6 +141,19 @@ export class SourceTokens {
   textAt(i: number): string {
     const token = this.tokens[i];
     return token ? this.text.slice(token.start, token.end) : "";
+  }
+
+  /** From one token to another with all characters, for use in an edit. */
+  written(from: number, to: number): string {
+    const { start } = this.tokens[from];
+    const bytes = this.bytes.slice(start, this.tokens[to].end);
+    return Buffer.from(bytes, "latin1").toString("utf8");
+  }
+
+  /** What is between a token, or the end of the file, and the one before. */
+  spaceBefore(i: number): string {
+    const start = this.tokens[i - 1]?.end ?? 0;
+    return this.text.slice(start, this.tokens[i]?.start);
   }
 
   /** Whether a line ends between the token and the one before it. */
@@ -143,6 +197,36 @@ export class SourceTokens {
     return this.blocks[Math.min(before, this.tokens.length)];
   }
 
+  /**
+   * Whether the end of a block is missing.  One that is further out than its
+   * start belongs to a block around it, which then has none.
+   */
+  lacksEnd({ at, end, closer, outer }: Block): boolean {
+    if (end === undefined) {
+      return true;
+    }
+    let other = outer;
+    while (other && (other.closer !== closer || other.end !== undefined)) {
+      other = other.outer;
+    }
+    return (
+      !!other &&
+      this.startsLine(end) &&
+      this.indentAt(end) < this.indentAt(this.lineStart(at))
+    );
+  }
+
+  /** The column of the first token on a line. */
+  private indentAt(i: number): number {
+    const { start } = this.tokens[i];
+    const lineStart = this.text.lastIndexOf("\n", start - 1) + 1;
+    let column = 0;
+    for (let at = lineStart; at < start; at++) {
+      column += this.text[at] === "\t" ? 8 - (column % 8) : 1;
+    }
+    return column;
+  }
+
   private findBlocks(): (Block | undefined)[] {
     const blocks: (Block | undefined)[] = [undefined];
     let open: Block | undefined;
@@ -175,6 +259,9 @@ export class SourceTokens {
         let ended: Op | undefined;
         while (open && ended !== type) {
           ended = count(open, -1);
+          if (ended === type) {
+            open.end = at;
+          }
           open = open.outer;
         }
       }
@@ -288,6 +375,16 @@ export class SourceTokens {
   }
 }
 
+/**
+ * Whether the text of a ".h" file is KPL, not C.  This scans no further than
+ * the first few tokens.
+ */
+export function isKplHeader(name: string, text: string): boolean {
+  resetState();
+  initScanner(name, text);
+  return tokenType() === Op.HEADER;
+}
+
 const cache = new WeakMap<Analysis, Map<string, SourceTokens>>();
 
 export function sourceTokens(analysis: Analysis, file: string): SourceTokens {
@@ -295,10 +392,11 @@ export function sourceTokens(analysis: Analysis, file: string): SourceTokens {
   cache.set(analysis, files);
   let tokens = files.get(file);
   if (!tokens) {
-    const bytes = analysis.state.files.find((f) => f.name === file)?.bytes;
+    const bytes =
+      analysis.state.files.find((f) => f.name === file)?.bytes ?? "";
     // The compiler ignores each byte of a character that is not ASCII.
-    const text = (bytes ?? "").replace(/[\x80-\xff]/g, " ");
-    tokens = new SourceTokens(file, text);
+    const text = bytes.replace(/[\x80-\xff]/g, " ");
+    tokens = new SourceTokens(file, text, undefined, bytes);
     files.set(file, tokens);
   }
   return tokens;

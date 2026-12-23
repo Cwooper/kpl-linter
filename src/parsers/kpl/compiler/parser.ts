@@ -1081,6 +1081,7 @@ export function parseMethod(): Method {
   meth.positionAt(methodProto);
   meth.kind = methodProto.kind;
   meth.selector = methodProto.selector;
+  meth.wordTokns = methodProto.wordTokns;
   meth.parmList = methodProto.parmList;
   meth.retType = methodProto.retType;
   if (tokenType() === Op.METHOD) {
@@ -1195,6 +1196,7 @@ export function parseMethodProto(): MethodProto {
   } else if (tokenType() === Op.ID && token2Type() === Op.COLON) {
     methodProto = new MethodProto();
     methodProto.kind = Op.KEYWORD;
+    methodProto.wordTokns.push(g.token);
     let newSelector: string = (g.token.value as string) + ":";
     scan();
     scan();
@@ -1211,6 +1213,7 @@ export function parseMethodProto(): MethodProto {
         break;
       }
       newSelector = ((newSelector + g.token.value) as string) + ":";
+      methodProto.wordTokns.push(g.token);
       scan();
       scan();
       mustHave(
@@ -1690,6 +1693,7 @@ export function parseRenamings(): Renaming {
       scan();
       mustHave(Op.TO, "Expecting 'to' in Renaming 'xxx to yyy'");
       renaming.to = mustHaveID("Expecting ID2 in Renaming 'ID1 to ID2'");
+      renaming.toTokn = g.tokenMinusOne;
     } else {
       syntaxError("Expecting 'ID' in next renaming 'xxx to yyy'");
       scan();
@@ -2343,6 +2347,7 @@ export function parseExpr1(errorMsg: string): Expression {
   const sendExpr = new SendExpr();
   let newSelector: string = (g.token.value as string) + ":";
   sendExpr.kind = Op.KEYWORD;
+  sendExpr.wordTokns.push(g.token);
   scan();
   scan();
   sendExpr.receiver = a;
@@ -2356,6 +2361,7 @@ export function parseExpr1(errorMsg: string): Expression {
       return sendExpr;
     }
     newSelector = ((newSelector + g.token.value) as string) + ":";
+    sendExpr.wordTokns.push(g.token);
     arg = new Argument();
     scan();
     scan();
@@ -3382,6 +3388,7 @@ export function parseConstDecls(): ConstDecl {
     last = constDecl;
     mustHave(Op.EQUAL, "Expecting '= Expr' in const decl");
     constDecl.expr = parseExpr("In constant initializing expression");
+    constDecl.endTokn = g.tokenMinusOne;
   }
   return first;
 }
@@ -3398,6 +3405,7 @@ export function parseEnums(): ConstDecl {
   let first: ConstDecl = (last = NULL);
   scan();
   let constDecl = new ConstDecl();
+  constDecl.isEnum = true;
   constDecl.id = mustHaveID("Expecting ID after 'ENUM'");
 
   // Without an expression the first value is 1.
@@ -3405,6 +3413,7 @@ export function parseEnums(): ConstDecl {
   if (tokenType() === Op.EQUAL) {
     scan();
     constDecl.expr = parseExpr("In initializing expression after 'ENUM ID ='");
+    constDecl.endTokn = g.tokenMinusOne;
     gotInitializer = 1;
   } else {
     const intConst = new IntConst();
@@ -3417,6 +3426,7 @@ export function parseEnums(): ConstDecl {
   while (tokenType() === Op.COMMA) {
     scan();
     constDecl = new ConstDecl();
+    constDecl.isEnum = true;
     constDecl.id = mustHaveID("Expecting next ID in 'enum ID, ID, ...'");
     if (tokenType() === Op.EQUAL) {
       syntaxError(

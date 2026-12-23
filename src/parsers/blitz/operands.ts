@@ -64,6 +64,12 @@ export function nextElements(
   return [...found];
 }
 
+/** The forms that the first operands of an operation can still become. */
+export function formsAfter(shape: Shape, written: readonly Token[]): string[] {
+  const forms: readonly string[] = FORMS[shape];
+  return forms.filter((_, i) => nextInForm(ELEMENTS.get(shape)![i], written));
+}
+
 /** Undefined if what is there is of another form. */
 function nextInForm(
   form: readonly Element[],

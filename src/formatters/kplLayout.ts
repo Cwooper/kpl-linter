@@ -5,6 +5,7 @@ import {
   OPENERS,
   SourceTokens,
 } from "../parsers/kpl/sourceTokens";
+import type { IsSelected } from "./edits";
 import { isInfix, spacesBefore } from "./kplSpacing";
 
 /** A KPL file without syntax errors, and what only its parser can tell. */
@@ -22,11 +23,21 @@ export interface FormatOptions {
   readonly insertSpaces: boolean;
 }
 
+/** What can be special about a layout. */
+export interface LayoutRequest {
+  /** Lines that are not inside of this stay as they are. */
+  readonly isSelected?: IsSelected;
+  /** Whether only the start of a line changes, and not the spaces in it. */
+  readonly keepsSpaces?: boolean;
+  /** Where lines start that are new, in the order of the text. */
+  readonly newLines?: readonly number[];
+}
+
 /** How much further in the rest of a statement goes, in levels. */
 const CONTINUATION = 2;
 
 /** The KPL sources that have tabs were written with tabs of this width. */
-const OLD_TAB_WIDTH = 8;
+export const OLD_TAB_WIDTH = 8;
 
 /** The lists of declarations, which have no end of their own. */
 const SECTIONS = new Set([
@@ -41,9 +52,12 @@ const DECLARATIONS = new Set([
 ]);
 
 /** Blocks that hold declarations; the others hold statements. */
-const HOLDS_DECLARATIONS = new Set([
+export const HOLDS_DECLARATIONS = new Set([
   ...[Op.RECORD, Op.CLASS, Op.INTERFACE, Op.BEHAVIOR],
 ]);
+
+/** Statements that nothing in the same "case" can follow. */
+const EXITS = new Set([Op.BREAK, Op.CONTINUE, Op.RETURN, Op.THROW]);
 
 /** The parts of a block that line up with its start, besides its end. */
 const LEVEL_WITH_BLOCK = new Set([Op.ELSE, Op.ELSE_IF, Op.CATCH]);
@@ -75,6 +89,14 @@ const CONTINUES = new Set([
 const OPENING = new Set([Op.L_PAREN, Op.L_BRACK, Op.L_BRACE]);
 const CLOSING = new Set([Op.R_PAREN, Op.R_BRACK, Op.R_BRACE]);
 
+/** Blocks that have the same indentation in any style. */
+const KINDS = new Map([
+  ...[Op.IF, Op.WHILE, Op.FOR, Op.DO, Op.TRY].map(
+    (op) => [op, "statement"] as const
+  ),
+  ...[Op.FUNCTION, Op.METHOD].map((op) => [op, "routine"] as const),
+]);
+
 /** A token or a comment. */
 export interface Piece {
   readonly start: number;
@@ -98,7 +120,9 @@ interface Group {
   readonly pieces: readonly Piece[];
   /** The smallest one that belongs in front of a piece. */
   readonly gap: number;
+  /** Known from the start if one of them cannot move. */
   newColumn?: number;
+  readonly isFixed: boolean;
 }
 
 /** The white space that a line starts with. */
@@ -111,20 +135,39 @@ interface Margin {
 export interface Line {
   readonly pieces: Piece[];
   readonly above: Line | undefined;
+  /** The place among the lines. */
+  readonly index: number;
+  /** Whether it stays as it is, since it is not selected. */
+  isFixed: boolean;
   /** How many line breaks there are between it and the line above. */
   readonly breaks: number;
   /** The line that the statement or declaration on this line starts on. */
   statement: Line;
+  /** Whether it is a later line of a statement or declaration. */
+  isRest?: boolean;
+  /** Whether that is certain even if the program is not finished. */
+  isSurelyRest?: boolean;
   place: Place;
   /** The pieces by where they start, up to one that spans lines. */
   byColumn?: ReadonlyMap<number, Piece>;
 }
 
 /** Where a line starts: so far from a piece, a line, or a block's start. */
-type Place =
-  | { readonly under: Piece; readonly by: number }
-  | { readonly from: Line | undefined; readonly by: number }
-  | { readonly inside: Block; readonly by: number };
+type Place = (
+  | { readonly under: Piece }
+  | { readonly from: Line | undefined }
+  | { readonly inside: Block }
+) & {
+  readonly by: number;
+  /**
+   * What it is, such as "routine end", and then what else is as far in if there
+   * is none.  Lines that cannot move show how far that is in their style.
+   */
+  readonly like?: readonly string[];
+};
+
+/** What a line is in the block around it. */
+type Role = "body" | "intro" | "list" | "part" | "case" | "end";
 
 const OUTERMOST: Place = { from: undefined, by: 0 };
 
@@ -155,14 +198,22 @@ export class Layout {
   private labelDepth: number | undefined;
   /** What has to wait for the places of all the code. */
   private readonly placeComments: (() => void)[] = [];
+  /** Lines that cannot move, by what they are like and also by their block. */
+  private examples: ReadonlyMap<string, readonly Line[]> | undefined;
+  /** By where the new lines start. */
+  private readonly newLines = new Map<number, Line>();
 
   constructor(
     private readonly program: Program,
-    private readonly options: FormatOptions
+    private readonly options: FormatOptions,
+    private readonly request: LayoutRequest = {}
   ) {
     this.source = program.source;
     this.tabWidth = options.insertSpaces ? OLD_TAB_WIDTH : options.tabSize;
     this.findLines();
+    if (request.isSelected) {
+      this.fixLines(request.isSelected);
+    }
     this.placeLines();
     this.findGroups();
     this.placeComments.forEach((step) => step());
@@ -181,6 +232,28 @@ export class Layout {
       }
     }
     return column;
+  }
+
+  /** The line that a token is on; undefined for the end of the file. */
+  lineOf(token: number): Line | undefined {
+    return this.pieceOf[token]?.line;
+  }
+
+  /** Where code on one of the new lines would start. */
+  columnOfNewLine(start: number): number {
+    const line = this.newLines.get(start);
+    return line ? this.resolve(line.place, line) : 0;
+  }
+
+  /** Whether a statement or declaration goes on there. */
+  isRest(newLine: number): boolean {
+    return !!this.newLines.get(newLine)?.isRest;
+  }
+
+  /** Where a line would start that ends a block. */
+  columnOfEnd(block: Block): number {
+    const { line } = this.pieceOf[block.at];
+    return this.resolve(this.inside(block, 0, "end"), line);
   }
 
   /** The number of spaces between a piece and the one before it. */
@@ -222,13 +295,15 @@ export class Layout {
     }
     return group.newColumn === undefined
       ? group.pieces.map((p) => p.previous as Piece)
-      : [];
+      : [previous];
   }
 
   private columnFromBasis(piece: Piece): number {
     const { line, previous, group } = piece;
     if (!previous) {
-      return this.resolve(line.place);
+      return this.resolve(line.place, line);
+    } else if (this.request.keepsSpaces) {
+      return this.endOfPrevious(piece) + gapOf(piece);
     } else if (!group) {
       return this.endOfPrevious(piece) + this.usualGap(piece);
     }
@@ -247,7 +322,13 @@ export class Layout {
       }
       group.newColumn = column;
     }
-    return group.newColumn;
+    return group.isFixed
+      ? Math.max(
+          group.newColumn,
+          this.endOfPrevious(piece) +
+            (isTrailing(piece) ? 1 : this.usualGap(piece))
+        )
+      : group.newColumn;
   }
 
   private endOfPrevious({ previous }: Piece): number {
@@ -297,9 +378,55 @@ export class Layout {
     return isTrailing(piece) ? Math.max(gapOf(piece), 1) : gapOf(piece);
   }
 
-  private resolve(place: Place): number {
+  /** The column for a place; the line only tells which others are close. */
+  private resolve(place: Place, { index }: Line): number {
     const start = this.startOf(place);
-    return (start ? this.columnOf(start) : 0) + place.by;
+    const column = start ? this.columnOf(start) : 0;
+    const indent = this.usualIndent(place, index, start, column);
+    return column + (indent ?? place.by);
+  }
+
+  /** How far in lines like this one are, among those that cannot move. */
+  private usualIndent(
+    { like = [], by }: Place,
+    index: number,
+    start: Piece | undefined,
+    column: number
+  ): number | undefined {
+    const examples = (this.examples ??= this.findExamples());
+    for (const kind of examples.size ? like : []) {
+      for (const key of [keyOf(kind, start), kind]) {
+        const line = nearest(examples.get(key) ?? [], index);
+        if (line) {
+          const base = key === kind ? this.startOf(line.place) : start;
+          const indent =
+            line.pieces[0].column -
+            (key === kind ? base?.column ?? 0 : column);
+          if (indent > 0 || (indent === 0 && (by === 0 || !base))) {
+            return indent;
+          }
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private findExamples(): ReadonlyMap<string, readonly Line[]> {
+    const examples = new Map<string, Line[]>();
+    for (const line of this.lines) {
+      const { isFixed, place } = line;
+      const kind = place.like?.[0];
+      if (isFixed && kind) {
+        const start = this.startOf(place);
+        const isWhole = !start || start.line.isFixed;
+        for (const key of [keyOf(kind, start), ...(isWhole ? [kind] : [])]) {
+          const lines = examples.get(key) ?? [];
+          lines.push(line);
+          examples.set(key, lines);
+        }
+      }
+    }
+    return examples;
   }
 
   /** What a place is measured from; undefined for the margin. */
@@ -328,6 +455,7 @@ export class Layout {
       if (!line || breaks > 0) {
         line = {
           ...{ pieces: [], above: line, breaks, place: OUTERMOST },
+          ...{ index: this.lines.length, isFixed: false },
         } as unknown as Line;
         line.statement = line;
         this.lines.push(line);
@@ -355,6 +483,19 @@ export class Layout {
     }
   }
 
+  private fixLines(isSelected: IsSelected): void {
+    for (const line of this.lines) {
+      const { pieces } = line;
+      line.isFixed = !isSelected(
+        pieces[0].start,
+        pieces[pieces.length - 1].end
+      );
+      if (line.isFixed) {
+        pieces.forEach((piece) => (piece.newColumn = piece.column));
+      }
+    }
+  }
+
   private spansLines(piece: Piece): boolean {
     return this.textOf(piece).includes("\n");
   }
@@ -376,7 +517,11 @@ export class Layout {
     let comments = new Map<number, Piece[]>();
     const align = (pieces: readonly Piece[], usualGap: number) => {
       const least = pieces.reduce((n, p) => Math.min(n, gapOf(p)), Infinity);
-      const group = { pieces, gap: Math.max(usualGap, least) };
+      const isFixed = pieces.some(({ line }) => line.isFixed);
+      const group: Group = {
+        ...{ pieces, gap: Math.max(usualGap, least), isFixed },
+        newColumn: isFixed ? pieces[0].column : undefined,
+      };
       pieces.forEach((piece) => (piece.group = group));
     };
     const endParagraph = () => {
@@ -453,8 +598,15 @@ export class Layout {
   }
 
   private placeLines(): void {
+    const newLines = [...(this.request.newLines ?? [])];
     let comments: Line[] = [];
     let at = 0;
+    const placeNewLines = (end: number, next: number) => {
+      while (newLines.length && newLines[0] <= end) {
+        const start = newLines.shift() as number;
+        this.newLines.set(start, this.newLine(start, next));
+      }
+    };
     for (const line of this.lines) {
       const first = line.pieces.find(({ token }) => token !== undefined)?.token;
       if (first === undefined) {
@@ -464,13 +616,17 @@ export class Layout {
       for (; at < first; at++) {
         this.pass(at);
       }
-      const placeOf = this.placeOfComments(first, line);
+      placeNewLines(line.pieces[0].start, first);
+      const intro = this.placeOfIntro(first);
+      const placeOf = this.placeOfComments(first, line, intro);
       line.statement = this.openerOf(first)?.line.statement ?? line;
       line.place = this.placeOf(first, line);
       comments.forEach((comment) => {
         const under = this.placeUnderComment(comment);
         if (under) {
           comment.place = under;
+        } else if (comment.isFixed) {
+          comment.place = intro ?? comment.place;
         } else {
           this.placeComments.push(() => {
             comment.place = placeOf(comment.pieces[0].column);
@@ -482,6 +638,62 @@ export class Layout {
     comments.forEach((comment) => {
       comment.place = this.placeUnderComment(comment) ?? OUTERMOST;
     });
+    if (newLines.length) {
+      for (; at < this.source.tokens.length; at++) {
+        this.pass(at);
+      }
+      placeNewLines(Infinity, at);
+    }
+  }
+
+  /** A line without anything on it, in front of a token. */
+  private newLine(start: number, next: number): Line {
+    const { source } = this;
+    const above = this.pieceOf[next - 1]?.line;
+    const { length } = source.text.slice(start).match(/^[ \t]*/)?.[0] ?? "";
+    const line = {
+      ...{ pieces: [], above, place: OUTERMOST, isFixed: false },
+      index: (above?.index ?? -1) + 1,
+    } as unknown as Line;
+    line.pieces.push({
+      column: this.advance(0, start, start + length),
+    } as Piece);
+    line.statement = line;
+    line.place = this.placeOfNew(line, start, next);
+    return line;
+  }
+
+  private placeOfNew(line: Line, start: number, next: number): Place {
+    const { source } = this;
+    const last = source.type(next - 1);
+    const block = source.innermostBlock(next);
+    const bracket = this.brackets[this.brackets.length - 1] ?? -1;
+    if (!next || FILE_ENDS.has(last)) {
+      return OUTERMOST;
+    } else if (bracket > (block?.at ?? -1)) {
+      return this.placeOfRest(line, next, bracket);
+    } else if (UNFINISHED.has(last) && next - 1 !== this.lastLabel) {
+      return this.placeOfRest(line, next);
+    }
+    const above = this.pieceOf[next - 1].line.statement;
+    const isIn = (place: number) => this.pieceOf[place]?.line === above;
+    if (block?.token.type === Op.SWITCH) {
+      const word = above.pieces.find(({ token }) => token !== undefined);
+      if (isIn(block.at) || EXITS.has(source.type(word?.token ?? -1))) {
+        return this.inside(block, 1, "case");
+      }
+    }
+    const section = this.sections.get(block?.at ?? -1) ?? -1;
+    const isRoutine = block && KINDS.get(block.token.type) === "routine";
+    const isBelowBlank = /\n[ \t]*\n$/.test(source.text.slice(0, start));
+    const isDone =
+      // More of these would be behind a comma.
+      [Op.USES, Op.ENUM].includes(source.type(section)) ||
+      // Most routines have one line of variables if that is behind the "var".
+      (isIn(section) && (isRoutine || isBelowBlank));
+    return isDone && section !== next - 1
+      ? this.inside(block, 1, "body")
+      : this.placeOfNext(block);
   }
 
   /** The start of the block that a token such as "endRecord" ends. */
@@ -538,12 +750,14 @@ export class Layout {
     const { source } = this;
     const type = source.type(i);
     const block = source.innermostBlock(i);
-    if (FILE_STARTS.has(type) || FILE_ENDS.has(type)) {
+    if (i === 0 || FILE_STARTS.has(type) || FILE_ENDS.has(type)) {
       return OUTERMOST;
-    } else if (OPENERS.has(type) || LEVEL_WITH_BLOCK.has(type)) {
-      return this.inside(block, 0);
+    } else if (OPENERS.has(type)) {
+      return this.inside(block, 0, "end");
+    } else if (LEVEL_WITH_BLOCK.has(type)) {
+      return this.inside(block, 0, "part");
     } else if (type === Op.CASE || type === Op.DEFAULT) {
-      return this.inside(block, 1);
+      return this.inside(block, 1, "case");
     }
     const bracket = this.brackets[this.brackets.length - 1] ?? -1;
     if (bracket > (block?.at ?? -1)) {
@@ -551,7 +765,7 @@ export class Layout {
     } else if (this.continues(i, block)) {
       return this.placeOfRest(line, i);
     } else if (SECTIONS.has(type) || (DECLARATIONS.has(type) && !block)) {
-      return this.inside(block, 1);
+      return this.inside(block, 1, "list");
     }
     const isListed =
       !block ||
@@ -571,19 +785,31 @@ export class Layout {
   private placeOfNext(block: Block | undefined): Place {
     const section = this.sections.get(block?.at ?? -1);
     if (section === undefined) {
-      return this.inside(block, block?.token.type === Op.SWITCH ? 2 : 1);
+      const levels = block?.token.type === Op.SWITCH ? 2 : 1;
+      return this.inside(block, levels, "body");
     }
     const { line } = this.pieceOf[section];
     const item = this.pieceOf[section + 1];
     return item?.line === line
       ? { under: item, by: 0 }
-      : { from: line, by: this.options.tabSize };
+      : {
+          ...{ from: line, by: this.options.tabSize },
+          like: ["item"],
+        };
   }
 
   /** Some levels further in than the start of a block. */
-  private inside(block: Block | undefined, levels: number): Place {
+  private inside(block: Block | undefined, levels: number, role: Role): Place {
     const by = levels * this.options.tabSize;
-    return block ? { inside: block, by } : { from: undefined, by };
+    if (!block) {
+      return { from: undefined, by, like: levels ? ["file"] : [] };
+    }
+    const { type } = block.token;
+    const kind = KINDS.get(type) ?? type;
+    // Many KPL sources have the "var" of a function further out than its code.
+    const roles =
+      role === "list" || role === "intro" ? [role, "body"] : [role];
+    return { inside: block, by, like: roles.map((r) => `${kind} ${r}`) };
   }
 
   /** Whether a token at the start of a line goes on with the line before. */
@@ -624,6 +850,9 @@ export class Layout {
     const { source } = this;
     const { statement } = this.pieceOf[bracket ?? i - 1].line;
     line.statement = statement;
+    line.isRest = true;
+    line.isSurelyRest =
+      bracket !== undefined || UNFINISHED.has(source.type(i - 1));
     if (source.type(i - 1) === Op.COMMA && bracket === undefined) {
       const first = this.firstOfList(statement, i);
       if (first) {
@@ -654,11 +883,12 @@ export class Layout {
         (p.token === undefined || !isOperator(p.token) || isOperator(i))
     );
     const by = column - statement.pieces[0].column;
+    const isNew = line.pieces[0].line !== line;
     if (under) {
       return { under, by: 0 };
     } else if (by > 0) {
       return { from: statement, by };
-    } else if (CLOSING.has(source.type(i))) {
+    } else if (CLOSING.has(source.type(i)) && !isNew) {
       return { from: statement, by: 0 };
     } else if (inBracket?.line === statement && !inBracket.isAfterBreak) {
       return { under: inBracket, by: 0 };
@@ -683,6 +913,17 @@ export class Layout {
     );
   }
 
+  /** For the comments between the first line of a routine and its first code. */
+  private placeOfIntro(next: number): Place | undefined {
+    const block = this.source.innermostBlock(next);
+    const isFirst =
+      block &&
+      KINDS.get(block.token.type) === "routine" &&
+      this.pieceOf[next - 1].line.statement ===
+        this.pieceOf[block.at].line.statement;
+    return isFirst ? this.inside(block, 1, "intro") : undefined;
+  }
+
   /**
    * Comments on lines of their own go with the code below them.  At the end of
    * a block or a list they can also belong to the code above, and do if they
@@ -693,7 +934,8 @@ export class Layout {
    */
   private placeOfComments(
     next: number,
-    below: Line
+    below: Line,
+    intro: Place | undefined
   ): (column: number) => Place {
     const { source } = this;
     const type = source.type(next);
@@ -708,12 +950,13 @@ export class Layout {
       if (column === 0 && beside?.pieces[0].column && indentOf(beside)) {
         return OUTERMOST;
       }
-      const outer = isEnd ? this.inside(block, 1) : below.place;
-      const level = this.resolve(inner);
+      const outer =
+        intro ?? (isEnd ? this.inside(block, 1, "body") : below.place);
+      const level = this.resolve(inner, below);
       if (
         !above ||
         (!isEnd && below.statement !== below) ||
-        level <= this.resolve(outer) ||
+        level <= this.resolve(outer, below) ||
         FILE_STARTS.has(type)
       ) {
         return outer;
@@ -752,6 +995,26 @@ export class Layout {
   private textOf({ start, end }: Piece): string {
     return this.source.text.slice(start, end);
   }
+}
+
+/** For the lines of only one block or list. */
+function keyOf(kind: string, start: Piece | undefined): string {
+  return `${kind} at ${start?.start}`;
+}
+
+/** The last line at or before a place among the lines, or else the first. */
+function nearest(lines: readonly Line[], index: number): Line | undefined {
+  let low = 0;
+  let high = lines.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (lines[middle].index <= index) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return lines[Math.max(low - 1, 0)];
 }
 
 function isUnder(place: Place): boolean {

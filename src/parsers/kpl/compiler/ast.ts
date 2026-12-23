@@ -24,7 +24,10 @@ import { NULL, Op } from "./symbols";
 export class AstNode {
   /** Where the node is reported; for declarations and uses, the name. */
   tokn: Token;
-  /** Last token of a construct with a body.  Not in the C++; may be NULL. */
+  /**
+   * Last token of a construct with a body, or of the value of a constant.  Not
+   * in the C++; may be NULL.
+   */
   endTokn: Token = NULL;
   /**
    * For the value of a constant that was put in place of its name: where the
@@ -127,6 +130,8 @@ export class Renaming extends AstNode {
   from: string = NULL;
   /** e.g., "superFoo" or "^++" */
   to: string = NULL;
+  /** Where "to" is, or NULL after a syntax error.  Not in the C++. */
+  toTokn: Token = NULL;
   constructor() {
     super(Op.RENAMING);
   }
@@ -243,6 +248,8 @@ export class ConstDecl extends AstNode {
   expr: Expression = NULL;
   /** 1=from the code file, 0=from the header file */
   isPrivate: number = 0;
+  /** Whether "enum" declares it.  Not in the C++. */
+  isEnum: boolean = false;
   constructor() {
     super(Op.CONST_DECL);
   }
@@ -284,6 +291,8 @@ export class MethodProto extends AstNode {
   kind: number = Op.EOF;
   /** e.g., "foo", "+", "at:put:" */
   selector: string = NULL;
+  /** Of a KEYWORD, where each of its words is.  Not in the C++. */
+  wordTokns: Token[] = [];
   parmList: Parameter = NULL;
   /** Never NULL. */
   retType: Type = NULL;
@@ -340,6 +349,8 @@ export class Method extends MethOrFunction {
   kind: number = 0;
   /** e.g., "foo", "+", "at:put:" */
   selector: string = NULL;
+  /** Of a KEYWORD, where each of its words is.  Not in the C++. */
+  wordTokns: Token[] = [];
   /** NULL only after an error. */
   myMethodProto: MethodProto = NULL;
   myClass: ClassDef = NULL;
@@ -773,6 +784,8 @@ export class CallExpr extends Expression {
 export class SendExpr extends Expression {
   /** e.g., "meth", "+", "at:put:" */
   selector: string = NULL;
+  /** Of a KEYWORD, where each of its words is.  Not in the C++. */
+  wordTokns: Token[] = [];
   receiver: Expression = NULL;
   argList: Argument = NULL;
   /** INFIX, PREFIX, KEYWORD, or NORMAL */

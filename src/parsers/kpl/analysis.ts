@@ -1,3 +1,4 @@
+import { Edit, withEdits } from "../shared/fixes";
 import { SourceText } from "../shared/sourceText";
 import {
   AstNode,
@@ -112,6 +113,24 @@ export class Analysis {
     );
   }
 
+  /** Of the same files after some changes. */
+  edited(edits: readonly (Edit & { readonly file: string })[]): Analysis {
+    const { readFile } = this.options;
+    const texts = new Map(this.texts);
+    for (const file of new Set(edits.map((edit) => edit.file))) {
+      const source = this.sources.get(file);
+      if (source) {
+        const inFile = edits.filter((edit) => edit.file === file);
+        const mark = source.hasByteOrderMark ? "\ufeff" : "";
+        texts.set(file, mark + withEdits(source.text, inFile));
+      }
+    }
+    return new Analysis({
+      ...this.options,
+      readFile: (name) => (texts.has(name) ? texts.get(name) : readFile(name)),
+    });
+  }
+
   source(name: string): SourceText | undefined {
     return this.sources.get(name);
   }
@@ -121,7 +140,7 @@ export class Analysis {
   }
 
   /** Where a token is; undefined for the nodes of built-in types. */
-  spanOf(token: Token | null): Span | undefined {
+  spanOf(token: Token | null | undefined): Span | undefined {
     if (!token || token.tokenPos === 0) {
       return undefined;
     }

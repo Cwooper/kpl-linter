@@ -1,9 +1,17 @@
-/** One replacement of a part of the text. */
-export interface Edit {
+import type { FormatOptions } from "./kplLayout";
+
+export interface Span {
   readonly start: number;
   readonly end: number;
+}
+
+/** One replacement of a part of the text. */
+export interface Edit extends Span {
   readonly text: string;
 }
+
+/** Whether a part of the text can change, given by its offsets. */
+export type IsSelected = (start: number, end: number) => boolean;
 
 /** Collects edits, in the order of the text, that are as small as possible. */
 export class EditList {
@@ -25,7 +33,15 @@ export class EditList {
       to--;
     }
     if (start < end || from < to) {
-      this.edits.push({ start, end, text: by.slice(from, to) });
+      const last = this.edits[this.edits.length - 1];
+      const text = by.slice(from, to);
+      // An insertion stays one, or else it could end up behind the cursor.
+      if (last?.end === start && last.start < last.end) {
+        this.edits.pop();
+        this.edits.push({ start: last.start, end, text: last.text + text });
+      } else {
+        this.edits.push({ start, end, text });
+      }
     }
   }
 }
@@ -38,4 +54,16 @@ export function applyEdits(text: string, edits: readonly Edit[]): string {
     at = edit.end;
   }
   return result + text.slice(at);
+}
+
+/** The tabs and spaces up to a column, from another or the first one. */
+export function blanks(
+  column: number,
+  { tabSize, insertSpaces }: FormatOptions,
+  from = 0
+): string {
+  const stops = (end: number) => Math.floor(end / tabSize);
+  const tabs = insertSpaces ? 0 : stops(column) - stops(from);
+  const spaces = column - (tabs ? stops(column) * tabSize : from);
+  return "\t".repeat(tabs) + " ".repeat(spaces);
 }

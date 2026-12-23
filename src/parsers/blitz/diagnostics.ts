@@ -1,3 +1,4 @@
+import type { Fix } from "../shared/fixes";
 import { byteOrderMark, quoted } from "../shared/wording";
 import type { Analysis } from "./analysis";
 import {
@@ -7,7 +8,8 @@ import {
   UnaryExpression,
 } from "./assembler/expressions";
 import type { Statement } from "./assembler/parser";
-import type { Message, Span } from "./assembler/reporting";
+import type { Message, Report, Span } from "./assembler/reporting";
+import { change, lineStart, nextLine } from "./changes";
 import { MAX_REPEATS, Problem, withoutFollowOns } from "./followOn";
 import { isMissingLineBreak, wordingOf } from "./wording";
 
@@ -21,9 +23,20 @@ export interface BlitzDiagnostic {
   readonly related: readonly Link[];
   /** It is only that the last line has no line break. */
   readonly isMissingLineBreak: boolean;
+  /** What may help; the edits are for the editor as well. */
+  readonly fixes: readonly Fix[];
+  /** What the assembler said, unless this is only ours. */
+  readonly said?: string;
+  /** It is not about a mistake, but about how much is shown. */
+  readonly isNote?: boolean;
+  /** What else is wrong in a line that cannot be read is not checked. */
+  readonly hidesOthers: boolean;
 }
 
-const PLAIN = { unnecessary: false, related: [], isMissingLineBreak: false };
+const PLAIN = {
+  ...{ unnecessary: false, related: [], isMissingLineBreak: false },
+  ...{ fixes: [], hidesOthers: false },
+};
 
 interface Link {
   readonly span: Span;
@@ -39,7 +52,15 @@ const DEFINED_TWICE: Message = "This symbol is already defined";
  * What the assembler reports, in our words, without what is only the result of
  * an earlier error; and two mistakes that it says nothing about.
  */
-export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
+export function diagnosticsOf(analysis: Analysis): readonly BlitzDiagnostic[] {
+  const found = cache.get(analysis) ?? findDiagnostics(analysis);
+  cache.set(analysis, found);
+  return found;
+}
+
+const cache = new WeakMap<Analysis, readonly BlitzDiagnostic[]>();
+
+function findDiagnostics(analysis: Analysis): BlitzDiagnostic[] {
   const { source, assembly } = analysis;
   const problems = withoutFollowOns(analysis);
   const errors = problems.filter(({ report }) => report.severity === "error");
@@ -54,6 +75,7 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
       message: `${all.length - MAX_SHOWN} more problems are not shown`,
       severity: report.severity,
       ...PLAIN,
+      isNote: true,
     });
   }
   if (analysis.isCut) {
@@ -63,6 +85,7 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
       message: "This file is too large to check it from here on",
       severity: "warning",
       ...PLAIN,
+      isNote: true,
     });
   }
 
@@ -92,12 +115,16 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
     start: source.offsetOf(start),
     end: source.offsetOf(end),
   });
-  const result = found.map((diagnostic) => ({
+  const result: BlitzDiagnostic[] = found.map((diagnostic) => ({
     ...diagnostic,
     span: toEditor(diagnostic.span),
     related: diagnostic.related.map((link) => ({
       ...link,
       span: toEditor(link.span),
+    })),
+    fixes: diagnostic.fixes.map((fix) => ({
+      ...fix,
+      edits: fix.edits.map((edit) => ({ ...edit, ...toEditor(edit) })),
     })),
   }));
   if (source.hasByteOrderMark) {
@@ -109,6 +136,10 @@ export function diagnosticsOf(analysis: Analysis): BlitzDiagnostic[] {
     });
   }
   return result;
+}
+
+export function whatItSays({ message, inserted }: Report): string {
+  return `${message} ${inserted}`;
 }
 
 function describe(problem: Problem, analysis: Analysis): BlitzDiagnostic {
@@ -125,11 +156,16 @@ function describe(problem: Problem, analysis: Analysis): BlitzDiagnostic {
         span: other,
         message: `It goes through ${quoted(other.token.text)} here`,
       })),
+      said: whatItSays(report),
     };
   }
-  const { message, span = report } = wordingOf(report, analysis);
+  const { message, span = report, fixes = [] } = wordingOf(report, analysis);
   return {
-    ...{ span, message, severity, unnecessary: false },
+    ...{ span, message, severity, unnecessary: false, fixes },
+    said: whatItSays(report),
+    hidesOthers:
+      severity === "error" &&
+      (!!report.found || report.statement?.complete !== true),
     related: linksOf(problem),
     isMissingLineBreak: isMissingLineBreak(report, analysis),
   };
@@ -216,8 +252,9 @@ function withoutEffect(
 /** At a "-" before something that has no value yet. */
 function takenAsZero(
   { expression, start }: Statement,
-  { isCut }: Analysis
+  analysis: Analysis
 ): BlitzDiagnostic[] {
+  const { isCut } = analysis;
   return unaryIn(expression)
     .filter(({ ignoresOperand }) => ignoresOperand)
     .flatMap((unary) => {
@@ -235,6 +272,7 @@ function takenAsZero(
           (canMove ? `\nDefine ${quoted(name)} above this line` : ""),
         severity: "warning",
         ...PLAIN,
+        fixes: canMove ? [moveAbove(definition, start, name, analysis)] : [],
         related: definition
           ? [
               {
@@ -245,6 +283,24 @@ function takenAsZero(
           : [],
       };
     });
+}
+
+function moveAbove(
+  definition: Statement,
+  to: number,
+  name: string,
+  analysis: Analysis
+): Fix {
+  const i = analysis.indexAt(definition.start);
+  const start = lineStart(analysis, i);
+  const end = nextLine(analysis, i);
+  const line = analysis.textOf({ start, end }).trimEnd();
+  const above = lineStart(analysis, analysis.indexAt(to));
+  const [removed] = change({ start, end }, "").edits;
+  return {
+    title: `Move '${name}' above this line`,
+    edits: [{ start: above, end: above, text: `${line}\n` }, removed],
+  };
 }
 
 function whyZero(symbol: AsmSymbol | undefined): string {

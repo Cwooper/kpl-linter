@@ -2,7 +2,7 @@ import { Lexer, Token } from "../parsers/blitz/assembler/lexer";
 import { Message, Span } from "../parsers/blitz/assembler/reporting";
 import { SourceText } from "../parsers/shared/sourceText";
 import { BlitzLayout, SourceLine } from "./blitzLayout";
-import { applyEdits, Edit, EditList } from "./edits";
+import { applyEdits, Edit, EditList, IsSelected } from "./edits";
 import type { FormatOptions } from "./kplLayout";
 
 /** Errors that leave no doubt about where each token ends. */
@@ -16,17 +16,36 @@ const HARMLESS = new Set<Message>([
  * and tabs change.  The line breaks stay, since the numbers of the lines are a
  * part of what the assembler writes, and so do lines with something in them that
  * it cannot read or that does not look like a statement.
+ *
+ * If only some lines are selected, those get the columns of the others.
  */
-export function formatBlitz(text: string, options: FormatOptions): Edit[] {
+export function formatBlitz(
+  text: string,
+  options: FormatOptions,
+  isSelected?: IsSelected
+): Edit[] {
   const source = new SourceText(text);
   const { bytes, lines } = readLines(source.forCompiler);
   const list = new EditList(source.text);
   const replace = (start: number, end: number, by: string) =>
     list.replace(source.offsetOf(start), source.offsetOf(end), by);
 
-  const layout = new BlitzLayout(bytes, lines, options);
+  // Offsets in the text of the source are without the mark.
+  const mark = source.hasByteOrderMark ? 1 : 0;
+  const canMove = (i: number) =>
+    !isSelected ||
+    isSelected(
+      source.offsetOf(lines[i].start) + mark,
+      source.offsetOf(lines[i].end) + mark
+    );
+  const layout = new BlitzLayout(
+    bytes,
+    lines,
+    options,
+    isSelected && canMove
+  );
   layout.placed().forEach((pieces, i) => {
-    if (pieces) {
+    if (pieces && canMove(i)) {
       let end = lines[i].start;
       for (const piece of pieces) {
         replace(end, piece.start, piece.blanks);
@@ -45,12 +64,24 @@ export function formatBlitz(text: string, options: FormatOptions): Edit[] {
     console.error("kpl-linter: formatting would have changed the program");
     return [];
   }
-  // Offsets in the text of the source are without the mark.
-  return source.hasByteOrderMark
+  return mark
     ? edits.map(({ start, end, text }) => ({
-        ...{ start: start + 1, end: end + 1, text },
+        ...{ start: start + mark, end: end + mark, text },
       }))
     : edits;
+}
+
+/** Where the last part of a line belongs, if only some lines can move. */
+export function lastColumn(
+  text: string,
+  line: number,
+  options: FormatOptions,
+  moving: ReadonlySet<number>
+): number | undefined {
+  const { bytes, lines } = readLines(new SourceText(text).forCompiler);
+  const layout = new BlitzLayout(bytes, lines, options, (i) => moving.has(i));
+  const pieces = layout.placed()[line];
+  return pieces?.[pieces.length - 1]?.column;
 }
 
 interface Lines {

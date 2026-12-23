@@ -5,12 +5,13 @@
   "fileTypes": [".k", ".h"],
   "patterns": [
     { "include": "#comments" },
+    { "include": "#typePositions" },
     { "include": "#keywords" },
     { "include": "#functions" },
+    { "include": "#constants" },
     { "include": "#types" },
     { "include": "#operators" },
     { "include": "#strings" },
-    { "include": "#constants" },
     { "include": "#variables" }
   ],
   "repository": {
@@ -20,11 +21,33 @@
           "name": "comment.line.double-dash.kpl",
           "match": "--.*$"
         },
+        { "include": "#blockComment" }
+      ]
+    },
+    "blockComment": {
+      "name": "comment.block.kpl",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [{ "include": "#blockComment" }]
+    },
+    "typePositions": {
+      "patterns": [
         {
-          "name": "comment.block.kpl",
-          "begin": "/\\*",
-          "end": "\\*/",
-          "patterns": []
+          "match": "\\b(ptr\\s+to|of|asPtrTo|returns|sizeOf|new|alloc|isKindOf|isInstanceOf|superclass|implements|extends|behavior)\\s+([A-Z]\\w*)\\b",
+          "captures": {
+            "1": {
+              "patterns": [{ "include": "#keywords" }, { "include": "#types" }]
+            },
+            "2": { "name": "entity.name.type.kpl" }
+          }
+        },
+        {
+          "match": ":\\s*([A-Z]\\w*)\\b(?!\\s*\\()",
+          "captures": { "1": { "name": "entity.name.type.kpl" } }
+        },
+        {
+          "name": "entity.name.type.kpl",
+          "match": "\\b[A-Z]\\w*\\b(?=\\s*=\\s*(?:record|array|ptr)\\b)"
         }
       ]
     },
@@ -32,7 +55,7 @@
       "patterns": [
         {
           "name": "keyword.control.kpl",
-          "match": "\\b(if|else|elseIf|while|for|do|until|break|continue|return|switch|case|default|try|catch|throw)\\b"
+          "match": "\\b(if|else|elseIf|while|for|do|until|break|continue|return|switch|case|default|try|catch|throw|debug)\\b"
         },
         {
           "name": "keyword.control.end.kpl",
@@ -63,7 +86,7 @@
           "match": "\\b(external|extends|implements|infix|prefix|uses|renaming)\\b"
         },
         {
-          "name": "support.connector.kpl",
+          "name": "keyword.other.connector.kpl",
           "match": "\\b(of|to|by|asPtrTo|returns)\\b"
         }
       ]
@@ -123,43 +146,43 @@
         },
         {
           "name": "string.quoted.single.kpl",
-          "begin": "'",
-          "end": "'",
-          "patterns": [
-            {
-              "name": "constant.character.escape.kpl",
-              "match": "\\\\."
-            }
-          ]
+          "match": "'(?:(\\\\(?:x[0-9a-fA-F]{2}|.))|[^\\\\])'",
+          "captures": {
+            "1": { "name": "constant.character.escape.kpl" }
+          }
         }
       ]
     },
     "constants": {
       "patterns": [
         {
-          "name": "constant.other.kpl",
-          "match": "\\b[A-Z][A-Z0-9_]*\\b"
-        },
-        {
           "name": "constant.language.kpl",
           "match": "\\b(true|false|null)\\b"
+        },
+        {
+          "name": "constant.numeric.hex.kpl",
+          "match": "\\b0x[0-9a-fA-F]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.kpl",
+          "match": "\\b\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)\\b"
         },
         {
           "name": "constant.numeric.integer.kpl",
           "match": "\\b\\d+\\b"
         },
         {
-          "name": "constant.numeric.float.kpl",
-          "match": "\\b\\d+\\.\\d*\\b"
-        },
-        {
-          "name": "constant.numeric.hex.kpl",
-          "match": "\\b0x[0-9a-fA-F]+\\b"
+          "name": "constant.other.kpl",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b"
         }
       ]
     },
     "functions": {
       "patterns": [
+        {
+          "name": "support.function.kpl",
+          "match": "\\b(charToInt|doubleToInt|intToChar|intToDouble|negInf|negZero|posInf|ptrToBool)\\b(?=\\s*\\()"
+        },
         {
           "name": "meta.function.declaration.kpl",
           "match": "\\b(function|method)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
@@ -180,12 +203,12 @@
     "variables": {
       "patterns": [
         {
-          "name": "variable.other.kpl",
-          "match": "\\b[a-z][a-zA-Z0-9_]*\\b(?!\\s*\\()"
-        },
-        {
           "name": "variable.language.kpl",
           "match": "\\b(self|super)\\b"
+        },
+        {
+          "name": "variable.other.kpl",
+          "match": "\\b[a-z][a-zA-Z0-9_]*\\b(?!\\s*\\()"
         }
       ]
     }

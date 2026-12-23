@@ -3,13 +3,18 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { Analysis, AnalysisOptions, Span } from "../parsers/kpl/analysis";
 import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
-import { initScanner, tokenType } from "../parsers/kpl/compiler/lexer";
-import { resetState } from "../parsers/kpl/compiler/state";
-import { Op } from "../parsers/kpl/compiler/symbols";
-import { diagnosticsOf } from "../parsers/kpl/diagnostics";
+import { diagnosticsOf, KplDiagnostic } from "../parsers/kpl/diagnostics";
+import { runtimeWarnings } from "../parsers/kpl/runtimeWarnings";
+import { isKplHeader } from "../parsers/kpl/sourceTokens";
+import { isMakefile, makefileIn, MAKEFILES } from "../parsers/shared/makefile";
+import { exists, mayLookAt, readFromDisk } from "./files";
 
 const TYPING_PAUSE_MS = 250;
-const WATCHED = "{*.k,*.h,[mM]akefile}";
+const BUILD_PAUSE_MS = 500;
+const WATCHED = `{*.k,*.h,${MAKEFILES.join(",")}}`;
+
+/** By URI.  For a file with an empty list, what a build reported is gone. */
+export type DiagnosticsByFile = ReadonlyMap<string, vscode.Diagnostic[]>;
 
 /** One package of KPL files that is open in the editor. */
 interface OpenPackage {
@@ -21,11 +26,13 @@ interface OpenPackage {
   /** Whether the diagnostics are from an older analysis. */
   unchecked: boolean;
   searchPrefix: string | undefined;
+  /** Whether the warnings depend on all other packages in the directory. */
+  looksAround: boolean;
   /** Where the analysis found files such as "List.h", or would have. */
   paths: ReadonlyMap<string, string>;
   /** The analysis that the diagnostics are from. */
   diagnosed: Analysis | undefined;
-  diagnostics: Map<string, vscode.Diagnostic[]>;
+  diagnostics: DiagnosticsByFile;
 }
 
 /**
@@ -36,16 +43,30 @@ export class KplLanguageService implements vscode.Disposable {
   private readonly packages = new Map<string, OpenPackage>();
   private readonly collection =
     vscode.languages.createDiagnosticCollection("kpl");
-  private readonly disposables: vscode.Disposable[] = [this.collection];
+  private readonly checked = new vscode.EventEmitter<void>();
+  /** After a pause in typing, or a change to another file that a package uses. */
+  readonly onDidCheck = this.checked.event;
+  private readonly disposables: vscode.Disposable[] = [
+    this.collection,
+    this.checked,
+  ];
   /** By directory, for those outside of the workspace. */
   private readonly watchers = new Map<string, vscode.Disposable>();
+  /** By the path of a package without the ending of its files. */
+  private closed: ReadonlyMap<string, DiagnosticsByFile> = new Map();
   /** The files that show errors now. */
   private shown: vscode.Uri[] = [];
   private timer: NodeJS.Timeout | undefined;
 
   constructor() {
+    const { workspace } = vscode;
+    // Of a folder that is moved or deleted, only the folder is reported.
+    const all = workspace.createFileSystemWatcher("**", false, true, false);
     this.disposables.push(
       this.watch(`**/${WATCHED}`),
+      all,
+      all.onDidCreate(({ fsPath }) => this.fileChanged(fsPath)),
+      all.onDidDelete(({ fsPath }) => this.fileChanged(fsPath)),
       vscode.workspace.onDidOpenTextDocument((d) => {
         this.opened(d);
         // A document whose language changes is closed, still with the old
@@ -67,12 +88,17 @@ export class KplLanguageService implements vscode.Disposable {
           this.documentChanged(e.document);
         }
       }),
+      // What a build reports is under the same name as our diagnostics, and
+      // replaces them in files that are not open, a moment after this event.
+      vscode.tasks.onDidEndTask(() =>
+        setTimeout(() => this.show(), BUILD_PAUSE_MS)
+      ),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("kpl-linter")) {
-          this.packages.forEach((p) => (p.stale = p.unchecked = true));
-          this.schedule(0);
+          this.checkAgain();
         }
-      })
+      }),
+      vscode.workspace.onDidGrantWorkspaceTrust(() => this.checkAgain())
     );
     vscode.workspace.textDocuments.forEach((d) => this.opened(d));
   }
@@ -108,6 +134,28 @@ export class KplLanguageService implements vscode.Disposable {
     }
   }
 
+  /** The texts of their headers, also of those that are not saved. */
+  headersNextTo(document: vscode.TextDocument): Map<string, string> {
+    const directory = path.dirname(document.uri.fsPath);
+    return new Map(
+      this.packagesNextTo(document).map((name) => [
+        name,
+        readFile(path.join(directory, `${name}.h`)) ?? "",
+      ])
+    );
+  }
+
+  /** Whether a package, such as "/os/Kernel", has a file that is open. */
+  isOpen(unit: string): boolean {
+    return this.packages.has(unit);
+  }
+
+  /** What there is to say about packages that are not open. */
+  showClosed(closed: ReadonlyMap<string, DiagnosticsByFile>): void {
+    this.closed = closed;
+    this.show();
+  }
+
   uriOf(document: vscode.TextDocument, file: string): vscode.Uri {
     const directory = path.dirname(document.uri.fsPath);
     const { searchPrefix } = this.buildOptions(
@@ -133,6 +181,7 @@ export class KplLanguageService implements vscode.Disposable {
         stale: true,
         unchecked: true,
         searchPrefix: undefined,
+        looksAround: false,
         paths: new Map(),
         diagnosed: undefined,
         diagnostics: new Map(),
@@ -152,16 +201,30 @@ export class KplLanguageService implements vscode.Disposable {
   private fileChanged(file: string): void {
     const { dir, base } = path.parse(file);
     let isUsed = false;
-    const isMakefile = /^makefile$/i.test(base);
     for (const open of this.packages.values()) {
-      if (isMakefile ? dir === open.directory : isUsedBy(open, file)) {
+      if (isMakefile(base) ? dir === open.directory : isUsedBy(open, file)) {
         open.stale = open.unchecked = true;
         isUsed = true;
+      } else if (
+        open.looksAround &&
+        dir === open.directory &&
+        /\.[kh]$/.test(base)
+      ) {
+        open.unchecked = isUsed = true;
+        open.diagnosed = undefined;
       }
     }
     if (isUsed) {
       this.schedule(TYPING_PAUSE_MS);
     }
+  }
+
+  private checkAgain(): void {
+    this.packages.forEach((p) => {
+      p.stale = p.unchecked = true;
+      p.diagnosed = undefined;
+    });
+    this.schedule(0);
   }
 
   private watch(pattern: vscode.GlobPattern): vscode.Disposable {
@@ -180,6 +243,7 @@ export class KplLanguageService implements vscode.Disposable {
         .flatMap(({ directory, searchPrefix }) =>
           candidates(directory, "x.h", searchPrefix).map((p) => path.dirname(p))
         )
+        .filter(mayLookAt)
         .filter((d) => !vscode.workspace.getWorkspaceFolder(vscode.Uri.file(d)))
     );
     for (const [directory, watcher] of this.watchers) {
@@ -246,10 +310,18 @@ export class KplLanguageService implements vscode.Disposable {
     open.unchecked = false;
     if (open.diagnosed !== open.analysis) {
       open.diagnosed = open.analysis;
+      open.looksAround = false;
       open.diagnostics = new Map();
+      this.checked.fire();
       try {
         if (open.analysis) {
-          open.diagnostics = this.toDiagnostics(open.analysis, open.paths);
+          open.diagnostics = toDiagnostics(open.analysis, open.paths, [
+            ...diagnosticsOf(open.analysis),
+            ...warningsOf(open.analysis, () => {
+              open.looksAround = true;
+              return textsNextTo(open);
+            }),
+          ]);
         }
       } catch (error) {
         console.error(`kpl-linter: cannot check ${open.name}:`, error);
@@ -258,15 +330,12 @@ export class KplLanguageService implements vscode.Disposable {
     this.show();
   }
 
-  private buildOptions(
+  buildOptions(
     directory: string,
     name: string
   ): BuildOptions & { unsafe: boolean } {
-    let options: BuildOptions | undefined;
-    for (const makefile of ["makefile", "Makefile"]) {
-      const text = readFile(path.join(directory, makefile));
-      options ??= text ? optionsFromMakefile(text, name) : undefined;
-    }
+    const makefile = makefileIn(directory, readFile);
+    const options = makefile && optionsFromMakefile(makefile.text, name);
     const configuration = vscode.workspace.getConfiguration("kpl-linter");
     return {
       unsafe: options?.unsafe ?? configuration.get<boolean>("unsafe", true),
@@ -274,41 +343,15 @@ export class KplLanguageService implements vscode.Disposable {
     };
   }
 
-  private toDiagnostics(
-    analysis: Analysis,
-    paths: ReadonlyMap<string, string>
-  ): Map<string, vscode.Diagnostic[]> {
-    const uri = (file: string) => vscode.Uri.file(paths.get(file) ?? file);
-    const result = new Map<string, vscode.Diagnostic[]>();
-    for (const found of diagnosticsOf(analysis)) {
-      const diagnostic = new vscode.Diagnostic(
-        rangeOf(analysis, found.span),
-        found.message,
-        found.severity === "error"
-          ? vscode.DiagnosticSeverity.Error
-          : vscode.DiagnosticSeverity.Warning
-      );
-      diagnostic.source = "kpl";
-      diagnostic.relatedInformation = found.related.map(
-        ({ span, message }) =>
-          new vscode.DiagnosticRelatedInformation(
-            new vscode.Location(uri(span.file), rangeOf(analysis, span)),
-            message
-          )
-      );
-      if (found.unnecessary) {
-        diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
-      }
-      const key = uri(found.span.file).toString();
-      result.set(key, [...(result.get(key) ?? []), diagnostic]);
-    }
-    return result;
-  }
-
   /** Two packages report the same errors in a header that both use. */
   private show(): void {
     const all = new Map<string, Map<string, vscode.Diagnostic>>();
-    for (const { diagnostics } of this.packages.values()) {
+    const closed = [...this.closed]
+      // Until one that was just opened has been checked.
+      .filter(([unit]) => !this.packages.get(unit)?.diagnosed)
+      .map(([, diagnostics]) => diagnostics);
+    const open = [...this.packages.values()].map((p) => p.diagnostics);
+    for (const diagnostics of [...open, ...closed]) {
       for (const [uri, list] of diagnostics) {
         const merged = all.get(uri) ?? new Map<string, vscode.Diagnostic>();
         for (const d of list) {
@@ -354,6 +397,96 @@ export class KplLanguageService implements vscode.Disposable {
   }
 }
 
+export function toDiagnostics(
+  analysis: Analysis,
+  /** Where files such as "List.h" are. */
+  paths: ReadonlyMap<string, string>,
+  all: readonly KplDiagnostic[]
+): DiagnosticsByFile {
+  const uri = (file: string) => vscode.Uri.file(paths.get(file) ?? file);
+  // Its own two also without errors: a build may have shown some that are
+  // gone.  In others, a build can know of errors that this package does not.
+  const { packageName } = analysis.options;
+  const result = new Map<string, vscode.Diagnostic[]>(
+    analysis.fileNames
+      .filter((file) => isOwnFile(file, packageName))
+      .map((file) => [uri(file).toString(), []])
+  );
+  for (const found of all.map((p) => notLookedFor(p, paths) ?? p)) {
+    const diagnostic = new vscode.Diagnostic(
+      rangeOf(analysis, found.span),
+      found.message,
+      found.severity === "error"
+        ? vscode.DiagnosticSeverity.Error
+        : vscode.DiagnosticSeverity.Warning
+    );
+    diagnostic.source = "kpl";
+    diagnostic.relatedInformation = found.related.map(
+      ({ span, message }) =>
+        new vscode.DiagnosticRelatedInformation(
+          new vscode.Location(uri(span.file), rangeOf(analysis, span)),
+          message
+        )
+    );
+    if (found.unnecessary) {
+      diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
+    }
+    const key = uri(found.span.file).toString();
+    result.set(key, [...(result.get(key) ?? []), diagnostic]);
+  }
+  return result;
+}
+
+/** Whether a file such as "List.h" is one of the two of a package. */
+export function isOwnFile(file: string, packageName: string): boolean {
+  return file === `${packageName}.h` || file === `${packageName}.k`;
+}
+
+/** What to say in place of "There is no file", if nobody looked. */
+function notLookedFor(
+  { message, ...problem }: KplDiagnostic,
+  paths: ReadonlyMap<string, string>
+): KplDiagnostic | undefined {
+  const [, name] = /^There is no file '(.+)'$/.exec(message) ?? [];
+  const place = paths.get(name);
+  const directory = place && path.dirname(place);
+  return directory && !mayLookAt(place)
+    ? {
+        ...problem,
+        severity: "warning",
+        message:
+          `'${name}' is not read, since it is outside of the folder that is ` +
+          `open\nIt would be looked for in ${directory}. Trust this folder ` +
+          "to have it read there. Until then, this package cannot be checked.",
+      }
+    : undefined;
+}
+
+/** The files of the other packages in a directory. */
+function textsNextTo({ directory, name }: OpenPackage): string[] {
+  return fs
+    .readdirSync(directory)
+    .filter((file) => /\.[kh]$/.test(file) && path.parse(file).name !== name)
+    .map((file) => readFile(path.join(directory, file)) ?? "");
+}
+
+function warningsOf(
+  analysis: Analysis,
+  textsNextToIt: () => readonly string[]
+): KplDiagnostic[] {
+  const configuration = vscode.workspace.getConfiguration("kpl-linter");
+  if (!configuration.get<boolean>("runtimeWarnings", true)) {
+    return [];
+  }
+  try {
+    return runtimeWarnings(analysis, textsNextToIt);
+  } catch (error) {
+    // The errors are still worth showing.
+    console.error("kpl-linter: cannot look for runtime warnings:", error);
+    return [];
+  }
+}
+
 export function rangeOf(analysis: Analysis, span: Span): vscode.Range {
   const source = analysis.source(span.file);
   const start = source?.positionAt(span.start) ?? { line: 0, character: 0 };
@@ -367,19 +500,16 @@ function hasKplMode({ languageId, uri }: vscode.TextDocument): boolean {
   );
 }
 
-/** ".h" files are claimed for KPL, but a C header is none of our business. */
-function isKpl(document: vscode.TextDocument): boolean {
+/** With "files.associations", a C header can have our language as well. */
+export function isKpl(document: vscode.TextDocument): boolean {
   if (!hasKplMode(document)) {
     return false;
   }
   const { dir, name, ext } = path.parse(document.uri.fsPath);
-  if (ext === ".k" || fs.existsSync(path.join(dir, `${name}.k`))) {
+  if (ext === ".k" || exists(path.join(dir, `${name}.k`))) {
     return true;
   }
-  // Scans no further than the first few tokens.
-  resetState();
-  initScanner(name, document.getText());
-  return tokenType() === Op.HEADER;
+  return isKplHeader(name, document.getText());
 }
 
 /** Where a file can be, in the order in which the compiler looks for it. */
@@ -394,7 +524,7 @@ function candidates(
     : [inDirectory, path.resolve(directory, searchPrefix + file)];
 }
 
-function locate(
+export function locate(
   directory: string,
   file: string,
   searchPrefix: string | undefined
@@ -402,13 +532,13 @@ function locate(
   const [inDirectory, withPrefix] = candidates(directory, file, searchPrefix);
   const isThere =
     withPrefix === undefined ||
-    fs.existsSync(inDirectory) ||
+    exists(inDirectory) ||
     // About to be saved there.
     openDocument(inDirectory)?.isDirty;
   return isThere ? inDirectory : withPrefix;
 }
 
-/** Whether a package has to be checked again after a change to a file. */
+/** Whether a change to a file or a folder means to check a package again. */
 function isUsedBy(
   { analysis, directory, searchPrefix }: OpenPackage,
   file: string
@@ -416,19 +546,21 @@ function isUsedBy(
   return (
     !analysis ||
     analysis.wantedFiles.some((name) =>
-      candidates(directory, name, searchPrefix).includes(file)
+      candidates(directory, name, searchPrefix).some(
+        (at) => at === file || at.startsWith(file + path.sep)
+      )
     )
   );
 }
 
-function openDocument(file: string): vscode.TextDocument | undefined {
+export function openDocument(file: string): vscode.TextDocument | undefined {
   return vscode.workspace.textDocuments.find(
     (d) => d.uri.scheme === "file" && d.uri.fsPath === file
   );
 }
 
 /** The text in the editor if the file is open there, else the one on disk. */
-function readFile(file: string): string | undefined {
+export function readFile(file: string): string | undefined {
   const onDisk = readFromDisk(file);
   const document = openDocument(file);
   if (!document) {
@@ -436,15 +568,4 @@ function readFile(file: string): string | undefined {
   }
   // The editor hides a byte order mark, but the compiler sees it.
   return (onDisk?.startsWith("\ufeff") ? "\ufeff" : "") + document.getText();
-}
-
-function readFromDisk(file: string): string | undefined {
-  try {
-    // Reading a named pipe would block forever.
-    return fs.statSync(file).isFile()
-      ? fs.readFileSync(file, "utf8")
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }

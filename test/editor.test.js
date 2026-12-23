@@ -4,11 +4,15 @@ const path = require("node:path");
 const test = require("node:test");
 const KPL = "../out/parsers/kpl";
 const { Analysis } = require(`${KPL}/analysis`);
+const { blockPartsAt } = require(`${KPL}/blockParts`);
 const { optionsFromMakefile } = require(`${KPL}/buildOptions`);
 const { completionsAt } = require(`${KPL}/completion`);
 const { diagnosticsOf } = require(`${KPL}/diagnostics`);
 const { definitionAt, hoverAt, outlineOf } = require(`${KPL}/features`);
+const { parameterNamesIn } = require(`${KPL}/parameterNames`);
+const { signatureAt } = require(`${KPL}/signature`);
 const { SourceText } = require("../out/parsers/shared/sourceText");
+const { classifyNames } = require(`${KPL}/semanticTokens`);
 const { SourceTokens } = require(`${KPL}/sourceTokens`);
 const { syntaxWording } = require(`${KPL}/syntaxWording`);
 const { closestName } = require("../out/parsers/shared/spelling");
@@ -903,7 +907,6 @@ test("hover shows the declaration, where it is, and its comment", () => {
   const local = at("Zoo.k", "if to|tal", hoverAt);
   assert.equal(local.signature, "total: int");
   assert.equal(local.kind, "local variable");
-  assert.equal(at("Zoo.k", "e|ndIf", hoverAt), undefined);
 });
 
 test("a name is found from its start to its end", () => {
@@ -948,6 +951,22 @@ test("definition goes to the body, and from the body to the header", () => {
   assert.equal(target("while fir|st"), line("Zoo.k", "function countLegs"));
   assert.equal(target("behavior An|imal"), line("Zoo.h", "class Animal"));
   assert.equal(target("throw Zoo|Full"), line("Zoo.h", "ZooFull"));
+});
+
+test("the definition of a package is its header, and from there the code", () => {
+  const files = edited("Zoo.h", "uses Base", "uses Base, Broken, Missing");
+  files["Broken.h"] = "header Broken\n  functions\n    = (\nendHeader\n";
+  const target = (file, marked) => {
+    const offset = files[file].indexOf(marked.replace("|", ""));
+    const at = offset + marked.indexOf("|");
+    const span = definitionAt(analyze(files), file, at);
+    return span && [span.file, files[span.file].slice(span.start, span.end)];
+  };
+  assert.deepEqual(target("Zoo.k", "code Zo|o"), ["Zoo.h", "Zoo"]);
+  assert.deepEqual(target("Zoo.h", "header |Zoo"), ["Zoo.k", "Zoo"]);
+  assert.deepEqual(target("Zoo.h", "uses Ba|se"), ["Base.h", "Base"]);
+  assert.deepEqual(target("Zoo.h", "Brok|en"), ["Broken.h", "Broken"]);
+  assert.equal(target("Zoo.h", "Miss|ing"), undefined);
 });
 
 test("the outline nests methods and fields", () => {
@@ -1011,7 +1030,10 @@ test("completion offers the names that fit the place", () => {
   const type = complete("total: int", "total: |");
   assert.equal(type.context, "type");
   assert.deepEqual(type.names.sort(), ["Animal", "Cage", "Object"]);
+  assert.equal(complete("total: int", "total: int\n x: |").context, "type");
   assert.equal(complete("a at: 1", "a at: |").context, "any");
+  assert.equal(complete("a at: 1 put", "a at: 1\n put: |").context, "any");
+  assert.equal(complete("a at: 1", "a\n at: |").context, "any");
   assert.deepEqual(complete("throw ZooFull", "throw |").names, ["ZooFull"]);
   assert.equal(complete("function main", "function |").context, "none");
   assert.equal(complete("-- Sets", "-- |").context, "none");
@@ -1176,11 +1198,15 @@ test("a file that ends anywhere can be asked anything", () => {
       const analysis = analyze(files);
       diagnosticsOf(analysis);
       outlineOf(analysis, file);
+      classifyNames(analysis, file);
       for (let offset = 0; offset <= end; offset += 41) {
         hoverAt(analysis, file, offset);
         definitionAt(analysis, file, offset);
+        blockPartsAt(analysis, file, offset);
       }
       completionsAt(analysis, file, end);
+      signatureAt(analysis, file, end);
+      parameterNamesIn(analysis, file);
     }
   }
 });

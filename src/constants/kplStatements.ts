@@ -22,18 +22,18 @@ export const BLOCK_STATEMENTS: BlockStatement[] = [
     {
         start: 'interface',
         end: 'endInterface',
-        snippet: 'interface ${1:name}\n\t$0\nendInterface'
+        snippet: 'interface ${1:Name}\n\t$0\nendInterface'
     },
     {
         start: 'class',
         end: 'endClass',
-        snippet: 'class ${1:name}\n\t$0\nendClass'
+        snippet: 'class ${1:Name}\n\tsuperclass ${2:Object}\n\t$0\nendClass'
     },
     // Behavior and Function blocks
     {
         start: 'behavior',
         end: 'endBehavior',
-        snippet: 'behavior ${1:name}\n\t$0\nendBehavior'
+        snippet: 'behavior ${1:Name}\n\t$0\nendBehavior'
     },
     {
         start: 'function',
@@ -59,7 +59,7 @@ export const BLOCK_STATEMENTS: BlockStatement[] = [
     {
         start: 'for',
         end: 'endFor',
-        snippet: 'for ${1:initialization}\n\t$0\nendFor'
+        snippet: 'for ${1:i} = ${2:0} to ${3:last}\n\t$0\nendFor'
     },
     {
         start: 'switch',
@@ -80,20 +80,20 @@ export const BLOCK_STATEMENTS: BlockStatement[] = [
     {
         start: 'record',
         end: 'endRecord',
-        snippet: 'record\n\t${1:name}: $0\nendRecord'
+        snippet: 'record\n\t${1:name}: ${2:int}$0\nendRecord'
     },
     {
         start: 'var',
-        snippet: 'var\n\t${1:name}: $0'
+        snippet: 'var\n\t${1:name}: ${2:int}$0'
     },
     // Section blocks
     {
         start: 'fields',
-        snippet: 'fields\n\t${1:name}: $0'
+        snippet: 'fields\n\t${1:name}: ${2:int}$0'
     },
     {
         start: 'methods',
-        snippet: 'methods\n\t${1:name} ($2) $0'
+        snippet: 'methods\n\t${1:name} ($2)$0'
     }
 ];
 
@@ -172,35 +172,3 @@ export const SPECIAL_TYPES: TypeDefinition[] = [
         documentation: 'Any type'
     }
 ];
-
-// Helper functions to work with statements
-export const getBlockStatement = (start: string): BlockStatement | undefined => {
-    return BLOCK_STATEMENTS.find(statement => statement.start === start);
-};
-
-export const getSpecialStatement = (keyword: string): SpecialStatement | undefined => {
-    return SPECIAL_STATEMENTS.find(statement => statement.keyword === keyword);
-};
-
-export const isBlockStart = (word: string): boolean => {
-    return BLOCK_STATEMENTS.some(statement => statement.start === word);
-};
-
-export const isBlockEnd = (word: string): boolean => {
-    return BLOCK_STATEMENTS.some(statement => statement.end === word);
-};
-
-export const isSpecialStatement = (word: string): boolean => {
-    return SPECIAL_STATEMENTS.some(statement => statement.keyword === word);
-};
-
-// Helper to get all available types
-export const getAllTypes = (): TypeDefinition[] => [
-    ...PRIMITIVE_TYPES,
-    ...SPECIAL_TYPES
-];
-
-// Helper to check if something is a type name
-export const isTypeName = (name: string): boolean => {
-    return getAllTypes().some(type => type.name === name);
-};

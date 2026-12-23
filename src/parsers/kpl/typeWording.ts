@@ -1,5 +1,14 @@
-import { closestName } from "../shared/spelling";
+import { closestNames, isSurelyMeant } from "../shared/spelling";
 import type { Analysis } from "./analysis";
+import {
+  addAfter,
+  change,
+  KplFix,
+  notKplFixes,
+  remove,
+  removeVariable,
+  typeEnd,
+} from "./changes";
 import {
   AstNode,
   Constructor,
@@ -17,6 +26,15 @@ import { Mapping } from "./compiler/mapping";
 import type { Report } from "./compiler/reporting";
 import type { CompilerState } from "./compiler/state";
 import { NULL, Op } from "./compiler/symbols";
+import {
+  addFunction,
+  addMethod,
+  listMain,
+  listMethod,
+  matchHeadings,
+  matchParameters,
+  renameAt,
+} from "./declarationFixes";
 import { isInItself, Problem, protoNamedLike } from "./followOn";
 import {
   classOf,
@@ -32,7 +50,8 @@ import {
   typeNames,
   variableNames,
 } from "./program";
-import { notKpl } from "./syntaxWording";
+import { SourceTokens, sourceTokens } from "./sourceTokens";
+import { notKpl, Wording } from "./syntaxWording";
 
 /** What the compiler calls the two types that do not match. */
 const EXPECTED =
@@ -50,7 +69,7 @@ class Mistake {
   /** The compiler stops after 100 errors, and may not have got to the types. */
   readonly hasTypes: boolean;
 
-  constructor(readonly problem: Problem, analysis: Analysis) {
+  constructor(readonly problem: Problem, readonly analysis: Analysis) {
     this.token = problem.report.token;
     this.state = analysis.state;
     const { expected, actual } = typesOf(problem.details);
@@ -88,6 +107,16 @@ class Mistake {
   detail(pattern: RegExp): Token | undefined {
     return this.problem.details.find(({ message }) => pattern.test(message))
       ?.token;
+  }
+
+  /** With a change to the tokens around the one of the error. */
+  fixed(
+    message: string,
+    fix: (source: SourceTokens, i: number) => KplFix[]
+  ): Wording {
+    const file = fileOf(this.token, this.state);
+    const source = sourceTokens(this.analysis, file);
+    return { message, fixes: fix(source, source.indexOf(this.token)) };
   }
 
   expression(): Expression | undefined {
@@ -172,8 +201,17 @@ const isBuiltIn = (m: Mistake) =>
 const typeArguments = (what: string) =>
   `This has a different number of types in '[...]' than ${what}`;
 
-function noMember(m: Mistake): string {
+function noMember(m: Mistake): string | Wording {
   let owner = ownerOf(nodeAt(m.token, Op.FIELD_ACCESS, m.state), m.state);
+  const isMethod = membersOf(owner).some(
+    ({ name, node }) => name === m.name && node.op === Op.METHOD_PROTO
+  );
+  if (isMethod) {
+    return m.fixed(
+      `'${m.name}' is a method; to call it, write '${m.name} (...)'`,
+      (source, i) => [addAfter(source, i, " ()")]
+    );
+  }
   while (owner?.op === Op.PTR_TYPE) {
     owner = (owner as PtrType).baseType;
   }
@@ -185,12 +223,12 @@ function noMember(m: Mistake): string {
 }
 
 /** At a message to something without methods, or without this one. */
-function notUnderstood(m: Mistake): string {
+function notUnderstood(m: Mistake): string | Wording {
   const isOperator = m.token.type === Op.OPERATOR;
   const what = isOperator ? "operator" : "method";
   const other = isOperator && notKpl(m.name, operatorNames(m.state));
   if (other) {
-    return other;
+    return m.fixed(other, notKplFixes);
   } else if (m.actual === "null") {
     return `null has no ${what} '${m.name}'`;
   } else if (m.actual === "'void'") {
@@ -242,10 +280,29 @@ const different = (what: string, where: string) => (m: Mistake) =>
 const parameterCount = (where: string) => (m: Mistake) =>
   `'${m.name}' has a different number of parameters ${where}`;
 
-const parameterName = (where: string) => (m: Mistake) =>
-  `This parameter is '${m.name}' here, but '${
-    m.detail(/^Here is the name used/)?.value
-  }' ${where}`;
+const parameterName =
+  (where: string) =>
+  (m: Mistake): Wording => {
+    const other = m.detail(/^Here is the name used/);
+    return {
+      message: `This parameter is '${m.name}' here, but '${other?.value}' ${where}`,
+      fixes: other ? matchParameters(m.token, other, m.analysis) : [],
+    };
+  };
+
+/** For what does not match in a heading and the one that declares it. */
+const matched =
+  (wording: (m: Mistake) => string) =>
+  (m: Mistake): Wording => ({
+    message: wording(m),
+    fixes: matchHeadings(m.token, m.analysis),
+  });
+
+const unused = (m: Mistake) =>
+  m.fixed(`'${m.name}' is never used`, (source, i) =>
+    // It may be that the rest is not written yet.
+    removeVariable(source, i).map((fix) => ({ ...fix, isGuess: true }))
+  );
 
 const missingArgument = "This call has too few arguments";
 const extraArgument = "This call has too many arguments";
@@ -269,13 +326,21 @@ const sizeUnknown = (m: Mistake) =>
     : "The compiler cannot tell the size of this";
 
 /** By the exact words of the compiler. */
-const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
+const ERRORS: Record<
+  string,
+  string | ((m: Mistake) => string | Wording) | undefined
+> = {
   // Names
   "This variable name is undefined at this point": (m) =>
     `'${m.name}' is not defined`,
   "This type name is undefined": (m) => `There is no type '${m.name}'`,
   "There is no function with this name (nor is there a variable with this name known at this point)":
-    (m) => `There is no function '${m.name}'`,
+    (m) => {
+      const other = notKpl(m.name, operatorNames(m.state));
+      return other
+        ? m.fixed(other, notKplFixes) // Such as "(a) or (b)".
+        : `There is no function '${m.name}'`;
+    },
   "In field access 'record.field', this field is not in this record": noMember,
   "In field access 'ObjectExpr.field', this field is not in this class":
     noMember,
@@ -313,9 +378,9 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "The name used here must match the name of a class": (m) =>
     `'${m.name}' is not a class`,
   "This variable was never used in this function; please eliminate it or comment it out":
-    (m) => `'${m.name}' is never used`,
+    unused,
   "This variable was never used in this method; please eliminate it or comment it out":
-    (m) => `'${m.name}' is never used`,
+    unused,
   "Something is wrong with this expression; there should be another error message concerning the problem":
     "This has a problem that another error explains",
 
@@ -484,7 +549,14 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
     "'*' cannot be used on 'super'",
   "This message was not overridden in this class; use 'self' not 'super'": (
     m
-  ) => `This class has no '${m.name}' of its own; use 'self', not 'super'`,
+  ) =>
+    m.fixed(
+      `This class has no '${m.name}' of its own; use 'self', not 'super'`,
+      (source, i) => {
+        const at = [i - 1, i - 2].find((n) => source.type(n) === Op.SUPER);
+        return at === undefined ? [] : [change(source, at, at, "self")];
+      }
+    ),
 
   // Operators and arrays
   "The dereference operator may only be applied to ptr types (Objects may understand a prefix * method, but this is not an object)":
@@ -500,13 +572,24 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "In 'Expr sizeOf', this expression is not an array": (m) =>
     `'arraySize' needs an array${m.butThisIs()}`,
   "Taking the address of a function is not allowed; just use the function name directly and a 'ptr to function' will be understood":
-    "Leave out the '&'; the name of a function already is a pointer to it",
+    (m) =>
+      m.fixed(
+        "Leave out the '&'; the name of a function already is a pointer to it",
+        (source, i) => [remove(source, i, i)]
+      ),
   "You may only coerce a ptr or an int into a ptr type": (m) =>
     `'asPtrTo' needs a pointer or an 'int', but this is ${m.actual}`,
   "You may only coerce a ptr into an int": (m) =>
     `'asInteger' needs a pointer, but this is ${m.actual}`,
   "You do not need 'asPtrTo' here; the expression already has the desired type":
-    "'asPtrTo' is not needed here; this already has the right type",
+    (m) =>
+      m.fixed(
+        "'asPtrTo' is not needed here; this already has the right type",
+        (source, i) => {
+          const end = typeEnd(source, i + 1);
+          return end === undefined ? [] : [remove(source, i, end)];
+        }
+      ),
   "In 'EXPR isInstanceOf TYPE', EXPR is not an object; it is impossible to check its type at runtime":
     (m) => `'isInstanceOf' needs an object, but this is ${m.actual}`,
   "In 'EXPR isKindOf TYPE', EXPR is not an object; it is impossible to check its type at runtime":
@@ -559,12 +642,18 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
     onlyUnsafe("Taking the address of a variable that is not global"),
 
   // Functions and methods, and where they are declared
-  "The code file is missing a definition for this function": (m) =>
-    `The code file has no function '${m.name}'`,
-  "There is no prototype for the 'main' function in the header file":
-    "The header file does not list the function 'main'",
-  "There is no method for this method prototype": (m) =>
-    `${className(m)} has no method '${m.name}' in its behavior`,
+  "The code file is missing a definition for this function": (m) => ({
+    message: `The code file has no function '${m.name}'`,
+    fixes: addFunction(m.token, m.analysis),
+  }),
+  "There is no prototype for the 'main' function in the header file": (m) => ({
+    message: "The header file does not list the function 'main'",
+    fixes: listMain(m.analysis),
+  }),
+  "There is no method for this method prototype": (m) => ({
+    message: `${className(m)} has no method '${m.name}' in its behavior`,
+    fixes: addMethod(m.token, m.analysis),
+  }),
   "There is no method prototype for this method": (m) =>
     `The class ${className(m)} does not list a method '${m.name}'`,
   "The 'main' function must not be 'external'": "'main' cannot be 'external'",
@@ -574,26 +663,42 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "External functions must not have definitions in the code file": (m) =>
     `'${m.name}' is 'external', so the code file cannot define it`,
   "This function does not have the same number of parameters as the corresponding prototype":
-    parameterCount("than in the header file"),
+    matched(parameterCount("than in the header file")),
   "The type of this parameter does not match the type of the corresponding parameter in the prototype":
-    different("This parameter is", "in the header file"),
+    matched(different("This parameter is", "in the header file")),
   "The name of this parameter does not match the name of the corresponding parameter in the function prototype":
     parameterName("in the header file"),
   "The return type of this function does not match the corresponding prototype":
-    different("The result is", "in the header file"),
+    matched(different("The result is", "in the header file")),
   "This method is not the same kind (infix, prefix, keyword, normal) as the corresponding prototype":
-    (m) => `'${m.name}' is declared in another form in the class`,
+    matched((m) => `'${m.name}' is declared in another form in the class`),
   "This method does not have the same number of parameters as the corresponding prototype":
-    parameterCount("than in the class"),
+    matched(parameterCount("than in the class")),
   "The type of this parameter fails to match the type of the corresponding parameter in the prototype (perhaps the type is not general enough)":
-    different("This parameter is", "in the class"),
+    matched(different("This parameter is", "in the class")),
   "The name of this parameter does not match the name of the corresponding parameter in the method prototype":
     parameterName("in the class"),
   "The return type of this method fails to match the corresponding prototype (perhaps the type is too general)":
-    different("The result is", "in the class"),
+    matched(different("The result is", "in the class")),
   "The package name in the code file must be the same as the package name in the header file":
-    (m) =>
-      `The package is '${m.state.code?.packageName}' here, but '${m.state.mainHeader?.packageName}' in the header file`,
+    (m) => {
+      const [name, other] = [m.state.code, m.state.mainHeader].map(
+        (part) => part?.packageName
+      );
+      // The compiler finds a package by the name of its files.
+      const { packageName } = m.analysis.options;
+      const wrong = `${packageName}.${name === packageName ? "h" : "k"}`;
+      const source = sourceTokens(m.analysis, wrong);
+      return {
+        message: `The package is '${name}' here, but '${other}' in the header file`,
+        fixes: [
+          change(
+            ...([source, 1, 1, packageName] as const),
+            `Change the name in ${wrong} to '${packageName}'`
+          ),
+        ],
+      };
+    },
 
   // Classes and interfaces
   "This class fails to provide a method": (m) => {
@@ -638,7 +743,11 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
   "This .h file uses the same package name as another .h file": (m) =>
     `Another header file also has the name '${m.name}'`,
   "This package appears more than once in the 'uses' clause": (m) =>
-    `'${m.name}' is already in 'uses'`,
+    m.fixed(`'${m.name}' is already in 'uses'`, (source, i) => [
+      source.textAt(i - 1) === ","
+        ? remove(source, i - 1, i, `Remove '${m.name}'`)
+        : remove(source, i, i + 1, `Remove '${m.name}'`),
+    ]),
   "This symbol appears more than once as a 'from' symbol in this renaming clause":
     (m) => `'${m.name}' is renamed twice`,
 
@@ -787,22 +896,28 @@ const ERRORS: Record<string, string | ((m: Mistake) => string) | undefined> = {
 };
 
 /** Families of messages that differ in one detail. */
-const FAMILIES: [RegExp, string | ((m: Mistake) => string)][] = [
+const FAMILIES: [RegExp, string | ((m: Mistake) => string | Wording)][] = [
   [/^This built-in operator expects the right operand/, wrongOperand],
   [/^Defining an? (prefix|infix) method with this selector/, operatorTaken],
   [/^A problem has been encountered when laying out the dispatch/, conflict],
 ];
 
 /** An error of the checks after parsing, and what may help to fix it. */
-export function typeWording(problem: Problem, analysis: Analysis): string {
+export function typeWording(problem: Problem, analysis: Analysis): Wording {
   const { message } = problem.report;
   const mistake = new Mistake(problem, analysis);
   const wording =
     ERRORS[message] ??
     FAMILIES.find(([pattern]) => pattern.test(message))?.[1] ??
     message;
-  const text = typeof wording === "string" ? wording : wording(mistake);
-  return [text, ...hints(problem, analysis.state)].join("\n");
+  const result = typeof wording === "string" ? wording : wording(mistake);
+  const { message: text, fixes = [] } =
+    typeof result === "string" ? { message: result } : result;
+  const hint = hints(problem, analysis);
+  return {
+    message: [text, ...hint.text].join("\n"),
+    fixes: [...hint.fixes, ...fixes],
+  };
 }
 
 /** What the related place of one of the details of an error is, in our words. */
@@ -936,55 +1051,126 @@ function copyWith<T extends object>(original: T, changes: Partial<T>): T {
   return Object.assign(copy, original, changes);
 }
 
-/** Help that the compiler does not give. */
-function hints({ report }: Problem, whole: CompilerState): string[] {
-  const { message, token } = report;
-  const state = asSeenFrom(fileOf(token, whole), whole);
-  const suggest = (names: Iterable<string>) => {
-    const closest = closestName(String(token.value), names);
-    return closest === undefined ? [] : [`Did you mean '${closest}'?`];
-  };
-  const named = (names: readonly Named[]) => names.map(({ name }) => name);
+interface Hint {
+  readonly text: readonly string[];
+  readonly fixes: readonly KplFix[];
+}
 
+/** Help that the compiler does not give. */
+function hints(problem: Problem, analysis: Analysis): Hint {
+  const { message, token } = problem.report;
+  const { state } = analysis;
+  if (/^There is no method prototype for this method/.test(message)) {
+    const method = nodeAt(token, Op.METHOD, state) as Method | undefined;
+    const meant = method && protoNamedLike(method);
+    return meant
+      ? {
+          text: [`Did you mean '${nameOf(meant)}'?`],
+          fixes: renamed(problem, [nameOf(meant)], analysis),
+        }
+      : { text: [], fixes: listMethod(token, analysis) };
+  }
+  const names = namesInstead(message, token, analysis);
+  if (!names) {
+    return { text: [], fixes: [] };
+  }
+  const isMember = /this field is not in this|^This (is not a field|message)/;
+  const node = state.parsedNodes.find((n) => n.tokn === token);
+  const name = isMember.test(message)
+    ? node && nameOf(node)
+    : String(token.value);
+  const closest =
+    name && token.type !== Op.OPERATOR ? closestNames(name, names) : [];
+  const fixes = renamed(problem, closest, analysis);
+  const text = closest.length ? `Did you mean '${closest[0]}'?` : "";
+  if (!isMember.test(message)) {
+    return { text: text ? [text] : [], fixes };
+  }
+  const what = /^This message/.test(message) ? "methods" : "fields";
+  const list = `Its ${what} are: ${names.join(", ")}`;
+  return {
+    text: names.length ? [text ? `${text}  ${list}` : list] : [],
+    fixes,
+  };
+}
+
+/** What can be at a token instead of a name that an error is about. */
+function namesInstead(
+  message: string,
+  token: Token,
+  analysis: Analysis
+): string[] | undefined {
+  const whole = analysis.state;
+  const state = asSeenFrom(fileOf(token, whole), whole);
+  const named = (names: readonly Named[]) => names.map(({ name }) => name);
   if (
     /^(This type name is undefined|There is no corresponding class|This (superclass|interface) could not)/.test(
       message
     )
   ) {
-    return suggest(typeNames(state));
+    return [...typeNames(state)];
   } else if (
     /^(This variable name is undefined|There is no function with this name)/.test(
       message
     )
   ) {
-    return suggest(variableNames(state, token));
+    return [...variableNames(state, token)];
   } else if (/^There is no declaration for the error/.test(message)) {
-    return suggest(named(errorNames(state)));
-  } else if (/^There is no method prototype for this method/.test(message)) {
-    const method = nodeAt(token, Op.METHOD, state) as Method | undefined;
-    const meant = method && protoNamedLike(method);
-    return meant ? [`Did you mean '${nameOf(meant)}'?`] : [];
+    return named(errorNames(state));
   }
-
   const isField = /this field is not in this|^This is not a field/.test(
     message
   );
   if (!isField && !/^This message is not understood/.test(message)) {
-    return [];
+    return undefined;
   }
   const node = state.parsedNodes.find((n) => n.tokn === token);
   const all = membersOf(node && ownerOf(node, state), "all");
-  const members = named(
+  return named(
     all.filter(({ node }) => isField === (node.op !== Op.METHOD_PROTO))
   );
-  const closest =
-    node && token.type !== Op.OPERATOR && closestName(nameOf(node), members);
-  const list = `Its ${isField ? "fields" : "methods"} are: ${members.join(
-    ", "
-  )}`;
-  return members.length
-    ? [`${closest ? `Did you mean '${closest}'?  ` : ""}${list}`]
-    : [];
+}
+
+/** With another name, also in the other places where that one can be. */
+function renamed(
+  { report, repeats }: Problem,
+  names: readonly string[],
+  analysis: Analysis
+): KplFix[] {
+  const { token, message } = report;
+  const { parsedNodes } = analysis.state;
+  const written = String(token.value).replace("_prefix_", "");
+  const others = repeats.flatMap(({ file, start }) => {
+    const at = analysis.source(file)?.byteOffsetOf(start);
+    const node = parsedNodes.find(
+      ({ tokn }) =>
+        tokn.start === at &&
+        tokn.value === token.value &&
+        fileOf(tokn, analysis.state) === file
+    );
+    return node ? [node.tokn] : [];
+  });
+  return names.flatMap((name) => {
+    // The words of "at:put:" are not next to each other.
+    const isOneWord = !/:./.test(name);
+    const word = name.replace(/:$/, "");
+    if (!isOneWord || word === written) {
+      return [];
+    }
+    const places = others.filter((other) =>
+      namesInstead(message, other, analysis)?.includes(name)
+    );
+    const { length } = places;
+    const group = `Change to '${word}'`;
+    return [
+      {
+        title: length ? `${group} in ${length + 1} places` : group,
+        group,
+        edits: [token, ...places].flatMap((at) => renameAt(at, word, analysis)),
+        isGuess: !isSurelyMeant(written, word),
+      },
+    ];
+  });
 }
 
 /** The type that a field or message was looked up in. */

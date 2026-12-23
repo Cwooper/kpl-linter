@@ -1,16 +1,7 @@
+import { endsExpression } from "../parsers/kpl/calls";
 import { extractLineNumber } from "../parsers/kpl/compiler/lexer";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { SourceTokens } from "../parsers/kpl/sourceTokens";
-
-/** What the last token of a value or a type can be. */
-const ENDS_OPERAND = new Set([
-  ...[Op.ID, Op.INT_CONST, Op.DOUBLE_CONST, Op.CHAR_CONST, Op.STRING_CONST],
-  ...[Op.TRUE, Op.FALSE, Op.NULL_KEYWORD, Op.SELF, Op.SUPER],
-  ...[Op.R_PAREN, Op.R_BRACK, Op.R_BRACE, Op.END_FUNCTION, Op.END_RECORD],
-  ...[Op.AS_INTEGER, Op.ARRAY_SIZE],
-  ...[Op.CHAR, Op.INT, Op.DOUBLE, Op.BOOL, Op.VOID],
-  ...[Op.TYPE_OF_NULL, Op.ANY_TYPE],
-]);
 
 /** The type does not tell: the compiler takes some operators for names. */
 const OPERATOR = /^[-+*/\\!@#$%^&~`|?<>=]/;
@@ -29,7 +20,7 @@ export function isInfix(source: SourceTokens, i: number): boolean {
   const { tokens } = source;
   return (
     source.type(i) === Op.OPERATOR &&
-    ENDS_OPERAND.has(source.type(i - 1)) &&
+    endsExpression(source.type(i - 1)) &&
     (source.textAt(i) !== "*" ||
       extractLineNumber(tokens[i]) === extractLineNumber(tokens[i - 1]))
   );

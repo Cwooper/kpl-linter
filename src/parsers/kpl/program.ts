@@ -11,6 +11,7 @@ import {
   Expression,
   FunctionDef,
   FunctionProto,
+  FunctionType,
   IntConst,
   Method,
   MethodProto,
@@ -36,6 +37,11 @@ import {
   typeToString,
 } from "./compiler/reporting";
 import type { CompilerState } from "./compiler/state";
+import {
+  buildSubstitution,
+  copyParmListWithSubst,
+  copyTypeWithSubst,
+} from "./compiler/substitute";
 import { Op } from "./compiler/symbols";
 
 // Questions about a checked program.  Every name here may come from a program
@@ -47,7 +53,7 @@ export interface Named {
 }
 
 /** The type with defined names and pointers to objects looked through. */
-function memberType(type: Type | null | undefined): Type | undefined {
+export function memberType(type: Type | null | undefined): Type | undefined {
   // Bounded because a program with errors can have circular definitions.
   for (let i = 0; type && i < 100; i++) {
     if (type.op === Op.PTR_TYPE) {
@@ -66,6 +72,42 @@ function memberType(type: Type | null | undefined): Type | undefined {
     }
   }
   return undefined;
+}
+
+/** Of a pointer to a function; undefined for anything else. */
+export function functionTypeOf(
+  type: Type | null | undefined
+): FunctionType | undefined {
+  const base = memberType(type);
+  return base?.op === Op.FUNCTION_TYPE ? (base as FunctionType) : undefined;
+}
+
+/** From the type parameters of a class to the types in "List [Thread]". */
+function argumentsOf(owner: Type | undefined) {
+  const { myDef, typeArgs } = (memberType(owner) ?? {}) as Partial<NamedType>;
+  const { typeParms } = (myDef ?? {}) as Partial<ClassDef>;
+  return typeParms && typeArgs ? buildSubstitution(typeParms, typeArgs) : null;
+}
+
+/** The type of a field as a part of an object, such as one of a "List [T]". */
+export function typeIn(type: Type, owner: Type | undefined): Type {
+  const subst = argumentsOf(owner);
+  return subst ? copyTypeWithSubst(type, subst) : type;
+}
+
+/** A method as an object of a type such as "List [Thread]" has it. */
+export function withArguments<
+  T extends AstNode & { parmList: Parameter; retType?: Type }
+>(method: T, owner: Type | undefined): T {
+  const subst = argumentsOf(owner);
+  if (!subst) {
+    return method;
+  }
+  const { parmList, retType } = method;
+  return Object.assign(Object.create(method) as T, {
+    parmList: copyParmListWithSubst(parmList, subst),
+    retType: retType && copyTypeWithSubst(retType, subst),
+  });
 }
 
 /** The type of an expression as it was written. */
@@ -105,7 +147,7 @@ export function membersOf(
   return [...fields, ...methods, ...(which === "all" ? others : [])];
 }
 
-function fieldsOf(first: VarDecl): Named[] {
+export function fieldsOf(first: VarDecl): Named[] {
   const fields: Named[] = [];
   for (let field = first; field; field = field.next) {
     fields.push({ name: field.id, node: field });

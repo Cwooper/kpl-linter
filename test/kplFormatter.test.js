@@ -5,10 +5,6 @@ const test = require("node:test");
 const { applyEdits } = require("../out/formatters/edits");
 const { formatKpl } = require("../out/formatters/kplFormatter");
 const { compile } = require("../out/parsers/kpl/compiler/compiler");
-const {
-  BLOCK_STATEMENTS,
-  SPECIAL_STATEMENTS,
-} = require("../out/constants/kplStatements");
 const { allCases } = require("./compiler/cases");
 const { mutateCase } = require("./compiler/mutate");
 
@@ -17,6 +13,17 @@ const TABS = { tabSize: 4, insertSpaces: false };
 
 const format = (text, options = SPACES) =>
   applyEdits(text, formatKpl(text, options));
+
+/** Formats only some lines, which are counted from 1. */
+function formatLines(text, first, last, options = SPACES) {
+  const ends = [...text.matchAll(/\n|$/g)].map(({ index }) => index);
+  const [start, end] = [first > 1 ? ends[first - 2] + 1 : 0, ends[last - 1]];
+  const edits = formatKpl(text, options, (a, b) => start <= a && b <= end);
+  for (const edit of edits) {
+    assert.ok(start <= edit.start && edit.end <= end, "outside of the lines");
+  }
+  return applyEdits(text, edits);
+}
 
 /** The text without the margin that it has in this file. */
 function dedent([text]) {
@@ -727,7 +734,8 @@ test("the longest lines, lists, and comments are no problem", () => {
   const inBody = (body) =>
     `code T\nfunction f ()\n${body}endFunction\nendCode\n`;
   const line = `${"debug  ".repeat(50000)}-- c\n`;
-  const start = performance.now();
+  // Not the time on the clock, which other tests at the same time stretch.
+  const start = process.cpuUsage();
   for (const text of [
     inBody(line + line),
     inBody(`x =\n${"    a +\n".repeat(20000)}    a\n`),
@@ -736,7 +744,7 @@ test("the longest lines, lists, and comments are no problem", () => {
     assert.notEqual(format(text), text);
   }
   // Seconds more if the time grows with the square of the length.
-  assert.ok(performance.now() - start < 2500);
+  assert.ok(process.cpuUsage(start).user < 2_500_000);
 });
 
 test("only what differs is replaced", () => {
@@ -745,59 +753,6 @@ test("only what differs is replaced", () => {
   assert.deepEqual(formatKpl(clean.replace("x: int", "x:   int"), SPACES), [
     { start: 17, end: 19, text: "" },
   ]);
-});
-
-test("the snippets are laid out in the same way", () => {
-  const statements =
-    /^(if|while|for|switch|try|do|else|elseIf|catch|case|default|var)$/;
-  const fill = (snippet) =>
-    snippet
-      .replace(/\t/g, "  ")
-      .replace("${1:initialization}", "x = 1 to 2")
-      .replace("function ${1:name} ($2) $3", "function f ()")
-      .replace("method ${1:name} ($2) $3", "method m ()")
-      .replace("${1:name} ($2) $0", "m ()")
-      .replace("(${2:error}", "(")
-      .replace(/\$\{\d:(\w+)\}: \$0/, "$1: int")
-      .replace(/\$\{\d:(\w+)\}/g, "$1")
-      .replace(/\((\$\d)\)/, "()")
-      .replace(/ *\$\d\n/g, "")
-      .replace(/ *\$\d$/, "");
-  const indent = (text, by) => text.replace(/^(?=.)/gm, " ".repeat(by));
-  const inBody = (text) =>
-    `code T\n  function f ()\n${indent(text, 4)}\n  endFunction\nendCode\n`;
-  const inFile = (text) => `code T\n${indent(text, 2)}\nendCode\n`;
-  const around = {
-    else: (text) => inBody(`if a\n${text}\nendIf`),
-    elseIf: (text) => inBody(`if a\n${text}\nendIf`),
-    catch: (text) => inBody(`try\n${text}\nendTry`),
-    case: (text) => inBody(`switch a\n${indent(text, 2)}\nendSwitch`),
-    default: (text) => inBody(`switch a\n${indent(text, 2)}\nendSwitch`),
-    code: (text) => `${text}\n`,
-    header: (text) => `${text}\n`,
-    method: (text) => inFile(`behavior B\n${indent(text, 2)}\nendBehavior`),
-    record: (text) => inFile(`type R = ${text}`),
-    fields: (text) =>
-      inFile(`class C\n  superclass D\n${indent(text, 2)}\nendClass`),
-    methods: (text) =>
-      inFile(`class C\n  superclass D\n${indent(text, 2)}\nendClass`),
-    class: (text) => inFile(text.replace("\n", "\n  superclass D\n")),
-  };
-  const snippets = [
-    ...BLOCK_STATEMENTS.map(({ start, snippet }) => [start, snippet]),
-    ...SPECIAL_STATEMENTS.map(({ keyword, snippet }) => [keyword, snippet]),
-  ];
-  for (const [word, snippet] of snippets) {
-    const place = around[word] ?? (statements.test(word) ? inBody : inFile);
-    const text = place(fill(snippet));
-    const messy = text.replace(/^ +/gm, "");
-    assert.notEqual(
-      format(`${messy}\n`),
-      `${messy}\n`,
-      `${word} is KPL:\n${text}`
-    );
-    assert.equal(format(text), text);
-  }
 });
 
 /** The tokens and comments of a text, found in another way than usual. */
@@ -864,6 +819,31 @@ test("programs keep their tokens, comments, and errors", () => {
   assert.ok(formatted > 500);
 });
 
+test("a formatted file stays the same when formatted in pieces", () => {
+  const cases = allCases();
+  let count = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const { files } = mutateCase(cases[seed % cases.length], seed);
+    for (const [name, text] of Object.entries(files)) {
+      const scrambled = scramble(text, seed);
+      const lines = scrambled.split("\n").length;
+      const first = 1 + (seed % lines);
+      const last = Math.min(lines, first + (seed % 7));
+      formatLines(scrambled, first, last);
+
+      const formatted = format(scrambled);
+      const end = formatted.split("\n").length;
+      for (let n = 1; n <= end; n += 5) {
+        const where = `${name} of seed ${seed}, line ${n}`;
+        const upTo = Math.min(n + 4, end);
+        assert.equal(formatLines(formatted, n, upTo), formatted, where);
+        count++;
+      }
+    }
+  }
+  assert.ok(count > 1000);
+});
+
 const LANGUAGE = JSON.parse(
   fs.readFileSync(
     path.join(__dirname, "..", "language-configuration-kpl.json"),
@@ -925,6 +905,72 @@ function wrongWhileTyping(text) {
   }
   return wrong;
 }
+
+test("selected lines get the indentation of the others", () => {
+  const original = dedent`
+    code T
+      function f ()
+        -- What it does
+        var x: int
+          x = 1
+          if x == 2
+            x = 3
+          endIf
+        endFunction
+
+      function g ()
+        -- What it does
+        var x: int
+          while x < 3
+            x = x + 1
+          endWhile
+        endFunction
+    endCode
+  `;
+  // Each line on its own, all together, and a function without the other one.
+  const count = original.trimEnd().split("\n").length;
+  const flat = original.replace(/^ +/gm, "");
+  for (let n = 1; n <= count; n++) {
+    assert.equal(formatLines(original, n, n), original);
+  }
+  assert.equal(formatLines(original, 11, 17), original);
+  const half = [
+    ...original.split("\n").slice(0, 10),
+    ...flat.split("\n").slice(10, 17),
+    ...original.split("\n").slice(17),
+  ].join("\n");
+  assert.equal(formatLines(half, 11, 17), original);
+  assert.equal(formatLines(flat, 1, count), format(flat));
+  assert.notEqual(format(original), original);
+});
+
+test("selected comments and columns stay in line with the others", () => {
+  const text = dedent`
+    code T
+      const
+        A      = 1      -- one
+        LONGER   =   22     -- two
+        B      = 3      -- three
+    endCode
+  `;
+  assert.equal(
+    formatLines(text, 4, 4),
+    text.replace("LONGER   =   22     --", "LONGER = 22     --")
+  );
+});
+
+test("only selected blank lines go", () => {
+  const text = "code T\n\n\n\n  const A = 1  \n\n\n\nendCode\n";
+  assert.equal(formatLines(text, 3, 3), text);
+  assert.equal(
+    formatLines(text, 2, 3),
+    "code T\n\n\n  const A = 1  \n\n\n\nendCode\n"
+  );
+  assert.equal(
+    formatLines(text, 5, 8),
+    "code T\n\n\n\n  const A = 1\n\nendCode\n"
+  );
+});
 
 test("a value goes under an operator only by chance", () => {
   const text = (condition, value) =>

@@ -5,8 +5,8 @@ import { CompilerStopped } from "../parsers/kpl/compiler/reporting";
 import { g, resetState } from "../parsers/kpl/compiler/state";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { SourceTokens } from "../parsers/kpl/sourceTokens";
-import { applyEdits, Edit, EditList } from "./edits";
-import { FormatOptions, Layout, Program } from "./kplLayout";
+import { applyEdits, blanks, Edit, EditList, IsSelected } from "./edits";
+import { FormatOptions, Layout, Line, Program } from "./kplLayout";
 
 const MAX_BLANK_LINES = 1;
 
@@ -18,13 +18,20 @@ const MAX_BLANK_LINES = 1;
  *
  * Changes nothing in a file with syntax errors, where nobody knows what belongs
  * to what, nor in one that is not KPL, such as a C header.
+ *
+ * If only some lines are selected, those get the indentation of the others.
  */
-export function formatKpl(text: string, options: FormatOptions): Edit[] {
+export function formatKpl(
+  text: string,
+  options: FormatOptions,
+  isSelected?: IsSelected
+): Edit[] {
   const program = parse(text);
   if (!program) {
     return [];
   }
-  const edits = editsFor(text, new Layout(program, options), options);
+  const layout = new Layout(program, options, { isSelected });
+  const edits = editsFor(text, layout, options, isSelected);
   const result = new SourceTokens("", plainText(applyEdits(text, edits)));
   if (g.reports.length || !isSameProgram(program.source, result)) {
     console.error("kpl-linter: formatting would have changed the program");
@@ -39,7 +46,7 @@ export function formatKpl(text: string, options: FormatOptions): Edit[] {
  * comments; between the tokens and in a string they stay errors, but not in a
  * character constant.  The line break is for a comment at the very end.
  */
-function plainText(text: string): string {
+export function plainText(text: string): string {
   return text.replace(/\r\n/g, " \n").replace(/[^\x00-\x7f]/g, "\x7f") + "\n";
 }
 
@@ -94,37 +101,86 @@ function parse(text: string): Program | undefined {
 function editsFor(
   text: string,
   layout: Layout,
-  { tabSize, insertSpaces }: FormatOptions
+  options: FormatOptions,
+  isSelected: IsSelected = () => true
 ): Edit[] {
   const list = new EditList(text);
-  const indentation = (columns: number) => {
-    const tabs = insertSpaces ? 0 : Math.floor(columns / tabSize);
-    return "\t".repeat(tabs) + " ".repeat(columns - tabs * tabSize);
+
+  /**
+   * Removes the spaces at the end of a line and the blank lines below that are
+   * too many.  Returns where the next line that is not blank starts.
+   */
+  const trimLines = (above: Line | undefined, to: number, most: number) => {
+    const from = above ? above.pieces[above.pieces.length - 1].end : 0;
+    /** Where each line ends, and where the next one starts. */
+    const breaks = [...text.slice(from, to).matchAll(/\r?\n/g)].map(
+      ({ index, 0: { length } }) => ({
+        end: from + index,
+        next: from + index + length,
+      })
+    );
+    if (above && breaks.length && !above.isFixed) {
+      list.replace(from, breaks[0].end, "");
+    }
+    const starts = [from, ...breaks.map(({ next }) => next)];
+    const first = above ? 1 : 0;
+    const isFree = breaks.map(
+      ({ end }, i) => i >= first && isSelected(starts[i], end)
+    );
+    let room = most - isFree.slice(first).filter((free) => !free).length;
+    for (let i = first; i < breaks.length; i++) {
+      if (!isFree[i]) {
+        continue;
+      } else if (room > 0) {
+        room--;
+        list.replace(starts[i], breaks[i].end, "");
+        continue;
+      }
+      let last = i;
+      while (isFree[last + 1]) {
+        last++;
+      }
+      // One line break goes as well, if there is a selected one.
+      const { end, next } = breaks[last];
+      const before = breaks[i - 1]?.end;
+      if (isSelected(starts[i], next)) {
+        list.replace(starts[i], next, "");
+      } else if (before !== undefined && isSelected(before, end)) {
+        list.replace(before, end, "");
+      } else {
+        list.replace(starts[i], end, "");
+      }
+      i = last;
+    }
+    return starts[breaks.length];
   };
 
-  let end = 0;
   for (const line of layout.lines) {
-    for (const piece of line.pieces) {
-      let space: string;
-      if (piece.previous) {
-        space = " ".repeat(layout.gapBefore(piece));
-      } else {
-        const breaks = text.slice(end, piece.start).match(/\r?\n/g) ?? [];
-        const kept = breaks.slice(0, line.above ? MAX_BLANK_LINES + 1 : 0);
-        space = kept.join("") + indentation(layout.columnOf(piece));
-      }
+    const { above, isFixed } = line;
+    const most = above ? MAX_BLANK_LINES : 0;
+    let end = trimLines(above, line.pieces[0].start, most);
+    for (const piece of isFixed ? [] : line.pieces) {
+      const space = piece.previous
+        ? " ".repeat(layout.gapBefore(piece))
+        : blanks(layout.columnOf(piece), options);
       list.replace(end, piece.start, space);
       const margins = layout.movingLines(piece);
       const shift = margins.length ? layout.shiftOf(piece) : 0;
       if (shift !== 0) {
         margins.forEach(({ start, end, width }) =>
-          list.replace(start, end, indentation(width + shift))
+          list.replace(start, end, blanks(width + shift, options))
         );
       }
       end = piece.end;
     }
   }
-  list.replace(end, text.length, text.includes("\r\n") ? "\r\n" : "\n");
+  const last = layout.lines[layout.lines.length - 1];
+  const end = trimLines(last, text.length, 0);
+  if (isSelected(end, text.length)) {
+    const hasBreak = text[end - 1] === "\n";
+    const lineBreak = text.includes("\r\n") ? "\r\n" : "\n";
+    list.replace(end, text.length, hasBreak ? "" : lineBreak);
+  }
   return list.edits;
 }
 
