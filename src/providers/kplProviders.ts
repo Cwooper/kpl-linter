@@ -161,17 +161,22 @@ export class KplSignatureProvider implements vscode.SignatureHelpProvider {
 export class KplInlayHintsProvider implements vscode.InlayHintsProvider {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeInlayHints = this.changed.event;
-  private readonly listener = vscode.workspace.onDidChangeConfiguration((e) => {
-    if (e.affectsConfiguration("kpl-linter.parameterNames")) {
-      this.changed.fire();
-    }
-  });
+  private readonly disposables: vscode.Disposable[];
 
-  constructor(private readonly service: KplLanguageService) {}
+  constructor(private readonly service: KplLanguageService) {
+    this.disposables = [
+      this.changed,
+      service.onDidCheck(() => this.changed.fire()),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration("kpl-linter.parameterNames")) {
+          this.changed.fire();
+        }
+      }),
+    ];
+  }
 
   dispose(): void {
-    this.listener.dispose();
-    this.changed.dispose();
+    this.disposables.forEach((d) => d.dispose());
   }
 
   provideInlayHints(

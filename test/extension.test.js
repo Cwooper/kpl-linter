@@ -274,7 +274,9 @@ test("a package is checked as the makefile next to it compiles it", async () => 
     "P.k": POINTER,
     "P.h": POINTER_HEADER,
     "lib/Base.h": text("Base.h"),
-    makefile: "P.s: P.k\n\tkpl P -d lib/\n",
+    // Of the two, make uses the first.
+    GNUmakefile: "P.s: P.k\n\tkpl P -d lib/\n",
+    makefile: "P.s: P.k\n\tkpl P -unsafe\n",
   });
   const p = editor.open(at("P.k"), POINTER);
   await settle();
@@ -282,7 +284,7 @@ test("a package is checked as the makefile next to it compiles it", async () => 
   assert.deepEqual(severities("P.k"), ["Error"]);
   assert.deepEqual(problems("P.h"), []);
 
-  editor.changedOnDisk(write("makefile", "\tkpl P -unsafe -d lib/\n"));
+  editor.changedOnDisk(write("GNUmakefile", "\tkpl P -unsafe -d lib/\n"));
   await settle();
   assert.equal(editor.collections.kpl.size, 0);
 
@@ -447,7 +449,7 @@ test("a keyword method puts in the words that are not there yet", () => {
   editor.close(zoo);
 });
 
-test("the names of parameters are shown for plain values, if wanted", () => {
+test("the names of parameters are shown for plain values, if wanted", async () => {
   const code = text("Zoo.k").replace(
     "a = a.init (4)",
     "a = a.init (4)\n throw ZooFull (-1)\n throw ZooFull (2 + 1)"
@@ -468,6 +470,17 @@ test("the names of parameters are shown for plain values, if wanted", () => {
   editor.configure("kpl-linter.parameterNames", true);
   // Not for "n: int", which says nothing.
   assert.deepEqual(shown(), [["count:", "-1)"]]);
+  await settle();
+  let isAskedAgain = false;
+  const { onDidChangeInlayHints } = editor.providers["kpl inlay"];
+  const listener = onDidChangeInlayHints(() => (isAskedAgain = true));
+  const header = editor.open(path.join(FIXTURES, "Zoo.h"), text("Zoo.h"));
+  editor.edit(header, text("Zoo.h").replaceAll("count", "size"));
+  await settle();
+  assert.ok(isAskedAgain);
+  assert.deepEqual(shown(), [["size:", "-1)"]]);
+  listener.dispose();
+  editor.close(header);
   editor.configure("kpl-linter.parameterNames", false);
   editor.close(zoo);
 });
