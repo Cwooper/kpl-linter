@@ -302,8 +302,8 @@ function isMisspelling(word: string, keyword: string): boolean {
 
 /**
  * The keyword that the name at an error was meant to be, and the last token
- * that it takes the place of, if the parser gets past the line with it.  After another error that cannot be tried, and only
- * the words that nothing else looks like count.
+ * that it replaces, if the parser then gets past the line.  Behind another
+ * error the parser cannot tell, so only a word like "endIf" counts there.
  */
 export function misspelledKeyword(
   source: SourceTokens,
