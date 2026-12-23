@@ -1,10 +1,11 @@
 import * as path from "path";
 import { Analysis as AssemblyAnalysis } from "../parsers/blitz/analysis";
 import { Analysis } from "../parsers/kpl/analysis";
-import { BuildOptions, linkedObjects } from "../parsers/kpl/buildOptions";
+import type { BuildOptions } from "../parsers/kpl/buildOptions";
 import { extractFileIndex, Token } from "../parsers/kpl/compiler/lexer";
 import { NameIndex, nameIndexOf } from "../parsers/kpl/nameIndex";
 import { isKplHeader } from "../parsers/kpl/sourceTokens";
+import { linkedSourcesOf, MAKEFILES } from "../parsers/shared/makefile";
 
 /** How a project reads files.  Nothing here depends on VS Code. */
 export interface ProjectFiles {
@@ -133,13 +134,15 @@ export class Project {
    */
   get programs(): ReadonlySet<string>[] {
     return [...this.directories].flatMap((directory) => {
-      const text = ["makefile", "Makefile"]
-        .map((name) => this.files.read(path.join(directory, name)))
-        .find(Boolean);
-      return linkedObjects(text ?? "").map(
-        (objects) =>
+      const makefile = MAKEFILES.map((name) =>
+        this.files.read(path.join(directory, name))
+      ).find((text) => text !== undefined);
+      return linkedSourcesOf(makefile ?? "").map(
+        ({ sources }) =>
           new Set(
-            objects.map((o) => withoutExtension(path.resolve(directory, o)))
+            sources.flatMap((source) =>
+              source ? path.resolve(directory, source.name) : []
+            )
           )
       );
     });

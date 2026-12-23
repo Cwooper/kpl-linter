@@ -109,24 +109,6 @@ export class KplLanguageService implements vscode.Disposable {
     return open?.analysis;
   }
 
-  /** Of a package that may not be open. */
-  analysisOfHeader(file: string): Analysis | undefined {
-    const { dir: directory, name } = path.parse(file);
-    const open = this.packages.get(path.join(directory, name));
-    if (open?.stale) {
-      this.analyze(open);
-    }
-    if (open) {
-      return open.analysis;
-    }
-    const { unsafe, searchPrefix } = this.buildOptions(directory, name);
-    return new Analysis({
-      packageName: name,
-      unsafe,
-      readFile: (used) => readFile(locate(directory, used, searchPrefix)),
-    });
-  }
-
   /** The packages next to a document, for a "uses" clause. */
   packagesNextTo(document: vscode.TextDocument): string[] {
     const { dir, name } = path.parse(document.uri.fsPath);

@@ -935,11 +935,17 @@ test("names are found in files that are not open, and in unsaved text", async ()
     message: /There already is a function 'f' in App\.k, line 2/,
   });
 
-  const highlights = editor.providers["blitz-asm highlights"];
-  const marked = highlights.provideDocumentHighlights(run, range.start);
-  assert.deepEqual(
-    marked.map((h) => h.range.start.line),
-    [2, 3]
-  );
+  const marked = (language, document, at) =>
+    editor.providers[`${language} highlights`]
+      .provideDocumentHighlights(document, at)
+      ?.map((h) => h.range.start.line);
+  assert.deepEqual(marked("blitz-asm", run, range.start), [2, 3]);
+  const app = editor.open(at("App.k"), fs.readFileSync(at("App.k"), "utf8"));
+  const on = (text) => app.positionAt(app.text.indexOf(text));
+  assert.deepEqual(marked("kpl", app, on("add")), [2]);
+  // The word "function" is a part of a block, and "code" of nothing.
+  assert.deepEqual(marked("kpl", app, on("function")), [1, 3]);
+  assert.equal(marked("kpl", app, on("code")), undefined);
+  editor.close(app);
   [lib, run].forEach((document) => editor.close(document));
 });

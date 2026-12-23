@@ -144,7 +144,7 @@ function targetInAssembly(
   file: AssemblyFile,
   offset: number
 ): Target {
-  const reference = referenceAt(file.analysis, offset);
+  const reference = referenceAt(file, offset);
   if (!reference) {
     return refuse("Put the cursor on a name to rename it");
   }

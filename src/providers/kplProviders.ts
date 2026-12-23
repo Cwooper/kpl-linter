@@ -12,15 +12,13 @@ import {
 } from "../parsers/kpl/features";
 import { parameterNamesIn } from "../parsers/kpl/parameterNames";
 import { signatureAt } from "../parsers/kpl/signature";
+import { linkedDefinitionsOf, referencesInKpl } from "../project/sharedName";
 import { asMarkdown } from "./hoverText";
+import { locationOf, projectOf, rangeOf as rangeOfName } from "./editorProject";
 import { KplLanguageService, rangeOf } from "./kplLanguageService";
 import { toSignatureHelp } from "./signatureHelp";
-import {
-  ClassifiedTokens,
-  classifyNames,
-} from "../parsers/kpl/semanticTokens";
+import { ClassifiedTokens, classifyNames } from "../parsers/kpl/semanticTokens";
 import { encodeNames } from "./semanticTokens";
-import type { LinkService } from "./linkService";
 
 const SYMBOL_KINDS = new Map<Op, vscode.SymbolKind>([
   [Op.CLASS_DEF, vscode.SymbolKind.Class],
@@ -67,10 +65,7 @@ export class KplHoverProvider implements vscode.HoverProvider {
 }
 
 export class KplDefinitionProvider implements vscode.DefinitionProvider {
-  constructor(
-    private readonly service: KplLanguageService,
-    private readonly links: LinkService
-  ) {}
+  constructor(private readonly service: KplLanguageService) {}
 
   provideDefinition(
     document: vscode.TextDocument,
@@ -82,13 +77,12 @@ export class KplDefinitionProvider implements vscode.DefinitionProvider {
     }
     const file = path.basename(document.uri.fsPath);
     const offset = document.offsetAt(position);
-    const external = externalAt(analysis, file, offset);
-    const routines = external
-      ? this.links.definitionsOf(document, external)
+    const routines = externalAt(analysis, file, offset)
+      ? linkedDefinitionsOf(projectOf(document, this.service), offset)
       : [];
     const span = definitionAt(analysis, file, offset);
     return routines.length || !span
-      ? routines
+      ? routines.map((routine) => locationOf(routine, document))
       : [
           new vscode.Location(
             this.service.uriOf(document, span.file),
@@ -196,6 +190,7 @@ export class KplInlayHintsProvider implements vscode.InlayHintsProvider {
   }
 }
 
+/** Marks the parts of a block, or the other places with the same name. */
 export class KplHighlightProvider implements vscode.DocumentHighlightProvider {
   constructor(private readonly service: KplLanguageService) {}
 
@@ -204,14 +199,18 @@ export class KplHighlightProvider implements vscode.DocumentHighlightProvider {
     position: vscode.Position
   ): vscode.DocumentHighlight[] | undefined {
     const analysis = this.service.analysisOf(document);
+    if (!analysis) {
+      return undefined;
+    }
     const file = path.basename(document.uri.fsPath);
+    const offset = document.offsetAt(position);
+    const ranges =
+      blockPartsAt(analysis, file, offset)?.map((s) => rangeOf(analysis, s)) ??
+      referencesInKpl(analysis, file, offset).map(rangeOfName);
     // Without an answer, the editor marks the same word in the rest of the text.
-    return (
-      analysis &&
-      blockPartsAt(analysis, file, document.offsetAt(position))?.map(
-        (span) => new vscode.DocumentHighlight(rangeOf(analysis, span))
-      )
-    );
+    return ranges.length
+      ? ranges.map((range) => new vscode.DocumentHighlight(range))
+      : undefined;
   }
 }
 

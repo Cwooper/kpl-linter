@@ -1,6 +1,6 @@
 import * as path from "path";
 import { closestName } from "../shared/spelling";
-import type { LinkedUnit, Named, Place } from "./units";
+import type { LinkedUnit, Place } from "./units";
 
 export interface LinkProblem {
   readonly place: Place;
@@ -100,17 +100,4 @@ function exportedTwice(
     }
   }
   return problems;
-}
-
-/** The places in other files that a name of a file goes to in the linker. */
-export function linkedPlaces(
-  { name }: Pick<Named, "name">,
-  units: readonly LinkedUnit[],
-  role: "exports" | "imports"
-): Place[] {
-  return units.flatMap((unit) =>
-    role === "exports"
-      ? unit.exports.get(name) ?? []
-      : unit.imports.filter((i) => i.name === name).map(({ place }) => place)
-  );
 }

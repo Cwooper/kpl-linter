@@ -5,14 +5,14 @@ const path = require("node:path");
 const test = require("node:test");
 const { assemble } = require("../out/parsers/blitz/assembler/assembler");
 const { Analysis } = require("../out/parsers/kpl/analysis");
-const {
-  linkedObjects,
-  optionsFromMakefile,
-} = require("../out/parsers/kpl/buildOptions");
+const { optionsFromMakefile } = require("../out/parsers/kpl/buildOptions");
 const { nameIndexOf } = require("../out/parsers/kpl/nameIndex");
 const { Project } = require("../out/project/project");
 const { renamableAt, rename } = require("../out/project/rename");
-const { referencesAt } = require("../out/project/sharedName");
+const {
+  linkedDefinitionsOf,
+  referencesAt,
+} = require("../out/project/sharedName");
 const { allCases } = require("./compiler/cases");
 
 /** Files by name; those without a directory are in "/os". */
@@ -297,6 +297,9 @@ test("a name is found by what it means, in all files and both languages", () => 
       "Main.h:5 Main.k:25,27 Runtime.s:5,9",
     ],
     [["Runtime.s", "|loop:"], "Runtime.s:10,10"],
+    // Each program has a "main" of its own.
+    [["Runtime.s", "|_mainEntry"], "Main.h:4 Main.k:14 Runtime.s:6,8"],
+    [["Main.k", "function |main"], "Main.h:4 Main.k:14"],
   ];
   for (const [place, expected] of cases) {
     const lines = new Map();
@@ -309,6 +312,23 @@ test("a name is found by what it means, in all files and both languages", () => 
     );
     assert.equal(found.join(" "), expected, place.join());
   }
+});
+
+test("from KPL to assembly and back, a name leads to its definition", () => {
+  const definitions = (place) => {
+    const { project, offset } = find(kernel, place);
+    return shown(linkedDefinitionsOf(project, offset));
+  };
+  assert.deepEqual(definitions(["Main.k", "|print (i)"]), [
+    "Runtime.s:9 print",
+  ]);
+  assert.deepEqual(definitions(["User.h", "|print"]), [
+    "UserRuntime.s:3 print",
+  ]);
+  assert.deepEqual(definitions(["Runtime.s", "|print:"]), ["System.h:3 print"]);
+  // Not the prototype, since there is a body.
+  const handler = ["Runtime.s", "call\t|_P_Main_Handler"];
+  assert.deepEqual(definitions(handler), ["Main.k:27 Handler"]);
 });
 
 /** Every declaration of KPL files, as a file and an offset. */
@@ -682,25 +702,6 @@ test("offsets are those of the editor, whatever the bytes are", () => {
   ]);
   const damaged = { ...files, "T.h": files["T.h"].replace("\u00e6", "\ufffd") };
   assert.match(refusal(damaged, ["T.k", "|f ()"], "g"), /T\.h is not saved as/);
-});
-
-test("the objects of each program are read from the makefile", () => {
-  const cases = [
-    ["os: A.o B.o\n\tlddd A.o B.o -o os\n", [["A.o", "B.o"]]],
-    [
-      "O = A.o \\\n  B.o\nos: ${O}\n\t@lddd -v $(O) -o os.o\n",
-      [["A.o", "B.o"]],
-    ],
-    [
-      "a: A.o\n\tlddd $^ -o $@\nb: B.o C.o\n\tlddd $+ -o b\n",
-      [["A.o"], ["B.o", "C.o"]],
-    ],
-    // Only make knows them.
-    ["os:\n\tlddd *.o -o os\n\tlddd $(shell ls) -o os\n", []],
-  ];
-  for (const [makefile, expected] of cases) {
-    assert.deepEqual(linkedObjects(makefile), expected, makefile);
-  }
 });
 
 test("the index has every name of a program without errors", () => {

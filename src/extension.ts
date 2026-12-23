@@ -6,6 +6,7 @@ import { BlitzLanguageService } from "./providers/blitzLanguageService";
 import {
   BlitzCompletionProvider,
   BlitzDefinitionProvider,
+  BlitzHighlightProvider,
   BlitzHoverProvider,
   BlitzOutlineProvider,
   BlitzSignatureProvider,
@@ -25,6 +26,7 @@ import {
   KplSemanticTokensProvider,
 } from "./providers/kplProviders";
 import { LinkService } from "./providers/linkService";
+import { NameProvider } from "./providers/nameProviders";
 import { ProgramRunner } from "./providers/programRunner";
 import {
   BlitzQuickFixProvider,
@@ -32,13 +34,12 @@ import {
 } from "./providers/quickFixProviders";
 import { LEGEND } from "./providers/semanticTokens";
 import { ErrorLinkProvider } from "./providers/terminalLinks";
-import { HighlightProvider, NameProvider } from "./providers/nameProviders";
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
   const blitz = new BlitzLanguageService();
   const inlayHints = new KplInlayHintsProvider(kpl);
-  const links = new LinkService(kpl, blitz);
+  const links = new LinkService(blitz);
   context.subscriptions.push(
     kpl,
     links,
@@ -59,7 +60,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerHoverProvider("kpl", new KplHoverProvider(kpl)),
     vscode.languages.registerDefinitionProvider(
       "kpl",
-      new KplDefinitionProvider(kpl, links)
+      new KplDefinitionProvider(kpl)
     ),
     vscode.languages.registerDocumentSymbolProvider(
       "kpl",
@@ -105,11 +106,15 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     vscode.languages.registerDefinitionProvider(
       "blitz-asm",
-      new BlitzDefinitionProvider(blitz, links)
+      new BlitzDefinitionProvider(blitz, kpl)
     ),
     vscode.languages.registerDocumentSymbolProvider(
       "blitz-asm",
       new BlitzOutlineProvider(blitz)
+    ),
+    vscode.languages.registerDocumentHighlightProvider(
+      "blitz-asm",
+      new BlitzHighlightProvider(blitz)
     ),
     vscode.languages.registerDocumentSemanticTokensProvider(
       "blitz-asm",
@@ -136,11 +141,7 @@ export function activate(context: vscode.ExtensionContext) {
   const names = new NameProvider(kpl);
   context.subscriptions.push(
     vscode.languages.registerReferenceProvider(both, names),
-    vscode.languages.registerRenameProvider(both, names),
-    vscode.languages.registerDocumentHighlightProvider(
-      both,
-      new HighlightProvider(kpl, blitz)
-    )
+    vscode.languages.registerRenameProvider(both, names)
   );
 }
 

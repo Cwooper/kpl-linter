@@ -1,26 +1,19 @@
-import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { definitionAt } from "../parsers/kpl/features";
 import { linkProblems } from "../parsers/linker/linkProblems";
 import type { LinkedUnit, Place } from "../parsers/linker/units";
 import { MAKEFILES } from "../parsers/shared/makefile";
 import type { BlitzLanguageService } from "./blitzLanguageService";
-import {
-  KplLanguageService,
-  openDocument,
-  readFile,
-} from "./kplLanguageService";
-import { LinkedFiles, LinkedProgram } from "./linkedFiles";
+import { openDocument, readFile } from "./kplLanguageService";
+import { LinkedFiles } from "./linkedFiles";
 
 /** Longer than for the errors of the file itself, which come first. */
 const PAUSE_MS = 500;
 const WATCHED = "**/{*.s,*.h,makefile,Makefile,GNUmakefile}";
 
 /**
- * Finds what is in another file under the same name for the linker, and shows
- * what the linker will not find.  Only where a makefile says for certain which
- * files are linked.
+ * Shows what the linker will not find, and finds the places that it reports.
+ * Only where a makefile says for certain which files are linked.
  */
 export class LinkService implements vscode.Disposable {
   /** The problem matchers in package.json have the same name. */
@@ -32,10 +25,7 @@ export class LinkService implements vscode.Disposable {
   private shown: string[] = [];
   private timer: NodeJS.Timeout | undefined;
 
-  constructor(
-    private readonly kpl: KplLanguageService,
-    blitz: BlitzLanguageService
-  ) {
+  constructor(blitz: BlitzLanguageService) {
     this.files = new LinkedFiles(readFile, (file) => {
       const document = openDocument(file);
       return document && blitz.analysisOf(document);
@@ -116,29 +106,6 @@ export class LinkService implements vscode.Disposable {
     ]);
   }
 
-  /** Where the assembly or KPL that is linked with a file defines a name. */
-  definitionsOf(
-    document: vscode.TextDocument,
-    name: string
-  ): vscode.Location[] {
-    return this.locations(document, ({ exports, packageName }) => {
-      const place = exports.get(name);
-      return place ? [packageName ? this.bodyOf(place) : place] : [];
-    });
-  }
-
-  /** Where KPL declares a routine of an assembly file as "external". */
-  declarationsOf(
-    document: vscode.TextDocument,
-    name: string
-  ): vscode.Location[] {
-    return this.locations(document, ({ imports, packageName }) =>
-      imports
-        .filter((imported) => packageName && imported.name === name)
-        .map(({ place }) => place)
-    );
-  }
-
   /**
    * Where a file such as "/os/Switch", ".s" or ".h", imports a name.  For one
    * of another package that is the "uses".
@@ -161,50 +128,6 @@ export class LinkService implements vscode.Disposable {
     );
   }
 
-  private locations(
-    document: vscode.TextDocument,
-    placesIn: (unit: LinkedUnit) => Place[]
-  ): vscode.Location[] {
-    const places = new Map<string, vscode.Location>();
-    for (const unit of this.linkedWith(document)) {
-      for (const place of placesIn(unit)) {
-        const uri = vscode.Uri.file(place.file);
-        const location = new vscode.Location(uri, rangeOf(place));
-        places.set(`${place.file}:${place.start}`, location);
-      }
-    }
-    return [...places.values()];
-  }
-
-  /** Without a makefile that tells, all files in the same directory. */
-  private linkedWith(document: vscode.TextDocument): LinkedUnit[] {
-    if (document.uri.scheme !== "file") {
-      return [];
-    }
-    const directory = directoryOf(document);
-    const makefile = makefileOf(directory)?.text ?? "";
-    const programs: LinkedProgram[] = this.files
-      .programsIn(directory, makefile)
-      .filter(({ units }) => units.some(isUnitOf(document)));
-    if (programs.length) {
-      return this.withUsed(
-        programs.flatMap((program) => program.units),
-        makefile
-      );
-    }
-    const names = fs.existsSync(directory) ? fs.readdirSync(directory) : [];
-    return names.flatMap((name) => {
-      const file = path.join(directory, name);
-      const isGenerated = names.includes(name.replace(/\.s$/, ".k"));
-      const unit = name.endsWith(".h")
-        ? this.files.packageAt(file)
-        : name.endsWith(".s") && !isGenerated
-        ? this.files.assemblyAt(file)
-        : undefined;
-      return unit ?? [];
-    });
-  }
-
   /** With the packages that these use, whether they are linked or not. */
   private withUsed(linked: LinkedUnit[], makefile: string): LinkedUnit[] {
     const units = new Set(linked);
@@ -217,17 +140,6 @@ export class LinkService implements vscode.Disposable {
       }
     }
     return [...units];
-  }
-
-  /** The body of a function that a header declares, if it has one. */
-  private bodyOf(place: Place): Place {
-    const { dir, base } = path.parse(place.file);
-    const analysis = this.kpl.analysisOfHeader(place.file);
-    const span = analysis && definitionAt(analysis, base, place.start);
-    const source = span && analysis.source(span.file);
-    return span && source
-      ? { ...span, file: path.join(dir, span.file), source }
-      : place;
   }
 }
 

@@ -1,9 +1,10 @@
 import type { Analysis as AssemblyAnalysis } from "../blitz/analysis";
 import type { Reference } from "../blitz/assembler/expressions";
 import { Analysis } from "../kpl/analysis";
-import type { AstNode, FunctionProto } from "../kpl/compiler/ast";
+import type { AstNode, FunctionProto, Header } from "../kpl/compiler/ast";
 import type { Token } from "../kpl/compiler/lexer";
 import { stringMain } from "../kpl/compiler/strings";
+import { Op } from "../kpl/compiler/symbols";
 import { nameOf } from "../kpl/program";
 import type { SourceText } from "../shared/sourceText";
 
@@ -66,13 +67,49 @@ export function unitOfAssembly(
   };
 }
 
+/** Where Runtime.s starts a KPL program, which then goes to "main". */
+export const MAIN_ENTRY = "_mainEntry";
+
 /** See "sanitizedPackageName" in the compiler's gen.cc. */
 const prefixOf = (packageName: string) =>
   `_P_${packageName.replace(/[^a-z\d]/gi, "__")}_`;
 
 /**
+ * What the linker knows a function, class, interface, global variable, or error
+ * by.  Undefined for one that only its own file knows.  See "generateIR" in the
+ * compiler's gen.cc.
+ */
+export function linkedNameOf(
+  node: AstNode,
+  packageName: string
+): string | undefined {
+  const name = nameOf(node);
+  const { isExternal, isPrivate } = node as Partial<FunctionProto>;
+  if (node.op === Op.FUNCTION_PROTO && (isExternal || name === stringMain)) {
+    return name;
+  } else if (
+    (node.op === Op.FUNCTION_PROTO || node.op === Op.GLOBAL) &&
+    isPrivate
+  ) {
+    return undefined;
+  }
+  const kind = node.op === Op.ERROR_DECL ? "_Error" : "";
+  return `${kind}${prefixOf(packageName)}${name}`;
+}
+
+/** All that a header declares and that has a name for the linker. */
+export function* linkedNodesOf(header: Header | null): Iterable<AstNode> {
+  if (header) {
+    yield* listOf<AstNode>(header.functionProtos);
+    yield* listOf<AstNode>(header.classes);
+    yield* listOf<AstNode>(header.interfaces);
+    yield* listOf<AstNode>(header.globals);
+    yield* listOf<AstNode>(header.errors);
+  }
+}
+
+/**
  * A package as its header declares it, which is all that others see of it.
- * See "generateIR" in the compiler's gen.cc for the names.
  */
 export function unitOfPackage(
   file: string,
@@ -85,8 +122,10 @@ export function unitOfPackage(
     readFile: (wanted) => (wanted === `${name}.h` ? text : undefined),
   });
   const header = analysis.state.mainHeader;
-  const prefix = prefixOf(header?.packageName ?? name);
-  const exports = new Map<string, Place>();
+  const packageName = header?.packageName ?? name;
+  const prefix = prefixOf(packageName);
+  // Not "exports", which hides those of this module when it is compiled.
+  const exported = new Map<string, Place>();
   const imports: Named[] = [];
   const uses: Named[] = [];
   const source = analysis.source(`${name}.h`);
@@ -94,30 +133,19 @@ export function unitOfPackage(
     const span = analysis.spanOf(token);
     return span && source && { ...span, file, source };
   };
-  const add = (to: string, node: AstNode) => {
+  for (const node of linkedNodesOf(header)) {
     const place = placeOf(node.tokn);
-    if (place) {
-      exports.set(to, place);
+    const linkedName = linkedNameOf(node, packageName);
+    if (!place || !linkedName) {
+      continue;
+    } else if ((node as Partial<FunctionProto>).isExternal) {
+      imports.push({ name: linkedName, place });
+      continue;
     }
-  };
-  for (const node of listOf<FunctionProto>(header?.functionProtos)) {
-    const place = placeOf(node.tokn);
-    if (node.isExternal && place) {
-      imports.push({ name: nameOf(node), place });
-    } else if (nameOf(node) === stringMain) {
-      add(stringMain, node);
-      add("_mainEntry", node);
-    } else {
-      add(prefix + nameOf(node), node);
+    exported.set(linkedName, place);
+    if (linkedName === stringMain) {
+      exported.set(MAIN_ENTRY, place);
     }
-  }
-  for (const list of [header?.classes, header?.interfaces, header?.globals]) {
-    for (const node of listOf<AstNode>(list)) {
-      add(prefix + nameOf(node), node);
-    }
-  }
-  for (const node of listOf<AstNode>(header?.errors)) {
-    add(`_Error${prefix}${nameOf(node)}`, node);
   }
   for (const node of listOf(header?.uses)) {
     const place = placeOf(node.tokn);
@@ -128,14 +156,14 @@ export function unitOfPackage(
   const mayHaveMore =
     !header || analysis.state.reports.some(({ kind }) => kind === "syntax");
   return {
-    ...{ file, packageName: name, exports, imports, uses },
+    ...{ file, packageName: name, exports: exported, imports, uses },
     local: new Set(),
     // The methods and the version check have names that nobody types.
     mayExport: (wanted) =>
       wanted.startsWith(`_Method${prefix}`) ||
       wanted === `_CheckVersion${prefix}` ||
       (mayHaveMore &&
-        (wanted === "_mainEntry" ||
+        (wanted === MAIN_ENTRY ||
           text.includes(wanted.slice(wanted.lastIndexOf("_") + 1)))),
   };
 }

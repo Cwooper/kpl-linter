@@ -1,9 +1,13 @@
-import { AstNode, FunctionProto, Header } from "../parsers/kpl/compiler/ast";
+import type { AstNode, FunctionProto } from "../parsers/kpl/compiler/ast";
 import type { Token } from "../parsers/kpl/compiler/lexer";
 import { stringMain } from "../parsers/kpl/compiler/strings";
-import { Op } from "../parsers/kpl/compiler/symbols";
 import { nameOf } from "../parsers/kpl/program";
-import type { AssemblyFile, Package } from "./project";
+import {
+  linkedNameOf,
+  linkedNodesOf,
+  MAIN_ENTRY,
+} from "../parsers/linker/units";
+import { AssemblyFile, Package, withoutExtension } from "./project";
 
 /** A name that the linker sees, in a KPL file or in an assembly file. */
 export interface LinkedName {
@@ -30,27 +34,12 @@ export const USED_BY_RUNTIME =
 export function reservedFor(linkedName: string): string | undefined {
   if (linkedName === "_entry") {
     return "is where the linker starts a program";
-  } else if (linkedName === "_mainEntry" || linkedName === stringMain) {
+  } else if (linkedName === MAIN_ENTRY || linkedName === stringMain) {
     return "is where a KPL program starts";
   }
   return RUNTIME.test(linkedName)
     ? "is used in the code that the KPL compiler makes"
     : undefined;
-}
-
-/** See "sanitizedPackageName" and "generateIR" in the compiler's gen.cc. */
-function linkedNameOf(node: AstNode, { packageName }: Header): string {
-  const name = nameOf(node);
-  const { isExternal, isPrivate } = node as Partial<FunctionProto>;
-  if (node.op === Op.FUNCTION_PROTO && (isExternal || name === stringMain)) {
-    return name;
-  } else if (node.op === Op.FUNCTION_PROTO || node.op === Op.GLOBAL) {
-    if (isPrivate) {
-      return ""; // Its name has a number in it, or is only known in its file.
-    }
-  }
-  const kind = node.op === Op.ERROR_DECL ? "_Error" : "";
-  return `${kind}_P_${packageName.replace(/[^a-z\d]/gi, "__")}_${name}`;
 }
 
 /** All names that KPL packages have in common with the linker. */
@@ -59,12 +48,14 @@ export function linkedByKpl(packages: readonly Package[]): LinkedName[] {
   for (const pack of packages) {
     const { headerList } = pack.analysis.state;
     for (let header = headerList; header; header = header.next) {
-      for (let node of [
-        ...[header.functionProtos, header.globals, header.errors],
-        ...[header.classes, header.interfaces],
-      ] as (AstNode | null)[]) {
-        for (; node; node = (node as { next?: AstNode }).next ?? null) {
-          addLinkedName(node, header, pack, names);
+      for (const node of linkedNodesOf(header)) {
+        const name = linkedNameOf(node, header.packageName);
+        // After a syntax error the token may be another one.
+        if (name && node.tokn.value === nameOf(node)) {
+          addLinkedName(name, node, pack, names);
+          if (name === stringMain) {
+            addLinkedName(MAIN_ENTRY, node, pack, names);
+          }
         }
       }
     }
@@ -73,19 +64,14 @@ export function linkedByKpl(packages: readonly Package[]): LinkedName[] {
 }
 
 function addLinkedName(
+  name: string,
   node: AstNode,
-  header: Header,
   pack: Package,
   names: Map<string, LinkedName>
 ): void {
   const token = node.tokn;
-  const name = linkedNameOf(node, header);
-  // After a syntax error the token may be another one.
-  if (!name || token.value !== nameOf(node)) {
-    return;
-  }
   const path = pack.pathOfToken(token);
-  const key = `${path}:${token.start}`;
+  const key = `${path}:${token.start}:${name}`;
   const isExternal = !!(node as Partial<FunctionProto>).isExternal;
   let linked = names.get(key);
   if (!linked) {
@@ -93,7 +79,7 @@ function addLinkedName(
     names.set(key, linked);
   }
   // The object file of a package has the names of all headers that it uses.
-  linked.units.add(isExternal ? pack.unit : path.replace(/\.\w+$/, ""));
+  linked.units.add(isExternal ? pack.unit : withoutExtension(path));
 }
 
 /** What an assembly file has in common with others by a name, if anything. */
@@ -102,13 +88,11 @@ export function linkedByAssembly(
   name: string
 ): LinkedName | undefined {
   const symbol = analysis.assembly.symbols.get(name);
-  const isDefined = symbol?.references.some(({ role }) => role === "export");
-  const isImported = symbol?.references.some(({ role }) => role === "import");
-  if (!isDefined && !isImported) {
+  if (!symbol?.exported && !symbol?.imported) {
     return undefined;
   }
-  const units = new Set([path.replace(/\.s$/, "")]);
-  return { name, path, token: undefined, units, isDefined: !!isDefined };
+  const units = new Set([withoutExtension(path)]);
+  return { name, path, token: undefined, units, isDefined: symbol.exported };
 }
 
 /**

@@ -118,6 +118,23 @@ export function sourceOf(
     : undefined;
 }
 
+/** A program, with what each of its object files is made from. */
+export interface LinkedSources {
+  readonly file: string;
+  /** Undefined for one that is made in a way that we do not follow. */
+  readonly sources: readonly ReturnType<typeof sourceOf>[];
+}
+
+/** Without the programs whose object files only make can tell. */
+export function linkedSourcesOf(makefile: string): LinkedSources[] {
+  const rules = rulesOf(makefile);
+  return programsOf(makefile).flatMap(({ file, objects }) =>
+    objects
+      ? { file, sources: objects.map((object) => sourceOf(object, rules)) }
+      : []
+  );
+}
+
 /**
  * The programs that the emulator can start.  The others are for the kernel,
  * which finds them on the simulated disk and offers what UserRuntime.s calls.

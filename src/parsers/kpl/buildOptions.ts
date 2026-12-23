@@ -13,7 +13,17 @@ export function optionsFromMakefile(
   makefile: string,
   packageName: string
 ): BuildOptions | undefined {
-  for (const { words } of commandsIn(makefile, "kpl")) {
+  const text = makefile.replace(/\\\r?\n/g, " ");
+  const variables = variablesOf(text);
+  for (const line of text.split(/\r?\n/)) {
+    const command = /^\s*[-@]*kpl\s+(.*)$/.exec(expand(line, variables))?.[1];
+    if (command === undefined) {
+      continue;
+    }
+    const words = command
+      .split(/[;&|<>]|\s#/)[0]
+      .trim()
+      .split(/\s+/);
     let name: string | undefined;
     let unsafe: boolean | undefined = false;
     let searchPrefix: string | undefined;
@@ -36,50 +46,6 @@ export function optionsFromMakefile(
     }
   }
   return undefined;
-}
-
-/**
- * The object files that each "lddd" command links, such as "Switch.o".  Those
- * that only make can tell are left out, with all of their command.
- */
-export function linkedObjects(makefile: string): string[][] {
-  return commandsIn(makefile, "lddd")
-    .map(({ words, prerequisites }) =>
-      words
-        .flatMap((word) => (/^\$[\^+]$/.test(word) ? prerequisites : word))
-        .filter((word, i, all) => word[0] !== "-" && all[i - 1] !== "-o")
-    )
-    .filter((objects) => objects.every((name) => /^[^$*?%]+\.o$/.test(name)));
-}
-
-interface Command {
-  /** After the name of the program. */
-  readonly words: readonly string[];
-  readonly prerequisites: readonly string[];
-}
-
-function commandsIn(makefile: string, program: string): Command[] {
-  const text = makefile.replace(/\\\r?\n/g, " ");
-  const variables = variablesOf(text);
-  const pattern = new RegExp(`^\\s*[-@]*${program}\\s+(.*)$`);
-  const commands: Command[] = [];
-  let prerequisites: string[] = [];
-  for (const unexpanded of text.split(/\r?\n/)) {
-    const line = expand(unexpanded, variables);
-    const command = pattern.exec(line)?.[1];
-    if (command !== undefined) {
-      const words = wordsOf(command.split(/[;&|<>]|\s#/)[0]);
-      commands.push({ words, prerequisites });
-    } else {
-      const rule = /^[^\t#=:][^#=:]*:(?!=)([^#=]*)/.exec(line)?.[1];
-      prerequisites = rule === undefined ? prerequisites : wordsOf(rule);
-    }
-  }
-  return commands;
-}
-
-function wordsOf(text: string): string[] {
-  return text.trim().split(/\s+/).filter(Boolean);
 }
 
 /** The last value of each variable, which is the one that commands see. */

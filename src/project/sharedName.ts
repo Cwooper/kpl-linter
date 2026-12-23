@@ -1,3 +1,4 @@
+import { wordAt } from "../parsers/blitz/features";
 import type { Reference } from "../parsers/blitz/assembler/expressions";
 import type { Span } from "../parsers/blitz/assembler/reporting";
 import type { Analysis } from "../parsers/kpl/analysis";
@@ -10,6 +11,7 @@ import {
   LinkedName,
   shareProgram,
 } from "./links";
+import { MAIN_ENTRY } from "../parsers/linker/units";
 import { AssemblyFile, Package, Project } from "./project";
 
 /** A place where a name is written, in the offsets of the editor. */
@@ -39,17 +41,13 @@ export function useAt(
 
 /** The name at a place in an assembly file. */
 export function referenceAt(
-  { source, assembly }: AssemblyFile["analysis"],
+  { analysis }: AssemblyFile,
   offset: number
 ): Reference | undefined {
-  const at = source.byteOffsetOf(offset);
-  for (const { references } of assembly.symbols.values()) {
-    const found = references.find(({ start, end }) => start <= at && at <= end);
-    if (found) {
-      return found;
-    }
-  }
-  return undefined;
+  const word = wordAt(analysis, offset);
+  return analysis.assembly.symbols
+    .get(word?.text ?? "")
+    ?.references.find(({ start }) => start === word?.start);
 }
 
 /** Everywhere that a name is written; empty if it is not known what it is. */
@@ -61,13 +59,33 @@ export function referencesAt(project: Project, offset: number): Occurrence[] {
     return name ? [...name.usesInKpl(), ...name.usesInAssembly(project)] : [];
   }
   const assembly = project.assemblyFile(file);
-  const text = referenceAt(assembly.analysis, offset)?.symbol.name;
+  const text = referenceAt(assembly, offset)?.symbol.name;
   const linked = text === undefined ? text : linkedByAssembly(assembly, text);
   if (!linked) {
     return referencesInAssembly(assembly, offset);
   }
   const name = SharedName.ofAssembly(project, linked);
   return [...name.usesInKpl(), ...name.usesInAssembly(project)];
+}
+
+/**
+ * Where other files have what a name stands for that the linker connects them
+ * by: the label of an "external" function, or from assembly the KPL function.
+ */
+export function linkedDefinitionsOf(
+  project: Project,
+  offset: number
+): Occurrence[] {
+  const declarations = referencesAt(project, offset).filter(
+    ({ isDeclaration, path }) => isDeclaration && path !== project.file
+  );
+  const paths = new Set(declarations.map(({ path }) => path));
+  return declarations.filter(({ path }) =>
+    project.own
+      ? path.endsWith(".s")
+      : // The body of a function, if it has one.
+        !path.endsWith(".h") || !paths.has(path.replace(/\.h$/, ".k"))
+  );
 }
 
 /** Those in one file, as far as its own package knows. */
@@ -89,7 +107,7 @@ export function referencesInAssembly(
   file: AssemblyFile,
   offset: number
 ): Occurrence[] {
-  const reference = referenceAt(file.analysis, offset);
+  const reference = referenceAt(file, offset);
   return reference ? occurrencesIn(file, reference.symbol.name) : [];
 }
 
@@ -254,6 +272,9 @@ export class SharedName {
       hasGrown = false;
       this.followTies();
       for (const name of this.linkedIn(inKpl)) {
+        if (name.name === MAIN_ENTRY) {
+          continue; // Only from assembly: all programs share Runtime.s.
+        }
         hasGrown ||= !linked.has(name);
         linked.add(name);
       }

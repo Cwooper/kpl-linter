@@ -10,11 +10,16 @@ import {
   outlineOf,
   signatureAt,
 } from "../parsers/blitz/features";
+import {
+  linkedDefinitionsOf,
+  referencesInAssembly,
+} from "../project/sharedName";
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
+import { locationOf, projectOf, rangeOf as rangeOfName } from "./editorProject";
 import { asMarkdown } from "./hoverText";
+import type { KplLanguageService } from "./kplLanguageService";
 import { toSignatureHelp } from "./signatureHelp";
 import { encodeNames } from "./semanticTokens";
-import type { LinkService } from "./linkService";
 
 const COMPLETION_KINDS: Record<Completion["kind"], vscode.CompletionItemKind> =
   {
@@ -57,7 +62,7 @@ export class BlitzHoverProvider implements vscode.HoverProvider {
 export class BlitzDefinitionProvider implements vscode.DefinitionProvider {
   constructor(
     private readonly service: BlitzLanguageService,
-    private readonly links: LinkService
+    private readonly kpl: KplLanguageService
   ) {}
 
   /** From the label of a routine that KPL uses, it is where KPL declares it. */
@@ -71,14 +76,13 @@ export class BlitzDefinitionProvider implements vscode.DefinitionProvider {
     }
     const offset = document.offsetAt(position);
     const linked = linkedNameAt(analysis, offset);
-    const elsewhere = linked?.isImported
-      ? this.links.definitionsOf(document, linked.name)
-      : linked?.isLabel
-      ? this.links.declarationsOf(document, linked.name)
-      : [];
+    const elsewhere =
+      linked?.isImported || linked?.isLabel
+        ? linkedDefinitionsOf(projectOf(document, this.kpl), offset)
+        : [];
     const span = definitionAt(analysis, offset);
     return elsewhere.length || !span
-      ? elsewhere
+      ? elsewhere.map((place) => locationOf(place, document))
       : [new vscode.Location(document.uri, rangeOf(document, span))];
   }
 }
@@ -100,6 +104,27 @@ export class BlitzOutlineProvider implements vscode.DocumentSymbolProvider {
           rangeOf(document, nameSpan)
         )
     );
+  }
+}
+
+export class BlitzHighlightProvider
+  implements vscode.DocumentHighlightProvider
+{
+  constructor(private readonly service: BlitzLanguageService) {}
+
+  provideDocumentHighlights(
+    document: vscode.TextDocument,
+    position: vscode.Position
+  ): vscode.DocumentHighlight[] | undefined {
+    const analysis = this.service.analysisOf(document);
+    const file = analysis && { path: document.uri.fsPath, analysis };
+    const found = file
+      ? referencesInAssembly(file, document.offsetAt(position))
+      : [];
+    // Without an answer, the editor marks the same word in the rest of the text.
+    return found.length
+      ? found.map((o) => new vscode.DocumentHighlight(rangeOfName(o)))
+      : undefined;
   }
 }
 

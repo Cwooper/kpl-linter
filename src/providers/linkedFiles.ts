@@ -7,7 +7,7 @@ import {
   unitOfAssembly,
   unitOfPackage,
 } from "../parsers/linker/units";
-import { programsOf, rulesOf, sourceOf } from "../parsers/shared/makefile";
+import { linkedSourcesOf } from "../parsers/shared/makefile";
 
 /** Files that a makefile links into one program. */
 export interface LinkedProgram {
@@ -36,10 +36,8 @@ export class LinkedFiles {
    * all files are known are left out.
    */
   programsIn(directory: string, makefile: string): LinkedProgram[] {
-    const rules = rulesOf(makefile);
-    return programsOf(makefile).flatMap(({ file, objects }) => {
-      const units = [...new Set(objects ?? [])].map((object) => {
-        const source = sourceOf(object, rules);
+    return linkedSourcesOf(makefile).flatMap(({ file, sources }) => {
+      const units = sources.map((source) => {
         const isPackage =
           source?.isPackage ??
           fs.existsSync(path.resolve(directory, `${source?.name}.k`));
@@ -50,8 +48,8 @@ export class LinkedFiles {
             : this.assemblyAt(path.resolve(directory, `${source.name}.s`)))
         );
       });
-      return objects && units.every((unit) => unit !== undefined)
-        ? [{ name: file, units: units as LinkedUnit[] }]
+      return units.every((unit) => unit !== undefined)
+        ? [{ name: file, units: [...new Set(units)] }]
         : [];
     });
   }

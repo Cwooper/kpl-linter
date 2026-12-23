@@ -32,7 +32,7 @@ const WORDS = new Set<TokenKind>([
 const LITERALS = new Set<TokenKind>(["integer", "real", "string"]);
 
 /** The word at an offset, or the one that ends there. */
-function wordAt(analysis: Analysis, offset: number): Token | undefined {
+export function wordAt(analysis: Analysis, offset: number): Token | undefined {
   const { tokens, source } = analysis;
   const at = source.byteOffsetOf(offset);
   const i = firstIndex(tokens, ({ end }) => end >= at);
