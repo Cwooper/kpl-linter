@@ -9,6 +9,12 @@ export interface Rule {
 }
 
 /**
+ * In characters, with the values of variables, and with a command again for
+ * each target.  A small file could otherwise use up all memory.
+ */
+const MAX_LENGTH = 200_000;
+
+/**
  * The rules of a makefile, as far as they can be read without running make.
  * What only make can tell still has a "$" in it.
  */
@@ -17,21 +23,37 @@ export function rulesOf(makefile: string): Rule[] {
   const variables = variablesOf(text);
   const rules: Rule[] = [];
   let current: Rule[] = [];
+  let allPrerequisites = "";
+  let room = MAX_LENGTH;
   for (const line of text.split(/\r?\n/)) {
     if (/^\t/.test(line)) {
       for (const { target, prerequisites, commands } of current) {
-        const command = line
-          .replace(/\$@/g, () => target)
-          .replace(/\$</g, () => prerequisites[0] ?? "")
-          .replace(/\$[\^+]/g, () => prerequisites.join(" "));
-        commands.push(...commandsIn(expand(command, variables)));
+        const automatic = new Map([
+          ["@", target],
+          ["<", prerequisites[0] ?? ""],
+          ["^", allPrerequisites],
+          ["+", allPrerequisites],
+        ]);
+        const command = expand(line, {
+          get: (name) => automatic.get(name) ?? variables.get(name),
+        });
+        room -= command.length;
+        if (room < 0) {
+          return rules;
+        }
+        commands.push(...commandsIn(command));
       }
       continue;
     }
+    const expanded = expand(line, variables);
+    room -= expanded.length;
+    if (room < 0) {
+      return rules;
+    }
     const [, targets, prerequisites] =
-      /^([^#=:]+)::?(?!=)([^#=;]*)(?:#.*)?$/.exec(expand(line, variables)) ??
-      [];
+      /^([^#=:]+)::?(?!=)([^#=;]*)(?:#.*)?$/.exec(expanded) ?? [];
     if (targets !== undefined) {
+      allPrerequisites = prerequisites.trim();
       current = wordsOf(targets).map((target) => ({
         target,
         prerequisites: wordsOf(prerequisites),

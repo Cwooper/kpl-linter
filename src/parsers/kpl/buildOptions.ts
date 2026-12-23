@@ -65,13 +65,21 @@ export function variablesOf(makefile: string): Map<string, string> {
   return variables;
 }
 
-/** Leaves what it does not know, such as "$@", as it is. */
-export function expand(line: string, variables: Map<string, string>): string {
-  // Bounded because a variable can refer to itself.
-  for (let i = 0; i < 10 && line.includes("$") && line.length < 10000; i++) {
+/** Leaves what it does not know, such as "$*", as it is. */
+export function expand(
+  line: string,
+  variables: Pick<Map<string, string>, "get">
+): string {
+  // Bounded because a variable can refer to itself, or many times to a long one.
+  let room = 10_000;
+  for (let i = 0; i < 10 && room > 0 && line.includes("$"); i++) {
     line = line.replace(
-      /\$(?:\(([\w.-]+)\)|\{([\w.-]+)\}|(\w))/g,
-      (reference, a, b, c) => variables.get(a ?? b ?? c) ?? reference
+      /\$(?:\(([\w.-]+)\)|\{([\w.-]+)\}|([\w@<^+]))/g,
+      (reference, a, b, c) => {
+        const value = variables.get(a ?? b ?? c) ?? reference;
+        room -= value.length;
+        return room > 0 ? value : reference;
+      }
     );
   }
   return line;

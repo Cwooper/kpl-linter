@@ -86,3 +86,16 @@ test("a makefile is for Blitz if it runs one of its tools", () => {
   assert.ok(isForBlitz("A.o:\n\t@asm A.s"));
   assert.ok(!isForBlitz("asm: asm.c\n\tcc asm.c -o asm\nkpl.o:\n\tas kpl.s"));
 });
+
+test("what make adds can also be in a variable", () => {
+  const [{ commands }] = rulesOf("LINK = lddd $^ -o $@\nos: A.o B.o\n\t$(LINK)");
+  assert.deepEqual(commands, [["lddd", "A.o", "B.o", "-o", "os"]]);
+});
+
+test("a small makefile cannot use up all memory", () => {
+  const length = (makefile) => JSON.stringify(rulesOf(makefile)).length;
+  const long = `A = ${"x ".repeat(4000)}\n`;
+  const many = "$(A)".repeat(2000);
+  assert.ok(length(`${long}os:\n${`\t${many}\n`.repeat(50)}`) < 5e6);
+  assert.ok(length(`${"t ".repeat(3000)}:\n${"\tb\n".repeat(3000)}`) < 5e6);
+});
