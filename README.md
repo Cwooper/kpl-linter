@@ -11,11 +11,14 @@ Full editor support for KPL (the Kernel Programming Language) and Blitz assembly
 | | KPL (`.k`, `.h`) | Blitz assembly (`.s`) |
 | --- | --- | --- |
 | **Errors** | Syntax, names, types, and constants, across all packages that a file uses | Syntax, operands, symbols, segments, and alignment |
-| **Completion** | Keywords, types, names, and the fields and methods after a `.` | Op-codes, directives, registers, labels, and constants |
-| **Hover** | Signature, where it is declared, and its comment | What an op-code does and its operands; the value of a name and its comment |
-| **Navigation** | Go to definition and outline, also into other packages | Go to definition and outline |
-| **Formatting** | Indentation, spacing, and aligned columns | Columns for labels, op-codes, operands, and comments |
-| **Highlighting** | Keywords, types, names, constants, and strings | Op-codes, directives, registers, labels, and constants |
+| **Warnings** | Code that compiles but may fail when it runs | Names that the linker will not find, and definitions with no effect |
+| **Quick fixes** | Names, keywords, missing ends, habits from C, and headers that do not match their code | Op-codes, operands, comments, and directives, also from other assemblers |
+| **Completion** | Keywords, types, names, whole calls, and the fields and methods after a `.` | Op-codes, directives, registers, labels, constants, and the names to `.import` |
+| **Parameter hints** | The signature, current parameter, and comment of what you call, also in unfinished code | The forms of an instruction, with the current operand |
+| **Hover** | Signature, comment, offset, and size of a name, and what each keyword does | What an op-code does and its operands; the value and comment of a name; where a function finds its arguments |
+| **Navigation** | Definition, implementations, references, rename, and outline, across packages and into assembly | Definition, references, rename, and outline, across files and into KPL |
+| **Formatting** | Indentation, spacing, and aligned columns, for a file, a selection, or while you type | Columns for labels, op-codes, operands, and comments, for the same |
+| **Highlighting** | A color each for constants, fields, parameters, locals, globals, and functions; the words of the block at the cursor | Op-codes, directives, registers, labels, and constants |
 | **Snippets and folding** | `if`, `while`, `class`, and all other blocks | N/A |
 
 ### The compiler's errors, with more detail
@@ -51,11 +54,34 @@ It works the same way for Blitz assembly. [What is checked](docs/checks.md) has 
 
 ![A misspelled op-code in a Blitz assembly file, with the message "Did you mean 'load'?"](docs/images/blitz-errors.png)
 
+Most messages come with a quick fix (`Ctrl+.`). Each one is tried first, and only offered if the error is gone after it and no new one is there.
+
+### Mistakes that only show at run time
+
+The extension also warns about code that compiles but may fail when it runs: a mutex that stays locked, an object that is never created, a null pointer, or a loop that goes one too far. Each warning says what happens and links to the cause. [All of these warnings](docs/checks.md#warnings-about-kpl-code-that-compiles) are in the docs.
+
+### Build and run
+
+The run button builds your program with its `makefile` and starts it in the Blitz emulator, in the terminal. The targets of the makefile are also tasks, and build errors show up under Problems.
+
 ### Completion
 
-Completion knows your program, so it offers what fits at the cursor: the members of an object after a `.`, or only labels after a jump.
+Completion knows your program, so it offers what fits at the cursor: the members of an object after a `.`, or only labels after a jump. Accepting a function fills in its parentheses and shows its parameters. Functions and methods that your header declares but your code lacks are offered whole.
 
 ![Completion of the fields and methods of an object in KPL](docs/images/kpl-completion.png)
+
+### Navigation
+
+Everything works by meaning, in all files of a program, and between KPL and Blitz assembly:
+
+- **Go to Definition** (`F12`) on the name of a package opens its header, and from there its code.
+- **Go to Implementations** (`Ctrl+F12`) opens the body of a function or method, with all methods that override it. From an interface it goes to its classes, and from a class to its subclasses.
+- **Go to Symbol in Workspace** (`Ctrl+T`) finds any class, method, function, constant, or label in the folder, open or not.
+- **Rename Symbol** (`F2`) changes a name everywhere. A rename that would change what the program does is refused, and the message says why.
+
+### Typing
+
+Press Enter after `if`, `while`, `function`, or any other block, and its end appears below the cursor if it is missing. Each line goes where the formatter would put it, in the style of the code around it.
 
 ### Formatting
 
@@ -69,6 +95,8 @@ To format files when you save them, add this to your `settings.json`:
 "[kpl]": { "editor.formatOnSave": true },
 "[blitz-asm]": { "editor.formatOnSave": true }
 ```
+
+In a repository that you share, add `"editor.formatOnSaveMode": "modificationsIfAvailable"`. Saving then formats only the lines that you changed.
 
 ### Performance
 
@@ -91,17 +119,21 @@ Medians on a Ryzen 7 9800X3D. The first check after a file is opened takes longe
 
 To install it by hand instead, press `Ctrl+P` (`Cmd+P` on a Mac) in VS Code and enter `ext install CwooperDev.kpl-linter`.
 
-You need VS Code 1.96 or later. The compiler and the assembler do not have to be installed.
+You need VS Code 1.96 or later. The Blitz tools do not have to be installed, except to build and run your program.
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `kpl-linter.unsafe` | `true` | Allows unsafe constructs, as the compiler's `-unsafe` option does. Only used if the `makefile` does not settle it. |
+| `kpl-linter.runtimeWarnings` | `true` | Warns about code that compiles but may fail when it runs. |
+| `kpl-linter.autoCloseBlocks` | `true` | Inserts the missing end of a block when you press Enter after its first line. |
+| `kpl-linter.parameterNames` | `false` | Shows the name of the parameter in front of values such as `0`, `true`, or `null`. |
+| `kpl-linter.blitzOptions` | `-g` | The options that the run button starts `blitz` with. Use `-wait` for a program that waits for input. |
 
 KPL files are indented by 2 spaces. Blitz assembly files use tabs that are 8 wide, and get a line break at the end when you save them, since the assembler needs it. You can change this under `[kpl]` and `[blitz-asm]` in your settings.
 
-`.h` files open as KPL. In a C project, turn that off with `"files.associations": { "*.h": "c" }`.
+KPL headers and Blitz assembly files are recognized by what is in them, also if another extension claims `.h` or `.s`. C headers are left alone.
 
 ## Learning KPL and Blitz
 

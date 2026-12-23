@@ -1,5 +1,14 @@
 # Formatting
 
+"Format Document" formats a whole file by the rules below. "Format Selection" changes only the lines that you select, and fits them to the code around them. While you type, each line goes where the formatter would put it.
+
+To keep the diff of a shared repository small, let VS Code format only the lines that you changed when you save:
+
+```json
+"editor.formatOnSave": true,
+"editor.formatOnSaveMode": "modificationsIfAvailable"
+```
+
 ## Formatting KPL
 
 The formatter changes spaces and blank lines, never what is on a line: where a line ends is up to you, and to the compiler a `(` or a `*` at the start of a line can mean something else than at the end of the one before.
@@ -12,8 +21,6 @@ The formatter changes spaces and blank lines, never what is on a line: where a l
 - There is at most one blank line in a row, and a line break at the end of the file.
 
 A level is `editor.tabSize` wide, which is 2 for KPL unless you change it under `[kpl]` in your settings. The formatter goes by the settings alone, not by the indentation that VS Code detects in a file or that you pick in the status bar, so that all files of a project get the same. A file with syntax errors is not formatted.
-
-The settings for `[kpl]` also apply while you type in the headers of C, since `.h` files open as KPL; `"files.associations": { "*.h": "c" }` in the settings of a C project avoids that.
 
 ## Formatting Blitz Assembly
 

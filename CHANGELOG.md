@@ -16,12 +16,26 @@ All notable changes to the KPL Language Support extension will be documented in 
 - Blitz assembly files are checked by a port of the BLITZ assembler: all of its errors and warnings, operands included, in plain words, with hints for habits from other assemblers
 - Warnings for a definition in a Blitz assembly file that has no effect, and for a minus sign in a definition that gives 0 because the name after it is defined further down
 - Completion, go to definition, and an outline for Blitz assembly files
+- Quick fixes for KPL and Blitz assembly, also for all mistakes of a kind in a file; they can add a missing `uses`, or list a method in its class
+- Warnings about KPL code that compiles but may fail when it runs, such as a `return` with a mutex locked; the setting `kpl-linter.runtimeWarnings` turns them off
+- Find All References, Rename Symbol, and highlighting by meaning, in all files of a program and between KPL and Blitz assembly; a rename that would change what the program does is refused, with the reason
+- Go to Implementations, Go to Symbol in Workspace, and go to definition on the name of a package
+- Parameter hints for KPL calls and Blitz operands, and the setting `kpl-linter.parameterNames` to show names in front of plain values
+- Completion fills in calls, keyword methods, and the heads of functions and methods that are still to be written, and offers a skeleton in an empty file
+- Completion of `.import` in Blitz assembly and of `external` in KPL headers with what the other language exports
+- A run button that builds a program with its `makefile` and starts it in the emulator; the targets of the makefile are tasks, and build errors show up under Problems
+- Warnings for what the linker will not find, before you build
+- Enter inserts the missing end of a block; the setting `kpl-linter.autoCloseBlocks` turns this off
+- Format Selection, and formatting only the changed lines on save
+- Hovers show offsets and sizes in KPL, numbers in decimal and hex, what each keyword does, and where an assembly function finds its arguments
+- Constants, fields, parameters, locals, globals, and functions each have their own color, and all words of the block at the cursor are marked
 
 ### Changed
 
 - A level of indentation in KPL files is 2 spaces, unless the settings for `[kpl]` say otherwise
 - `else`, `elseIf`, and `catch` line up with the start of their block while typing, and the snippet for `try` puts `catch` there
-- Enter goes in by a level after a word that starts a list, such as `var`
+- Each line goes where the formatter would put it while you type, and Enter in the middle of a comment continues it
+- KPL headers and Blitz assembly files are recognized by what is in them, so C headers no longer open as KPL
 - Only packages with an open file are checked, not the whole workspace
 - Hover in Blitz assembly files shows the value and comment of a name wherever it is used
 - Blitz assembly files get a line break at the end when they are saved, which the assembler needs; a missing one is only an error if saving does not add it
@@ -30,6 +44,7 @@ All notable changes to the KPL Language Support extension will be documented in 
 
 ### Fixed
 
+- The snippets for `class` and `for` compile
 - Records and blocks on one line no longer upset the folding of KPL files
 - Correct Blitz assembly is no longer marked, such as `bset`, `neg`, and `not`
 - Names in one Blitz assembly file no longer count as defined in another
