@@ -19,11 +19,12 @@ import { comparePackages } from "./comparePackages";
 import {
   linkedByAssembly,
   linkedByKpl,
+  LinkedName,
   reservedFor,
   shareProgram,
   USED_BY_RUNTIME,
 } from "./links";
-import { AssemblyFile, Project, withoutExtension } from "./project";
+import { AssemblyFile, Package, Project, withoutExtension } from "./project";
 import { placeOf, refuse } from "./refusal";
 import {
   namesLikeIt,
@@ -75,6 +76,9 @@ export function rename(
   }
   if (name.paths.length > 0) {
     checkNewName(text, newText);
+  }
+  if (isAlias) {
+    name.keepAlias(text, project.own!);
   }
   const inKpl = name.usesInKpl().filter((use) => use.text === text);
   checkPackages(target, name, inKpl, newText);
@@ -295,6 +299,7 @@ function checkLinking(
         `'${newName}' is already a name in ${there}, which can be linked with ${here}`
       );
     }
+    checkImports(project, known, programs);
     for (const unit of programs
       .filter((p) => [...known.units].some((u) => p.has(u)))
       .flatMap((program) => [...program])) {
@@ -304,6 +309,30 @@ function checkLinking(
           `${object}.o is linked with this, but its source is not here, so it may still use the name '${known.name}'`
         );
       }
+    }
+  }
+}
+
+/** That no assembly file has the name without saying where it is from. */
+function checkImports(
+  project: Project,
+  known: LinkedName,
+  programs: readonly ReadonlySet<string>[]
+): void {
+  for (const file of project.assemblyWith(known.name)) {
+    const { assembly, source, tokens } = file.analysis;
+    const { base, imported } = assembly.symbols.get(known.name) ?? {};
+    const place = tokens.find(
+      ({ kind, text }) => kind === "name" && text === known.name
+    );
+    const units = new Set([withoutExtension(file.path)]);
+    if (
+      place &&
+      base === undefined &&
+      !imported &&
+      shareProgram(known, { units }, programs)
+    ) {
+      refuse(hiddenByError(known.name, placeOf(file.path, source, place)));
     }
   }
 }
@@ -326,7 +355,8 @@ function checkErrorsNear(
 ): void {
   const units = new Set(name.paths.map(withoutExtension));
   for (const pack of name.packages) {
-    if (!pack.paths.some((file) => units.has(withoutExtension(file)))) {
+    const isUser = pack.paths.some((file) => units.has(withoutExtension(file)));
+    if (!isUser && !hasUnknownUses(pack)) {
       continue;
     }
     const { analysis, index } = pack;
@@ -350,7 +380,7 @@ function checkErrorsNear(
         if (use?.declaration) {
           return name.isDeclaredBy(use, pack)
             ? use.counterpart === "hidden"
-            : use.counterpart && use.node.op !== Op.PARAMETER;
+            : isUser && use.counterpart && use.node.op !== Op.PARAMETER;
         } else if (use?.isBuiltIn) {
           return false;
         } else if (use && isAfterPeriod(use.node)) {
@@ -376,6 +406,20 @@ function checkErrorsNear(
       }
     });
   }
+}
+
+/** Whether a package may use others than those that were found. */
+function hasUnknownUses({ analysis }: Package): boolean {
+  const { files, reports } = analysis.state;
+  return (
+    analysis.wantedFiles.some(
+      (file) => file.endsWith(".h") && !analysis.source(file)
+    ) ||
+    reports.some(
+      ({ kind, token }) =>
+        kind === "syntax" && files[extractFileIndex(token)]?.name.endsWith(".h")
+    )
+  );
 }
 
 /** Which name that is depends on a type, and so on the errors there. */

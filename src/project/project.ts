@@ -5,7 +5,11 @@ import type { BuildOptions } from "../parsers/kpl/buildOptions";
 import { extractFileIndex, Token } from "../parsers/kpl/compiler/lexer";
 import { NameIndex, nameIndexOf } from "../parsers/kpl/nameIndex";
 import { isKplHeader } from "../parsers/kpl/sourceTokens";
-import { linkedSourcesOf, MAKEFILES } from "../parsers/shared/makefile";
+import {
+  linkedSourcesOf,
+  MAKEFILES,
+  programsOf,
+} from "../parsers/shared/makefile";
 
 /** How a project reads files.  Nothing here depends on VS Code. */
 export interface ProjectFiles {
@@ -83,7 +87,7 @@ export class Project {
     this.own = /\.[kh]$/.test(file)
       ? this.load(withoutExtension(file))
       : undefined;
-    this.directories = connectedDirectories(files, [path.dirname(file)]);
+    this.directories = connectedDirectories(files, [path.dirname(file)], true);
   }
 
   /** Also those that no other one uses. */
@@ -134,10 +138,7 @@ export class Project {
    */
   get programs(): ReadonlySet<string>[] {
     return [...this.directories].flatMap((directory) => {
-      const makefile = MAKEFILES.map((name) =>
-        this.files.read(path.join(directory, name))
-      ).find((text) => text !== undefined);
-      return linkedSourcesOf(makefile ?? "").map(
+      return linkedSourcesOf(makefileIn(directory, this.files)).map(
         ({ sources }) =>
           new Set(
             sources.flatMap((source) =>
@@ -148,12 +149,15 @@ export class Project {
     });
   }
 
-  /** Whether there is an object file, but not what it was made from. */
+  /**
+   * Whether there is an object file, but not what it was made from.  There may
+   * be one in a directory that is not there, or that nobody may look at.
+   */
   isOnlyObject(unit: string): boolean {
     const { dir, base } = path.parse(unit);
     const names = this.files.list(dir);
     return (
-      names.includes(`${base}.o`) &&
+      (names.includes(`${base}.o`) || !names.length) &&
       !names.includes(`${base}.s`) &&
       !names.includes(`${base}.k`)
     );
@@ -187,12 +191,42 @@ export class Project {
   }
 }
 
-/** These directories, and the others that the makefiles connect with them. */
+/** The one that make reads; empty if there is none. */
+function makefileIn(directory: string, files: ProjectFiles): string {
+  return (
+    MAKEFILES.map((name) => files.read(path.join(directory, name))).find(
+      (text) => text !== undefined
+    ) ?? ""
+  );
+}
+
+/** Where the object files are that the makefile in a directory links. */
+function linkedDirectories(directory: string, files: ProjectFiles): string[] {
+  const makefile = makefileIn(directory, files);
+  // A quick look first here as well, for what can be the path of an object.
+  const hasPath =
+    makefile.includes("lddd") &&
+    makefile
+      .replace(/\\\r?\n/g, " ")
+      .split("\n")
+      .some((line) => /^[^#]*\//.test(line) && /=|\$|\.o\b/.test(line));
+  return hasPath
+    ? programsOf(makefile)
+        .flatMap(({ objects }) => objects ?? [])
+        .map((object) => path.dirname(path.resolve(directory, object)))
+    : [];
+}
+
+/**
+ * These directories, and the others that the makefiles connect with them: those
+ * that packages are compiled with, and maybe also those that are only linked.
+ */
 export function connectedDirectories(
   files: ProjectFiles,
-  starts: Iterable<string>
+  starts: Iterable<string>,
+  alsoLinked = false
 ): Set<string> {
-  /** The directories that each one's packages are compiled with. */
+  /** The directories that each one's makefile names. */
   const used = new Map<string, string[]>();
   const usedBy = (directory: string) => {
     let found = used.get(directory);
@@ -207,7 +241,8 @@ export function connectedDirectories(
         .map((name) => files.buildOptions(directory, name).searchPrefix)
         .filter((prefix) => prefix !== undefined)
         .map((prefix) => path.dirname(path.resolve(directory, `${prefix}x`)));
-      found = [...new Set(prefixes)];
+      const linked = alsoLinked ? linkedDirectories(directory, files) : [];
+      found = [...new Set([...prefixes, ...linked])];
       used.set(directory, found);
     }
     return found;

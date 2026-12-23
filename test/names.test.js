@@ -516,6 +516,37 @@ test("after 'renaming', only the name that is at the cursor changes", () => {
   assert.deepEqual(shown(original), ["Shapes.h:5 RED", "Main.h:2 RED"]);
 });
 
+test("a name after 'renaming' is that of one package and those that use it", () => {
+  const pack = (name, uses, rest = "") => ({
+    [`${name}.h`]: `header ${name}
+  uses ${uses}
+  functions
+    f${name} ()
+endHeader
+`,
+    [`${name}.k`]: `code ${name}
+${rest}  function f${name} ()
+      b ()
+    endFunction
+endCode
+`,
+  });
+  const files = {
+    "X.h": "header X\n  functions\n    a ()\nendHeader\n",
+    "X.k": "code X\n  function a ()\n    endFunction\nendCode\n",
+    ...pack("M", "X renaming a to b"),
+    ...pack("User", "M"),
+    // It chose the same name by itself, and has another "c".
+    ...pack("N", "X renaming a to b", "  const c = 1\n"),
+  };
+  assert.deepEqual(errorsIn(files), []);
+  for (const name of ["M.k", "User.k"]) {
+    const found = shown(edits(files, [name, "|b ()"], "c"));
+    assert.equal(byFile(found), "M.h:2 M.k:3 User.k:3", name);
+  }
+  assert.match(refusal(files, ["N.k", "|b ()"], "c"), /a constant 'c' in N\.k/);
+});
+
 test("a rename of one word of 'at: put:' is about that word", () => {
   const { project, offset } = find(kernel, ["Main.k", "i p|ut:"]);
   assert.deepEqual(shown([renamableAt(project, offset)]), ["Main.k:22 put"]);
@@ -696,6 +727,27 @@ endCode
   );
   assert.equal(refusal(syntax, ["T.k", "|count: int = 2"], "x"), undefined);
 
+  // Whether another package uses this one.
+  const user = (uses, called) => ({
+    ...kernel,
+    "User.h": `header User\n  ${uses}\n  functions\n    f ()\nendHeader\n`,
+    "User.k": `code User
+  function f ()
+      var size: int = 1
+      ${called} (size)
+    endFunction
+endCode
+`,
+  });
+  const allocate = ["System.k", "function |KPLMemoryAlloc"];
+  for (const uses of ["uses Sytsem", "use System"]) {
+    assert.match(
+      refusal(user(uses, "KPLMemoryAlloc"), allocate, "fresh"),
+      /what 'KPLMemoryAlloc' is in User\.k, line 4/
+    );
+    assert.equal(refusal(user(uses, "size"), allocate, "fresh"), undefined);
+  }
+
   // The parameters of a prototype and of the body need the same names.
   const broken = {
     ...kernel,
@@ -743,6 +795,16 @@ test("assembly that is not here, or not known, is not left behind", () => {
     refusal(object, ["Main.h", "|Handler"], "x"),
     /Switch\.o is linked with this, but its source is not here/
   );
+  // Low.s uses the name, but does not import it.
+  for (const line of ["", "\t.extern\t_P_Main_Handler\n"]) {
+    const low = `\t.text\n${line}\tcall\t_P_Main_Handler\n`;
+    assert.match(
+      refusal({ ...kernel, "Low.s": low }, ["Main.h", "|Handler"], "x"),
+      /what '_P_Main_Handler' is in Low\.s, line 2/
+    );
+    const user = { ...kernel, "UserRuntime.s": low };
+    assert.equal(refusal(user, ["Main.h", "|Handler"], "x"), undefined);
+  }
   // The linker would see a name twice.
   const twice = {
     ...kernel,
@@ -790,6 +852,34 @@ endCode
     assert.deepEqual(references(files, place).sort(), expected);
   }
   assert.equal(references(files, ["/other/List.h", "|add"]).length, 1);
+});
+
+test("files of other directories count if a makefile links them", () => {
+  const files = {
+    makefile: "LIB = ../lib/\nos: Sys.o\n\tlddd Sys.o $(LIB)Low.o -o os\n",
+    "Sys.h":
+      "header Sys\n  functions\n    external Ring ()\n    f ()\nendHeader\n",
+    "Sys.k":
+      "code Sys\n  function f ()\n      Ring ()\n    endFunction\nendCode\n",
+    "/lib/Low.s":
+      "\t.text\n\t.import\t_P_Sys_f\n\t.export\tRing\nRing:\tjmp\t_P_Sys_f\n",
+    "/other/Low.s": "\t.text\n\t.export\tRing\nRing:\tret\n",
+  };
+  for (const [place, expected] of [
+    [["Sys.k", "|f ()"], "Low.s:2,4 Sys.h:4 Sys.k:2"],
+    [["Sys.k", "|Ring"], "Low.s:3,4 Sys.h:3 Sys.k:3"],
+    [["/lib/Low.s", "|Ring:"], "Low.s:3,4 Sys.h:3 Sys.k:3"],
+  ]) {
+    const found = edits(files, place, "g");
+    assert.equal(byFile(shown(found)), expected);
+    assert.deepEqual(errorsIn(applied(files, found, "g")), []);
+  }
+  // As if it were outside of a folder that is not trusted.
+  delete files["/lib/Low.s"];
+  assert.match(
+    refusal(files, ["Sys.k", "|f ()"], "g"),
+    /Low\.o is linked with this, but its source is not here/
+  );
 });
 
 test("offsets are those of the editor, whatever the bytes are", () => {

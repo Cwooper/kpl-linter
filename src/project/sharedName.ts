@@ -4,7 +4,9 @@ import type { Reference } from "../parsers/blitz/assembler/expressions";
 import type { Span } from "../parsers/blitz/assembler/reporting";
 import type { Analysis } from "../parsers/kpl/analysis";
 import { hoverAt, HoverInfo } from "../parsers/kpl/features";
+import type { Renaming } from "../parsers/kpl/compiler/ast";
 import type { Token } from "../parsers/kpl/compiler/lexer";
+import { Op } from "../parsers/kpl/compiler/symbols";
 import type { NameUse } from "../parsers/kpl/nameIndex";
 import type { SourceText } from "../parsers/shared/sourceText";
 import {
@@ -217,6 +219,40 @@ export class SharedName {
   /** In the bytes of a file. */
   startsIn(path: string): number[] {
     return this.declarations.startsIn(path);
+  }
+
+  /**
+   * Leaves only the packages that know it by the same name after "renaming" as
+   * one of them.  A header hands that name on to all that use it.
+   */
+  keepAlias(text: string, own: Package): void {
+    const headersWith = (pack: Package) =>
+      pack.index.uses
+        .filter(
+          (use) =>
+            use.text === text &&
+            use.node.op === Op.RENAMING &&
+            (use.node as Renaming).toTokn === use.token &&
+            this.isDeclaredBy(use, pack)
+        )
+        .map(({ token }) => pack.pathOfToken(token));
+    const headers = new Set(headersWith(own));
+    if (!headers.size) {
+      return;
+    }
+    const kept = new Set<Package>();
+    let size: number;
+    do {
+      ({ size } = headers);
+      for (const pack of this.packages) {
+        const its = headersWith(pack);
+        if (its.some((header) => headers.has(header))) {
+          kept.add(pack);
+          its.forEach((header) => headers.add(header));
+        }
+      }
+    } while (headers.size > size);
+    this.packages = [...kept];
   }
 
   isDeclaredBy({ declaration }: NameUse, pack: Package): boolean {

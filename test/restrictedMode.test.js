@@ -25,10 +25,12 @@ Net.s: Net.k
 Closed.s: Closed.k
 	kpl Closed -d ../lib/
 `,
-  "open/Main.h": "header Main\n  uses List\n  functions\n    main ()\nendHeader\n",
+  "open/Main.h": "header Main\n  uses List\n  functions\n    main ()\n    f ()\nendHeader\n",
   "open/Main.k": `code Main
   function main ()
       Add (true)
+    endFunction
+  function f ()
     endFunction
 endCode
 `,
@@ -74,15 +76,17 @@ test("a makefile leads nowhere outside of a folder without trust", async () => {
   const [main] = ["Main.k", "Net.k"].map((name) =>
     editor.open(path.join(FOLDER, name), FILES[`open/${name}`])
   );
-  const position = main.positionAt(main.text.indexOf("main ()"));
+  const position = main.positionAt(main.text.indexOf("f ()"));
   const ask = async () => {
     await settle();
     await editor.providers["kpl references"].provideReferences(main, position, {
       includeDeclaration: true,
     });
-    await editor.providers["kpl rename"]
-      .provideRenameEdits(main, position, "other")
-      .catch(() => {});
+    // It would leave out what Far.s may have, or on the server Farther.s.
+    await assert.rejects(
+      editor.providers["kpl rename"].provideRenameEdits(main, position, "g"),
+      /Far(ther)?\.o is linked with this, but its source is not here/
+    );
   };
   // A change to a header has the other packages checked.
   const header = editor.open(path.join(FOLDER, "Main.h"), FILES["open/Main.h"]);

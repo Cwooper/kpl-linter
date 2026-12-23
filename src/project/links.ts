@@ -100,11 +100,11 @@ export function linkedByAssembly(
  * makefile here links one of them.
  */
 export function shareProgram(
-  a: LinkedName,
-  b: LinkedName,
+  a: Pick<LinkedName, "units">,
+  b: Pick<LinkedName, "units">,
   programs: readonly ReadonlySet<string>[]
 ): boolean | "maybe" {
-  const has = (program: ReadonlySet<string>, { units }: LinkedName) =>
+  const has = (program: ReadonlySet<string>, { units }: typeof a) =>
     [...units].some((unit) => program.has(unit));
   if (
     has(a.units, b) ||
@@ -112,6 +112,6 @@ export function shareProgram(
   ) {
     return true;
   }
-  const isKnown = (name: LinkedName) => programs.some((p) => has(p, name));
+  const isKnown = (name: typeof a) => programs.some((p) => has(p, name));
   return isKnown(a) && isKnown(b) ? false : "maybe";
 }
