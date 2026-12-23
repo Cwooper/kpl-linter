@@ -24,7 +24,7 @@ interface Mark {
 const ENTER = /^\r?\n[ \t]*$/;
 const TAB = /^(\t| {2,})$/;
 
-/** Later than this, a cursor moved for another reason than typing. */
+/** If no cursor moved until then, the text did not change by typing. */
 const CURSOR_DELAY_MS = 500;
 
 const WITHOUT_UNDO_STOPS = { undoStopBefore: false, undoStopAfter: false };
@@ -80,10 +80,10 @@ class TypedDocument {
   /** The edits that are on their way, as they will come back. */
   private own: ReadonlySet<string> | undefined;
   /**
-   * When the text changed, until the editor also tells where the cursors are
-   * now, which it does in another message right after that.
+   * Runs after a change until the editor also tells where the cursors are now,
+   * which it does in another message right after that.
    */
-  private changedAt: number | undefined;
+  private waiting: NodeJS.Timeout | undefined;
   private isBusy = false;
 
   constructor(
@@ -127,7 +127,7 @@ class TypedDocument {
     } else if (isOwn) {
       this.own = undefined;
     } else {
-      this.changedAt = Date.now();
+      this.waitForCursors();
       // VS Code removes the spaces on a blank line together with Enter.
       const isEnter = contentChanges.some(({ text }) => ENTER.test(text));
       for (const change of contentChanges) {
@@ -146,11 +146,21 @@ class TypedDocument {
   }
 
   cursorsMoved(): void {
-    if (Date.now() - (this.changedAt ?? Infinity) > CURSOR_DELAY_MS) {
-      this.marks = []; // Not typed, but such as a line break from saving.
-    }
-    this.changedAt = undefined;
+    clearTimeout(this.waiting);
+    this.waiting = undefined;
     void this.settle();
+  }
+
+  private waitForCursors(): void {
+    const giveUp = () => {
+      this.waiting = undefined;
+      this.marks = []; // Such as a line break that saving added.
+    };
+    clearTimeout(this.waiting);
+    this.waiting = setTimeout(() => {
+      // The message can be there, and only this process was busy.
+      this.waiting = setTimeout(giveUp, 50);
+    }, CURSOR_DELAY_MS);
   }
 
   private classify(
@@ -262,7 +272,7 @@ class TypedDocument {
       this.marks = [];
       return false;
     }
-    if (this.changedAt !== undefined) {
+    if (this.waiting) {
       return false;
     }
     const cursors = editor.selections.map(({ active }) => active.line);
