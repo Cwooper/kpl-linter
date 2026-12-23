@@ -787,10 +787,45 @@ test("hover says what a name, a number, or an op-code is", () => {
     "from another file, line 1",
     "",
   ]);
-  assert.deepEqual(hover("0x|1f").slice(0, 2), ["31 = 0x1f", "number"]);
+  assert.deepEqual(hover("0x|1f"), [
+    "0x1f = 31",
+    "number",
+    "Bits 0-4 are set.",
+  ]);
   assert.equal(hover("|jmp")[0], "jmp data24\njmp Ra\njmp Ra+Rc");
   assert.match(hover("r|0")[2], /^Always 0/);
   assert.equal(ask("For |ever", hoverAt), undefined);
+});
+
+test("hover shows numbers and constants as they were written", () => {
+  const hover = (marked) => {
+    const text = `${marked.replace("|", "")}\n`;
+    const info = hoverAt(new Analysis(text), marked.indexOf("|"));
+    return info && [info.code, info.kind, info.text];
+  };
+  assert.deepEqual(hover("\tadd\tr1,-|16,r1")[0], "-16 = 0xfffffff0");
+  assert.deepEqual(hover("\tload\t[r1+-|4],r1")[0], "-4 = 0xfffffffc");
+  assert.deepEqual(hover("x = y-|4\ny = 9")[0], "4 = 0x4");
+  assert.deepEqual(hover("\tmov\t'|a',r1"), ["'a' = 97 = 0x61", "character", ""]);
+  assert.equal(hover("x = 2147|483648"), undefined);
+  assert.deepEqual(hover("! The user mode.\n|MASK = 1 << 5"), [
+    "MASK = 1 << 5",
+    "constant, 0x20 = 32, line 2",
+    "Bit 5 is set.\nThe user mode.",
+  ]);
+});
+
+test("the heading of a list is not the comment of its first line", () => {
+  const comment = (text) =>
+    hoverAt(new Analysis(text.replace("|", "")), text.indexOf("|")).text;
+  const list = "! Imported:\n!\n\t.import\ta\n\t.import\tb\n";
+  assert.equal(comment(list.replace("a\n", "|a\n")), "");
+  assert.equal(comment(list.replace("b\n", "|b\n")), "");
+  assert.equal(comment("! Prints.\n\t.import\t|a\n"), "Prints.");
+  const each = "! Prints.\n\t.import\t|a\n! Reads.\n\t.import\tb\n";
+  assert.equal(comment(each), "Prints.");
+  assert.equal(comment("! Sizes:\n|A = 1\nB = 2\n"), "");
+  assert.equal(comment("! In bytes\n|A = 1\nB = 2\n"), "In bytes");
 });
 
 test("go to definition finds the label, the equate, or the import", () => {

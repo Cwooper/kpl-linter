@@ -1,4 +1,11 @@
 import { signature, SignatureHelp } from "../shared/signature";
+import {
+  bothWays,
+  describeBits,
+  describeNumber,
+  isAboutBits,
+  isOutOfRange,
+} from "../shared/numbers";
 import { Analysis, firstIndex } from "./analysis";
 import type { AsmSymbol, Segment } from "./assembler/expressions";
 import type { Token, TokenKind } from "./assembler/lexer";
@@ -36,8 +43,6 @@ function wordAt(analysis: Analysis, offset: number): Token | undefined {
 function toEditor({ source }: Analysis, { start, end }: Span): Span {
   return { start: source.offsetOf(start), end: source.offsetOf(end) };
 }
-
-const hex = (value: number) => `0x${(value >>> 0).toString(16)}`;
 
 // ----------------------------------------------------------------- Hover
 
@@ -82,8 +87,7 @@ export function hoverAt(
   if (word.operation) {
     return { span, ...describeOperation(word.operation) };
   } else if (word.kind === "integer") {
-    const code = `${word.value} = ${hex(word.value)}`;
-    return { span, code, kind: "number", text: "" };
+    return describeInteger(word, analysis);
   } else if (word.kind === "name") {
     const symbol = symbols.get(word.text);
     if (!symbol || isUndefined(symbol, analysis)) {
@@ -93,6 +97,35 @@ export function hoverAt(
   }
   return { span, code: written, ...describeRegister(written) };
 }
+
+/** With the minus sign in front of it, if it has one. */
+function describeInteger(
+  word: Token,
+  analysis: Analysis
+): HoverInfo | undefined {
+  const written = analysis.textOf(word);
+  if (isOutOfRange(written, word.value)) {
+    return undefined;
+  }
+  const { tokens } = analysis;
+  const i = analysis.indexAt(word.start);
+  const isNegative =
+    tokens[i - 1]?.kind === "-" &&
+    !ENDS_VALUE.has(tokens[i - 2]?.kind) &&
+    !written.startsWith("'");
+  const { start } = isNegative ? tokens[i - 1] : word;
+  return {
+    span: toEditor(analysis, { start, end: word.end }),
+    ...(isNegative
+      ? describeNumber(`-${written}`, -word.value | 0)
+      : describeNumber(written, word.value)),
+  };
+}
+
+/** After one of these, a "-" is not a sign. */
+const ENDS_VALUE = new Set<TokenKind | undefined>([
+  ...(["integer", "name", "string", ")", "register"] as const),
+]);
 
 function describeOperation({ name, kind, shape, description }: Operation) {
   const limit = HAS_LIMIT.has(shape)
@@ -130,9 +163,16 @@ function describeSymbol(symbol: AsmSymbol, analysis: Analysis) {
   const { name, base, offset, definition, imported } = symbol;
   const statement = definition ?? definitionOf(symbol)?.statement;
   const isEquate = statement?.kind === "equate";
+  const code = isEquate
+    ? analysis.textOf(statement).replace(/\s+/g, " ")
+    : statement?.kind === "label"
+    ? `${name}:`
+    : name;
+  const isBits = isEquate && base === "absolute" && isAboutBits(code);
+  const comment = statement ? commentOf(statement, analysis) : "";
   const what = [
     base === "absolute"
-      ? `constant, ${offset} = ${hex(offset)}`
+      ? `constant, ${bothWays(offset, isBits)}`
       : typeof base === "string"
       ? `${isEquate ? "address" : "label"} in ${base}`
       : base || imported
@@ -146,13 +186,11 @@ function describeSymbol(symbol: AsmSymbol, analysis: Analysis) {
     statement ? `line ${lineOf(statement, analysis) + 1}` : "",
   ];
   return {
-    code: isEquate
-      ? analysis.textOf(statement).replace(/\s+/g, " ")
-      : statement?.kind === "label"
-      ? `${name}:`
-      : name,
+    code,
     kind: what.filter(Boolean).join(", "),
-    text: statement ? commentOf(statement, analysis) : "",
+    text: [isBits ? describeBits(offset) : "", comment]
+      .filter(Boolean)
+      .join("\n"),
   };
 }
 
@@ -188,9 +226,27 @@ function commentOf(statement: Statement, analysis: Analysis): string {
     }
     first--;
   }
-  return withoutMarks(
+  const text = withoutMarks(
     comments.slice(first, last).map((span) => analysis.textOf(span))
   );
+  return isHeading(text, statement, analysis) ? "" : text;
+}
+
+/** Whether a comment is about all the lines of a list, and not the first one. */
+function isHeading(
+  text: string,
+  statement: Statement,
+  analysis: Analysis
+): boolean {
+  const { statements } = analysis.assembly;
+  const i = firstIndex(statements, ({ start }) => start > statement.start);
+  const next = statements[i];
+  const isList =
+    next.kind === statement.kind &&
+    next.operation === statement.operation &&
+    lineOf(next, analysis) === lineOf(statement, analysis) + 1;
+  const isLinkage = /^\.(im|ex)port$/.test(statement.operation?.name ?? "");
+  return text.endsWith(":") ? isList || isLinkage : isList && isLinkage;
 }
 
 /** Also without the lines that people draw around a heading. */
