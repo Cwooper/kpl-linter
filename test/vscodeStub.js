@@ -37,13 +37,6 @@ class Selection extends Range {
   }
 }
 
-class Selection extends Range {
-  constructor(anchor, active) {
-    super(anchor, active);
-    this.active = active;
-  }
-}
-
 class Uri {
   constructor(fsPath, scheme = "file") {
     Object.assign(this, { scheme, fsPath, path: fsPath });
@@ -309,7 +302,8 @@ function createStub() {
           const { start, end } = range;
           const [from, to] = [start, end].map((p) => document.offsetAt(p));
           const { text } = document;
-          edit(document, text.slice(0, from) + newText + text.slice(to));
+          const after = text.slice(0, from) + newText + text.slice(to);
+          edit(document, after, { range, text: newText });
         }
       },
       textDocuments: documents,
@@ -383,11 +377,11 @@ function createStub() {
     return document;
   }
 
-  function edit(document, text) {
+  function edit(document, text, change = {}) {
     document.text = text;
     document.version++;
     document.isDirty = true;
-    changed({ document, contentChanges: [{}] });
+    changed({ document, contentChanges: [change] });
   }
 
   /** After the file on disk was written. */

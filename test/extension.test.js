@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { setTimeout: sleep } = require("node:timers/promises");
+const { sleep } = require("./clock");
 const { createStub } = require("./vscodeStub");
 
 const editor = createStub();
