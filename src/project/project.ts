@@ -79,25 +79,41 @@ export interface AssemblyFile {
 export class Project {
   /** The package of the file itself, if it is a KPL file. */
   readonly own: Package | undefined;
-  private readonly directories: ReadonlySet<string>;
-  private allPackages: readonly Package[] | undefined;
+  /** Those with files that the question is about. */
+  private readonly starts: Set<string>;
+  private directories: ReadonlySet<string>;
+  private readonly loaded = new Map<string, Package>();
   private readonly assembly = new Map<string, AssemblyFile>();
 
   constructor(private readonly files: ProjectFiles, readonly file: string) {
     this.own = /\.[kh]$/.test(file)
       ? this.load(withoutExtension(file))
       : undefined;
-    this.directories = connectedDirectories(files, [path.dirname(file)], true);
+    this.starts = new Set([path.dirname(file)]);
+    this.directories = connectedDirectories(files, this.starts, true);
+  }
+
+  /**
+   * Adds what can share names with these files too, such as all that use a
+   * library if one of them is in there.  Whether there is more now.
+   */
+  include(paths: Iterable<string>): boolean {
+    const { files, starts, directories } = this;
+    const { size } = starts;
+    for (const file of paths) {
+      starts.add(path.dirname(file));
+    }
+    if (starts.size > size) {
+      this.directories = connectedDirectories(files, starts, true);
+    }
+    return this.directories.size > directories.size;
   }
 
   /** Also those that no other one uses. */
   get packages(): readonly Package[] {
-    this.allPackages ??= [...this.directories].flatMap((directory) =>
-      this.unitsIn(directory).map((unit) =>
-        unit === this.own?.unit ? this.own : this.load(unit)
-      )
+    return [...this.directories].flatMap((directory) =>
+      this.unitsIn(directory).map((unit) => this.load(unit))
     );
-    return this.allPackages;
   }
 
   /** The assembly files that people wrote and that have a word in them. */
@@ -164,6 +180,10 @@ export class Project {
   }
 
   private load(unit: string): Package {
+    const known = this.loaded.get(unit);
+    if (known) {
+      return known;
+    }
     const { dir: directory, base: packageName } = path.parse(unit);
     const { files } = this;
     const { unsafe, searchPrefix } = files.buildOptions(directory, packageName);
@@ -171,7 +191,9 @@ export class Project {
       files.locate(directory, file, searchPrefix);
     const readFile = (file: string) => files.read(pathOf(file));
     const analysis = new Analysis({ packageName, unsafe, readFile });
-    return new Package(unit, analysis, pathOf);
+    const pack = new Package(unit, analysis, pathOf);
+    this.loaded.set(unit, pack);
+    return pack;
   }
 
   private unitsIn(directory: string): string[] {
@@ -218,8 +240,10 @@ function linkedDirectories(directory: string, files: ProjectFiles): string[] {
 }
 
 /**
- * These directories, and the others that the makefiles connect with them: those
- * that packages are compiled with, and maybe also those that are only linked.
+ * The directories that can share names with these, as the makefiles say: all
+ * that use one of them, and what each of those uses.  Two that only use the same
+ * library are not connected.  A directory uses those that its packages are
+ * compiled with, and maybe also those that it only links.
  */
 export function connectedDirectories(
   files: ProjectFiles,
@@ -248,20 +272,15 @@ export function connectedDirectories(
     return found;
   };
   const connected = new Set(starts);
-  let size: number;
-  do {
-    ({ size } = connected);
-    for (const directory of new Set([
-      ...connected,
-      ...files.otherDirectories,
-    ])) {
-      if (connected.has(directory)) {
-        usedBy(directory).forEach((d) => connected.add(d));
-      } else if (usedBy(directory).some((d) => connected.has(d))) {
-        connected.add(directory);
-      }
-    }
-  } while (connected.size > size);
+  // Both loops go on with what they add.
+  for (const directory of connected) {
+    files.otherDirectories
+      .filter((other) => usedBy(other).includes(directory))
+      .forEach((other) => connected.add(other));
+  }
+  for (const directory of connected) {
+    usedBy(directory).forEach((used) => connected.add(used));
+  }
   return connected;
 }
 

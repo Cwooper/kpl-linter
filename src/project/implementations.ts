@@ -30,6 +30,9 @@ export function implementationsAt(
   }
   const node = useAt(own, file, offset)?.node;
   const declaration = node && declarationOf(node, own.analysis.state);
+  if (declaration) {
+    project.include([own.pathOfToken(declaration.tokn)]);
+  }
   switch (declaration?.op) {
     case Op.FUNCTION:
     case Op.FUNCTION_PROTO: {

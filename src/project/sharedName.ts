@@ -195,19 +195,17 @@ export class SharedName {
         (use) => use.counterpart && name.isDeclaredBy(use, own)
       );
     if (!isPrivate) {
-      name.packages = project.packages;
-      name.followLinks(project);
+      name.follow(project);
     }
     return name;
   }
 
   /** Of a name that the file has in common with others. */
   static ofAssembly(project: Project, linked: LinkedName): SharedName {
-    const name = new SharedName(project.packages);
+    const name = new SharedName([]);
     // What the compiler writes is defined in KPL.
     const isDefined = linked.isDefined && !project.isGenerated(linked.path);
-    name.linked.add({ ...linked, isDefined });
-    name.followLinks(project);
+    name.follow(project, { ...linked, isDefined });
     return name;
   }
 
@@ -312,6 +310,22 @@ export class SharedName {
     return names.filter(
       ({ path, token }) => token && this.declarations.has(path, token)
     );
+  }
+
+  /** Until no directory is left that may have it as well. */
+  private follow(project: Project, first?: LinkedName): void {
+    const { linked, uncertain } = this;
+    let paths: string[];
+    do {
+      this.packages = project.packages;
+      linked.clear();
+      uncertain.clear();
+      if (first) {
+        linked.add(first);
+      }
+      this.followLinks(project);
+      paths = [...this.paths, ...[...linked].map(({ path }) => path)];
+    } while (project.include(paths));
   }
 
   private followLinks(project: Project): void {

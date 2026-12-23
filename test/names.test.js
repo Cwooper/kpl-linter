@@ -885,6 +885,97 @@ test("files of other directories count if a makefile links them", () => {
   );
 });
 
+test("projects with the same library only count for names in the library", () => {
+  const makefile = `Main.s: Main.k
+\tkpl Main -d ../lib/
+os: Main.o
+\tlddd Main.o ../lib/Low.o -o os
+`;
+  const project = (directory) => ({
+    [`${directory}/makefile`]: makefile,
+    [`${directory}/Main.h`]: `header Main
+  uses List
+  functions
+    external Ring ()
+    f ()
+  class Mine
+    superclass Item
+    methods
+      Show ()
+  endClass
+endHeader
+`,
+    [`${directory}/Main.k`]: `code Main
+  function f ()
+      Ring ()
+    endFunction
+  behavior Mine
+    method Show ()
+      endMethod
+  endBehavior
+endCode
+`,
+  });
+  const files = {
+    ...{ ...project("/os"), ...project("/p2") },
+    "/lib/Low.s": "\t.text\n\t.export\tRing\nRing:\tret\n",
+    "/lib/List.h": `header List
+  class Object
+  endClass
+  class Item
+    superclass Object
+    methods
+      Show ()
+  endClass
+endHeader
+`,
+    "/lib/List.k": `code List
+  behavior Item
+    method Show ()
+      endMethod
+  endBehavior
+endCode
+`,
+  };
+  assert.deepEqual(errorsIn(files), []);
+  const unfinished = {
+    ...files,
+    "/p2/New.h": "header New\n  uses Lsit\nendHeader\n",
+    "/p2/New.k":
+      "code New\n  function g ()\n      f ()\n      Ring ()\n    endFunction\nendCode\n",
+    "/p2/Draft.s": "\t.text\n\tcall\t_P_Main_f\n",
+  };
+  const inOne = ["/os/Main.k", "|f ()"];
+  for (const all of [files, unfinished]) {
+    const found = edits(all, inOne, "g");
+    assert.deepEqual(found.map((o) => o.path).sort(), [
+      ...["/os/Main.h", "/os/Main.k"],
+    ]);
+  }
+  // From wherever it starts, it reaches all that use the library.
+  for (const place of [
+    ["/os/Main.k", "|Ring"],
+    ["/lib/Low.s", "|Ring:"],
+  ]) {
+    assert.equal(
+      byFile(shown(edits(files, place, "g"))),
+      "Low.s:2,3 Main.h:4,4 Main.k:3,3"
+    );
+    assert.match(refusal(unfinished, place, "g"), /'Ring' is in New\.k, line 4/);
+  }
+  for (const place of [
+    ["/os/Main.k", "|Show"],
+    ["/lib/List.k", "|Show"],
+  ]) {
+    assert.equal(
+      byFile(shown(edits(files, place, "Print"))),
+      "List.h:7 List.k:3 Main.h:9,9 Main.k:6,6"
+    );
+  }
+  const { project: other, offset } = find(files, ["/os/Main.h", "|Item"]);
+  assert.equal(byFile(shown(implementationsAt(other, offset))), "Main.h:6,6");
+});
+
 test("offsets are those of the editor, whatever the bytes are", () => {
   const files = {
     "T.h":
