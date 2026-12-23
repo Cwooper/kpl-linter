@@ -734,7 +734,8 @@ test("the longest lines, lists, and comments are no problem", () => {
   const inBody = (body) =>
     `code T\nfunction f ()\n${body}endFunction\nendCode\n`;
   const line = `${"debug  ".repeat(50000)}-- c\n`;
-  const start = performance.now();
+  // Not the time on the clock, which other tests at the same time stretch.
+  const start = process.cpuUsage();
   for (const text of [
     inBody(line + line),
     inBody(`x =\n${"    a +\n".repeat(20000)}    a\n`),
@@ -743,7 +744,7 @@ test("the longest lines, lists, and comments are no problem", () => {
     assert.notEqual(format(text), text);
   }
   // Seconds more if the time grows with the square of the length.
-  assert.ok(performance.now() - start < 2500);
+  assert.ok(process.cpuUsage(start).user < 2_500_000);
 });
 
 test("only what differs is replaced", () => {
