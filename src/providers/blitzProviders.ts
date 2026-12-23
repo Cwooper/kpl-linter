@@ -14,9 +14,11 @@ import {
   linkedDefinitionsOf,
   referencesInAssembly,
 } from "../project/sharedName";
+import { importsFrom } from "../parsers/linker/offers";
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
 import { locationOf, projectOf, rangeOf as rangeOfName } from "./editorProject";
 import { asMarkdown } from "./hoverText";
+import type { LinkService } from "./linkService";
 import type { KplLanguageService } from "./kplLanguageService";
 import { toSignatureHelp } from "./signatureHelp";
 import { encodeNames } from "./semanticTokens";
@@ -143,7 +145,10 @@ export class BlitzSemanticTokensProvider
 }
 
 export class BlitzCompletionProvider implements vscode.CompletionItemProvider {
-  constructor(private readonly service: BlitzLanguageService) {}
+  constructor(
+    private readonly service: BlitzLanguageService,
+    private readonly links: LinkService
+  ) {}
 
   provideCompletionItems(
     document: vscode.TextDocument,
@@ -154,7 +159,8 @@ export class BlitzCompletionProvider implements vscode.CompletionItemProvider {
       return [];
     }
     const offset = document.offsetAt(position);
-    return completionsAt(analysis, offset).map((completion, i) => {
+    const exported = () => importsFrom(this.links.neighborsOf(document).units);
+    return completionsAt(analysis, offset, exported).map((completion, i) => {
       const { name, kind, detail, text } = completion;
       const item = new vscode.CompletionItem(name, COMPLETION_KINDS[kind]);
       item.detail = detail;

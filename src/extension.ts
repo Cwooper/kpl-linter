@@ -56,7 +56,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.registerTerminalLinkProvider(new ErrorLinkProvider(links)),
     vscode.languages.registerCompletionItemProvider(
       "kpl",
-      new KPLCompletionProvider(kpl),
+      new KPLCompletionProvider(kpl, links),
       "."
     ),
     vscode.languages.registerSignatureHelpProvider(
@@ -99,7 +99,7 @@ export function activate(context: vscode.ExtensionContext) {
     blitz,
     vscode.languages.registerCompletionItemProvider(
       "blitz-asm",
-      new BlitzCompletionProvider(blitz),
+      new BlitzCompletionProvider(blitz, links),
       "."
     ),
     vscode.languages.registerSignatureHelpProvider(

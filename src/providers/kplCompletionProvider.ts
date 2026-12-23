@@ -13,7 +13,12 @@ import { keywords } from "../parsers/kpl/compiler/lexer";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { completionsAt, Message } from "../parsers/kpl/completion";
 import type { MissingRoutine } from "../parsers/kpl/missing";
+import {
+  UndeclaredRoutine,
+  undeclaredRoutines,
+} from "../parsers/linker/offers";
 import { Named, signatureOf } from "../parsers/kpl/program";
+import type { LinkService } from "./linkService";
 import { KplLanguageService } from "./kplLanguageService";
 
 const COMPLETION_KINDS = new Map<Op, vscode.CompletionItemKind>([
@@ -44,7 +49,10 @@ function addArguments(item: vscode.CompletionItem, snippet: string): void {
 }
 
 export class KPLCompletionProvider implements vscode.CompletionItemProvider {
-  constructor(private readonly service: KplLanguageService) {}
+  constructor(
+    private readonly service: KplLanguageService,
+    private readonly links: LinkService
+  ) {}
 
   provideCompletionItems(
     document: vscode.TextDocument,
@@ -109,6 +117,16 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
           new vscode.CompletionItem(name, vscode.CompletionItemKind.Module)
         );
       }
+    } else if (context === "external") {
+      const { units } = this.links.neighborsOf(document);
+      const hasParameters = /^\w*\s*\(/.test(rest);
+      items.push(
+        ...undeclaredRoutines(
+          units,
+          document.uri.fsPath,
+          document.offsetAt(position)
+        ).map((routine) => this.routineCompletion(routine, hasParameters))
+      );
     } else if (context === "type") {
       this.addTypeCompletions(items, true);
       this.addOtherKeywords(items, TYPE_KEYWORDS);
@@ -220,6 +238,24 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     item.insertText = new vscode.SnippetString(
       end ? `${text}\n\t$0\n${end}` : text
     );
+    return item;
+  }
+
+  private routineCompletion(
+    { name, parameters, file, comment }: UndeclaredRoutine,
+    hasParameters: boolean
+  ): vscode.CompletionItem {
+    const item = new vscode.CompletionItem(
+      name,
+      vscode.CompletionItemKind.Function
+    );
+    item.detail = `Exported by ${file}, and not declared yet`;
+    item.documentation = comment;
+    if (!hasParameters) {
+      item.insertText = parameters
+        ? `${name} ${parameters}`
+        : new vscode.SnippetString(`${name} ($1)`);
+    }
     return item;
   }
 

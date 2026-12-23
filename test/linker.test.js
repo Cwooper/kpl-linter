@@ -181,6 +181,89 @@ test("definitions are found across KPL and assembly", async () => {
   }
 });
 
+/** What completion offers at a "|" in one of the files, by name. */
+async function offers(name, marked, changes) {
+  const document = await openIn(changes, name);
+  editor.edit(document, marked.replace("|", ""));
+  const kind = name.endsWith(".s") ? "blitz-asm" : "kpl";
+  const items = editor.providers[`${kind} completion`].provideCompletionItems(
+    ...[document, document.positionAt(marked.indexOf("|"))],
+    ...[undefined, { triggerCharacter: undefined }]
+  );
+  editor.close(document);
+  return new Map(items.map((item) => [item.label, item]));
+}
+
+// Neither is in the makefile, and the compiler makes one of them.
+const NOT_LINKED = {
+  "Other.s": "\t.export\tother\n\t.text\nother:\tret\n",
+  "Main.s": "\t.export\tmade\n\t.text\nmade:\tret\n",
+};
+
+test("'.import' offers what the linked files export", async () => {
+  const marked = `\t.text
+\t.import\tprint
+\t.import\t|
+Halt:\tcall\tsoon
+\tcall\t_mainEntry
+`;
+  const linked = await offers("Runtime.s", marked, NOT_LINKED);
+  // What this file uses, and then the rest; not what it has already.
+  const names = ["soon", "_mainEntry", "main", "_P_List_Add"];
+  assert.deepEqual([...linked.keys()], names);
+  assert.equal(linked.get("_P_List_Add").detail, "function Add (i: int)");
+  const nextToIt = { ...NOT_LINKED, makefile: undefined };
+  const all = await offers("Runtime.s", marked, nextToIt);
+  assert.deepEqual(new Set(all.keys()), new Set([...names, "other"]));
+});
+
+test("'external' offers the routines that no header declares", async () => {
+  const runtime = `\t.text
+\t.export\tHalt
+\t.export\tplus
+\t.export\tswap
+\t.export\tspin
+\t.export\t_heapAlloc
+\t.export\tfree
+Halt:\tret
+! ----- plus -----
+! external plus (a: int,
+!               b: int) returns int
+! The result (r1) is the sum.
+plus:\tret
+! It makes the plus (above) and swap (below) work.
+swap:\tret
+spin:\tret
+_heapAlloc:\tret
+free:\tret
+`;
+  const changes = { ...NOT_LINKED, "Runtime.s": runtime };
+  const header = (line) =>
+    `header Main\n  uses List\n  functions\n    ${line}\n    main ()\nendHeader\n`;
+  const inserted = async (line) =>
+    [...(await offers("Main.h", header(line), changes))].map(
+      ([label, { insertText }]) => [label, insertText?.value ?? insertText]
+    );
+  const routines = [
+    ["plus", "plus (a: int, b: int) returns int"],
+    ["swap", "swap ($1)"],
+    ["spin", "spin ($1)"],
+  ];
+  // KPL has no names like the other two.
+  assert.deepEqual(await inserted("external |"), routines);
+  // The name at the cursor is not declared before it is finished.
+  assert.deepEqual(await inserted("external plus|"), routines);
+  assert.deepEqual(await inserted("external plus| (x: int)"), [
+    ["plus", undefined],
+    ["swap", undefined],
+    ["spin", undefined],
+  ]);
+  assert.deepEqual(
+    await inserted("external swap ()\n    external |"),
+    routines.filter(([name]) => name !== "swap")
+  );
+});
+
 test("the errors of the assembler and the linker are links", async () => {
   const provider = editor.providers["terminal links"];
   const document = await openIn(changed("Runtime.s", "debug", "debugg"));

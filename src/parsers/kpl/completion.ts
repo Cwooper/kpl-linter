@@ -31,7 +31,14 @@ import { WordsHere, wordsBefore } from "./wordsHere";
 
 export interface Completion {
   /** What belongs here; the editor adds keywords to "any" and "type". */
-  readonly context: "member" | "type" | "error" | "package" | "any" | "none";
+  readonly context:
+    | "member"
+    | "type"
+    | "error"
+    | "package"
+    | "external"
+    | "any"
+    | "none";
   readonly names: readonly Named[];
   /** The keyword methods of what is before the cursor. */
   readonly messages: readonly Message[];
@@ -133,6 +140,8 @@ export function completionsAt(
     return { ...NONE, missing };
   } else if (isInUses(before)) {
     return { ...NONE, context: "package" };
+  } else if (last?.type === Op.EXTERNAL) {
+    return { ...NONE, context: "external" };
   } else if (last?.type === Op.THROW || last?.type === Op.CATCH) {
     return { ...NONE, context: "error", names: errorNames(state) };
   }
