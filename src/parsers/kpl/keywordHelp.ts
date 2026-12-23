@@ -1,3 +1,5 @@
+import { BUILT_IN_FUNCTIONS, builtInSignature } from "./builtIns";
+
 // What the words of KPL do, for a hover.  Every example has to compile; see the
 // test, which has the names that they use.
 
@@ -13,69 +15,18 @@ export function describeWord(word: string): WordHelp | undefined {
   return help && { code: help[0], text: help[1] };
 }
 
-export function isBuiltInFunction(word: string): boolean {
-  return BUILT_IN_FUNCTIONS.has(word);
-}
-
-const CONVERSION = "KPL does this by itself where it is needed.";
-
-const BUILT_IN_FUNCTIONS = new Map<string, [code: string, text: string]>([
-  [
-    "charToInt",
-    [
-      "function charToInt (c: char) returns int",
-      `The code of a character, from -128 to 127.  ${CONVERSION}`,
-    ],
-  ],
-  [
-    "doubleToInt",
-    [
-      "function doubleToInt (d: double) returns int",
-      "Leaves out what is behind the decimal point: 4.9 gives 4, and -4.9 gives -4.",
-    ],
-  ],
-  [
-    "intToChar",
-    [
-      "function intToChar (i: int) returns char",
-      "The character with this code.  Only the lowest 8 bits are used.",
-    ],
-  ],
-  [
-    "intToDouble",
-    ["function intToDouble (i: int) returns double", CONVERSION],
-  ],
-  [
-    "negInf",
-    ["function negInf () returns double", "Negative infinity, as a 'double'."],
-  ],
-  [
-    "negZero",
-    [
-      "function negZero () returns double",
-      "The 'double' -0.0, whose bits differ from those of 0.0.",
-    ],
-  ],
-  [
-    "posInf",
-    ["function posInf () returns double", "Positive infinity, as a 'double'."],
-  ],
-  [
-    "ptrToBool",
-    [
-      "function ptrToBool (p: ptr to anyType) returns bool",
-      `Is false for 'null' and true for any other pointer.  ${CONVERSION}`,
-    ],
-  ],
-]);
-
 const HELP = new Map<string, [code: string, text: string]>([
-  ...BUILT_IN_FUNCTIONS,
+  ...[...BUILT_IN_FUNCTIONS].map(
+    ([name, { text }]): [string, [string, string]] => [
+      name,
+      [`function ${builtInSignature(name)}`, text],
+    ]
+  ),
   [
     "alloc",
     [
       "p = alloc Person\nnumbers = alloc array of int { 10 of 0 }",
-      "Makes an object, a record, or an array in the heap, and gives a pointer to it.  Fields without a value are zero, but the elements of an array need values in braces.",
+      "Makes an object, a record, or an array in the heap, and gives a pointer to it.  Without braces, all fields are zero; with braces, each field needs a value.  The elements of an array always need values in braces.",
     ],
   ],
   [
@@ -493,7 +444,10 @@ const HELP = new Map<string, [code: string, text: string]>([
   ],
   [
     "typeOfNull",
-    ["var nothing: typeOfNull = null", "The type of 'null', and of nothing else."],
+    [
+      "var nothing: typeOfNull = null",
+      "The type of 'null', and of nothing else.",
+    ],
   ],
   [
     "until",
