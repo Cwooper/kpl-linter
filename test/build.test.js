@@ -158,7 +158,10 @@ test("problems are filed where the task runs, not next to the open file", () => 
   open(at("docs"), "Other.s");
   const [task] = new MakeTaskProvider().provideTasks();
   open(at("p1"), "Other.s");
-  assert.equal(directoryOf([root, ...Object.values(task.execution.options.env)]), root);
+  assert.equal(
+    directoryOf([root, ...Object.values(task.execution.options.env)]),
+    root
+  );
 
   const tasks = (...all) => editor.configure("tasks.tasks", all);
   const inP2 = {
@@ -262,6 +265,15 @@ test("nothing is started if something is missing", async () => {
   ({ ran } = await run(directory, "Echo.s"));
   assert.deepEqual(ran, []);
   editor.workspace.isTrusted = true;
+});
+
+test("a second press while the first has yet to start something is ignored", async () => {
+  const directory = directoryWith({ makefile: MAKEFILE });
+  const { uri } = open(directory, "Echo.s");
+  editor.ran.length = 0;
+  const press = () => editor.commands["kpl-linter.run"](uri);
+  await Promise.all([press(), press()]);
+  assert.deepEqual(editor.ran, ["make Echo", "blitz -g Echo"]);
 });
 
 test("an emulator that still runs is stopped first", async () => {

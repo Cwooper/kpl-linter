@@ -1,6 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import {
+  ALL_MAKEFILES,
   DISK,
   Program,
   programsToStart,
@@ -21,12 +22,12 @@ export class ProgramRunner implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[];
   /** By directory; an emulator runs until someone quits it. */
   private readonly running = new Map<string, vscode.TaskExecution>();
+  /** The directories where a press of the button has yet to start something. */
+  private readonly starting = new Set<string>();
 
   constructor(private readonly storage: vscode.Memento) {
     const { commands, window, workspace } = vscode;
-    const watcher = workspace.createFileSystemWatcher(
-      "**/{makefile,Makefile,GNUmakefile}"
-    );
+    const watcher = workspace.createFileSystemWatcher(ALL_MAKEFILES);
     const update = () => this.updateButton();
     this.disposables = [
       commands.registerCommand("kpl-linter.run", (uri) => this.run(uri)),
@@ -155,8 +156,14 @@ export class ProgramRunner implements vscode.Disposable {
     makefile: string,
     { target, file }: Program
   ): Promise<void> {
+    // Such as for a double click.
+    if (this.starting.has(directory)) {
+      return;
+    }
+    this.starting.add(directory);
     const old = this.running.get(directory);
     if (old) {
+      this.running.delete(directory);
       const ended = endOf(old);
       old.terminate();
       await ended;
@@ -183,17 +190,25 @@ export class ProgramRunner implements vscode.Disposable {
     }
   }
 
-  /** Runs a task, and returns its exit code. */
+  /** Runs a task, and returns its exit code unless it was stopped. */
   private async finish(
     directory: string,
     task: vscode.Task
   ): Promise<number | undefined> {
-    const execution = await vscode.tasks.executeTask(task);
-    this.running.set(directory, execution);
-    const code = await endOf(execution);
-    if (this.running.get(directory) === execution) {
-      this.running.delete(directory);
+    this.starting.add(directory);
+    let execution: vscode.TaskExecution;
+    try {
+      execution = await vscode.tasks.executeTask(task);
+      this.running.set(directory, execution);
+    } finally {
+      this.starting.delete(directory);
     }
+    const code = await endOf(execution);
+    if (this.running.get(directory) !== execution) {
+      // Another press has stopped it, maybe too late to change how it ended.
+      return undefined;
+    }
+    this.running.delete(directory);
     return code;
   }
 }
