@@ -49,7 +49,7 @@ export function optionsFromMakefile(
 }
 
 /** The last value of each variable, which is the one that commands see. */
-function variablesOf(makefile: string): Map<string, string> {
+export function variablesOf(makefile: string): Map<string, string> {
   const variables = new Map<string, string>();
   const assignments = makefile.matchAll(
     /^ *([\w.-]+)[ \t]*(\+|\?|::?)?=([^#\r\n]*)/gm
@@ -66,7 +66,7 @@ function variablesOf(makefile: string): Map<string, string> {
 }
 
 /** Leaves what it does not know, such as "$@", as it is. */
-function expand(line: string, variables: Map<string, string>): string {
+export function expand(line: string, variables: Map<string, string>): string {
   // Bounded because a variable can refer to itself.
   for (let i = 0; i < 10 && line.includes("$") && line.length < 10000; i++) {
     line = line.replace(

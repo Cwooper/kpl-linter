@@ -23,7 +23,10 @@ class Range {
 
 class Uri {
   constructor(fsPath, scheme = "file") {
-    Object.assign(this, { scheme, fsPath });
+    Object.assign(this, { scheme, fsPath, path: fsPath });
+  }
+  with({ path }) {
+    return new Uri(path, this.scheme);
   }
   static file(fsPath) {
     return new Uri(fsPath);
@@ -107,13 +110,14 @@ function createStub() {
   const providers = {};
   const collections = {};
   const documents = [];
+  const extensions = { all: [] };
   const register = (kind) => (language, provider) => {
     providers[`${language} ${kind}`] = provider;
     return { dispose() {} };
   };
 
   const vscode = {
-    ...{ Position, Range, Uri, MarkdownString },
+    ...{ Position, Range, Uri, MarkdownString, extensions },
     ...{ EventEmitter, SemanticTokensBuilder },
     SemanticTokensLegend: record("tokenTypes", "tokenModifiers"),
     DocumentHighlight: record("range"),
@@ -159,6 +163,9 @@ function createStub() {
           dispose() {},
         };
       },
+      setTextDocumentLanguage: async (d, language) => setLanguage(d, language),
+      match: ({ pattern }, { uri }) =>
+        path.matchesGlob(uri.fsPath, pattern) ? 10 : 0,
       registerCompletionItemProvider: register("completion"),
       registerHoverProvider: register("hover"),
       registerSignatureHelpProvider: register("signature"),
@@ -190,6 +197,7 @@ function createStub() {
         workspaceFolders.find((folder) => isInside(folder, fsPath)),
       getConfiguration: (section) => ({
         get: (name, fallback) => settings[`${section}.${name}`] ?? fallback,
+        inspect: (name) => ({ globalValue: settings[`${section}.${name}`] }),
       }),
     },
   };
@@ -280,7 +288,7 @@ function createStub() {
   }
 
   return {
-    ...{ providers, collections, workspaceFolders },
+    ...{ providers, collections, workspaceFolders, extensions },
     ...{
       open,
       restore,

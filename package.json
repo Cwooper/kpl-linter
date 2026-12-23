@@ -42,8 +42,7 @@
         ],
         "extensions": [
           ".kpl",
-          ".k",
-          ".h"
+          ".k"
         ],
         "configuration": "./language-configuration-kpl.json"
       },
@@ -141,7 +140,7 @@
       }
     }
   },
-  "main": "./out/extension.js",
+  "main": "./out/main.js",
   "files": [
     "out/**/*.js",
     "assets",
@@ -170,8 +169,7 @@
     "typescript": "^7.1.2"
   },
   "activationEvents": [
-    "onLanguage:blitz-asm",
-    "onLanguage:kpl"
+    "onLanguage"
   ],
   "overrides": {
     "@vscode/vsce": {
