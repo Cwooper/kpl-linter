@@ -81,9 +81,14 @@ export class ProgramRunner implements vscode.Disposable {
       );
       return;
     } else if (!workspace.isTrusted) {
-      void window.showErrorMessage(
-        "Programs only run in a folder that you trust."
+      const manage = "Manage Workspace Trust";
+      const picked = await window.showErrorMessage(
+        "Programs only run in a folder that you trust.",
+        manage
       );
+      if (picked) {
+        await vscode.commands.executeCommand("workbench.trust.manage");
+      }
       return;
     }
     const directory = path.dirname(file.fsPath);

@@ -132,6 +132,7 @@ function createStub() {
   const [onDidEndTask, taskEnded] = event();
   const [onDidEndTaskProcess, taskProcessEnded] = event();
   const [onDidChangeTextEditorSelection, selected] = event();
+  const [onDidGrantWorkspaceTrust, granted] = event();
   const noEvent = event()[0];
   const watchers = new Set();
   const workspaceFolders = [];
@@ -292,6 +293,10 @@ function createStub() {
     },
     workspace: {
       isTrusted: true,
+      onDidGrantWorkspaceTrust,
+      get workspaceFolders() {
+        return workspaceFolders.map((folder) => ({ uri: new Uri(folder) }));
+      },
       saveAll: async () => true,
       openTextDocument: async ({ fsPath }) =>
         documents.find(({ uri }) => uri.fsPath === fsPath) ??
@@ -430,6 +435,13 @@ function createStub() {
     configured({ affectsConfiguration: (section) => name.startsWith(section) });
   }
 
+  function setTrusted(isTrusted) {
+    vscode.workspace.isTrusted = isTrusted;
+    if (isTrusted) {
+      granted();
+    }
+  }
+
   return {
     ...{ vscode, providers, collections, workspaceFolders, extensions },
     ...{ window: vscode.window, workspace: vscode.workspace },
@@ -445,6 +457,7 @@ function createStub() {
       setLanguage,
       changedOnDisk,
       configure,
+      setTrusted,
     },
   };
 }

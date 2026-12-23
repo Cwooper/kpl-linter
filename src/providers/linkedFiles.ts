@@ -49,7 +49,8 @@ export class LinkedFiles {
       const units = sources.map((source) => {
         const isPackage =
           source?.isPackage ??
-          fs.existsSync(path.resolve(directory, `${source?.name}.k`));
+          this.read(path.resolve(directory, `${source?.name}.k`)) !==
+            undefined;
         return (
           source &&
           (isPackage

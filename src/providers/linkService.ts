@@ -46,6 +46,7 @@ export class LinkService implements vscode.Disposable {
           schedule();
         }
       }),
+      workspace.onDidGrantWorkspaceTrust(schedule),
       tasks.onDidEndTask(schedule)
     );
     schedule();

@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as vscode from "vscode";
 import { Project, ProjectFiles } from "../project/project";
 import type { Occurrence } from "../project/sharedName";
+import { mayLookAt } from "./files";
 import { KplLanguageService, locate, readFile } from "./kplLanguageService";
 
 /** The files around a document as they are now. */
@@ -45,7 +46,10 @@ export class EditorFiles implements ProjectFiles {
     let names = this.names.get(directory);
     if (!names) {
       try {
-        names = this.untitled ? [] : fs.readdirSync(directory);
+        names =
+          this.untitled || !mayLookAt(directory)
+            ? []
+            : fs.readdirSync(directory);
       } catch {
         names = [];
       }

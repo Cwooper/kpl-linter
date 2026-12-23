@@ -6,6 +6,7 @@ import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
 import { diagnosticsOf, KplDiagnostic } from "../parsers/kpl/diagnostics";
 import { runtimeWarnings } from "../parsers/kpl/runtimeWarnings";
 import { isKplHeader } from "../parsers/kpl/sourceTokens";
+import { exists, mayLookAt, readFromDisk } from "./files";
 
 const TYPING_PAUSE_MS = 250;
 const BUILD_PAUSE_MS = 500;
@@ -85,13 +86,10 @@ export class KplLanguageService implements vscode.Disposable {
       ),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("kpl-linter")) {
-          this.packages.forEach((p) => {
-            p.stale = p.unchecked = true;
-            p.diagnosed = undefined;
-          });
-          this.schedule(0);
+          this.checkAgain();
         }
-      })
+      }),
+      vscode.workspace.onDidGrantWorkspaceTrust(() => this.checkAgain())
     );
     vscode.workspace.textDocuments.forEach((d) => this.opened(d));
   }
@@ -205,6 +203,14 @@ export class KplLanguageService implements vscode.Disposable {
     }
   }
 
+  private checkAgain(): void {
+    this.packages.forEach((p) => {
+      p.stale = p.unchecked = true;
+      p.diagnosed = undefined;
+    });
+    this.schedule(0);
+  }
+
   private watch(pattern: vscode.GlobPattern): vscode.Disposable {
     const watcher = vscode.workspace.createFileSystemWatcher(pattern);
     const onDisk = (uri: vscode.Uri) => this.fileChanged(uri.fsPath);
@@ -221,6 +227,7 @@ export class KplLanguageService implements vscode.Disposable {
         .flatMap(({ directory, searchPrefix }) =>
           candidates(directory, "x.h", searchPrefix).map((p) => path.dirname(p))
         )
+        .filter(mayLookAt)
         .filter((d) => !vscode.workspace.getWorkspaceFolder(vscode.Uri.file(d)))
     );
     for (const [directory, watcher] of this.watchers) {
@@ -388,7 +395,7 @@ export function toDiagnostics(
       .filter((file) => isOwnFile(file, packageName))
       .map((file) => [uri(file).toString(), []])
   );
-  for (const found of all) {
+  for (const found of all.map((p) => notLookedFor(p, paths) ?? p)) {
     const diagnostic = new vscode.Diagnostic(
       rangeOf(analysis, found.span),
       found.message,
@@ -416,6 +423,25 @@ export function toDiagnostics(
 /** Whether a file such as "List.h" is one of the two of a package. */
 export function isOwnFile(file: string, packageName: string): boolean {
   return file === `${packageName}.h` || file === `${packageName}.k`;
+}
+
+/** What to say in place of "There is no file", if nobody looked. */
+function notLookedFor(
+  { message, ...problem }: KplDiagnostic,
+  paths: ReadonlyMap<string, string>
+): KplDiagnostic | undefined {
+  const [, name] = /^There is no file '(.+)'$/.exec(message) ?? [];
+  const place = paths.get(name);
+  return place && !mayLookAt(place)
+    ? {
+        ...problem,
+        severity: "warning",
+        message:
+          `The makefile looks for '${name}' in ${path.dirname(place)}, ` +
+          "outside of the folder that is open\nTrust this folder to have the " +
+          "file read there. Until then, this package cannot be checked.",
+      }
+    : undefined;
 }
 
 function warningsOf(analysis: Analysis): KplDiagnostic[] {
@@ -451,7 +477,7 @@ export function isKpl(document: vscode.TextDocument): boolean {
     return false;
   }
   const { dir, name, ext } = path.parse(document.uri.fsPath);
-  if (ext === ".k" || fs.existsSync(path.join(dir, `${name}.k`))) {
+  if (ext === ".k" || exists(path.join(dir, `${name}.k`))) {
     return true;
   }
   return isKplHeader(name, document.getText());
@@ -477,7 +503,7 @@ export function locate(
   const [inDirectory, withPrefix] = candidates(directory, file, searchPrefix);
   const isThere =
     withPrefix === undefined ||
-    fs.existsSync(inDirectory) ||
+    exists(inDirectory) ||
     // About to be saved there.
     openDocument(inDirectory)?.isDirty;
   return isThere ? inDirectory : withPrefix;
@@ -511,15 +537,4 @@ export function readFile(file: string): string | undefined {
   }
   // The editor hides a byte order mark, but the compiler sees it.
   return (onDisk?.startsWith("\ufeff") ? "\ufeff" : "") + document.getText();
-}
-
-export function readFromDisk(file: string): string | undefined {
-  try {
-    // Reading a named pipe would block forever.
-    return fs.statSync(file).isFile()
-      ? fs.readFileSync(file, "utf8")
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }

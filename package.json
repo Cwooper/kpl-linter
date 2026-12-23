@@ -27,6 +27,15 @@
   "engines": {
     "vscode": "^1.96.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Everything that only reads your code works: errors, completion, hovers, and formatting. You can build and run programs once you trust the folder. Until then, files outside of it are not read, even if its makefile names them.",
+      "restrictedConfigurations": [
+        "kpl-linter.blitzOptions"
+      ]
+    }
+  },
   "categories": [
     "Programming Languages",
     "Linters",

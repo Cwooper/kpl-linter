@@ -67,7 +67,7 @@ export function toMarkdown(
   const where = source
     ? `, ${declaredAt.file}:${source.positionAt(declaredAt.start).line + 1}`
     : "";
-  content.appendMarkdown(`*${kind}${where}*`);
+  content.appendMarkdown(`*${kind}${asMarkdown(where)}*`);
   for (const text of [facts, comment].filter(Boolean)) {
     content.appendMarkdown(`\n\n${asMarkdown(text)}`);
   }

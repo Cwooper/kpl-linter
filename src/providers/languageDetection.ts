@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { isKpl } from "../parsers/kpl/isKpl";
 import { isForBlitz } from "../parsers/shared/makefile";
 import type { Verdict } from "../parsers/shared/verdict";
+import { readFromDisk } from "./files";
 
 /** Enough to tell; the rest of a large file is not looked at. */
 const MAX_LINES = 200;
@@ -132,23 +133,22 @@ async function isNextToOurs(
     if (names.some((name) => name !== base && name.endsWith(".k"))) {
       return true;
     }
-    const read = (name: string) =>
-      fs.promises.readFile(path.join(dir, name), "utf8");
+    const read = (name: string) => readFromDisk(path.join(dir, name)) ?? "";
     for (const name of names.filter((n) => /^(GNU)?makefile$/i.test(n))) {
-      if (isForBlitz(await read(name))) {
+      if (isForBlitz(read(name))) {
         return true;
       }
     }
     const others = names.filter((n) => n !== base && n.endsWith(".s"));
     if (extension === ".s") {
       for (const name of others.slice(0, MAX_NEIGHBORS)) {
-        if ((await verdictOn(await read(name), extension)) === "ours") {
+        if ((await verdictOn(read(name), extension)) === "ours") {
           return true;
         }
       }
     }
   } catch {
-    // Such as a directory that is gone, or that is named like a makefile.
+    // Such as a directory that is gone.
   }
   return false;
 }

@@ -5,11 +5,11 @@ import { Analysis } from "../parsers/kpl/analysis";
 import { diagnosticsOf } from "../parsers/kpl/diagnostics";
 import { connectedDirectories, withoutExtension } from "../project/project";
 import { EditorFiles } from "./editorProject";
+import { readFromDisk } from "./files";
 import {
   DiagnosticsByFile,
   isOwnFile,
   KplLanguageService,
-  readFromDisk,
   toDiagnostics,
 } from "./kplLanguageService";
 
@@ -73,6 +73,13 @@ export class ClosedPackages implements vscode.Disposable {
       makefiles.onDidCreate(connectAgain),
       makefiles.onDidDelete(connectAgain),
       workspace.onDidChangeWorkspaceFolders(connectAgain),
+      // Headers outside of the folder were not read, so they would look changed.
+      workspace.onDidGrantWorkspaceTrust(() => {
+        this.originals.clear();
+        this.remembered.clear();
+        this.packages.clear();
+        workspace.textDocuments.forEach((d) => this.opened(d));
+      }),
       workspace.onDidOpenTextDocument((d) => this.opened(d)),
       workspace.onDidCloseTextDocument((d) => {
         if (isKplFile(d)) {

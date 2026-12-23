@@ -1,7 +1,7 @@
-import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { isForBlitz, MAKEFILES, rulesOf } from "../parsers/shared/makefile";
+import { readFromDisk } from "./files";
 
 const TYPE = "blitz-make";
 /** These are in package.json. */
@@ -92,16 +92,7 @@ export function makeTask(
 }
 
 export function readMakefile(directory: string): string | undefined {
-  for (const name of MAKEFILES) {
-    try {
-      const file = path.join(directory, name);
-      // Reading a named pipe would block forever.
-      if (fs.statSync(file).isFile()) {
-        return fs.readFileSync(file, "utf8");
-      }
-    } catch {
-      // Then it is another one, or there is none.
-    }
-  }
-  return undefined;
+  return MAKEFILES.map((name) => readFromDisk(path.join(directory, name))).find(
+    (text) => text !== undefined
+  );
 }
