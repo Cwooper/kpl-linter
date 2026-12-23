@@ -3,6 +3,7 @@ import { setImmediate as pause } from "timers/promises";
 import * as vscode from "vscode";
 import { Analysis } from "../parsers/kpl/analysis";
 import { diagnosticsOf } from "../parsers/kpl/diagnostics";
+import { ALL_MAKEFILES, isMakefile } from "../parsers/shared/makefile";
 import { connectedDirectories, withoutExtension } from "../project/project";
 import { EditorFiles } from "./editorProject";
 import { readFromDisk } from "./files";
@@ -15,7 +16,6 @@ import {
 
 /** Long enough for a name to be typed, and for the open files to come first. */
 const PAUSE_MS = 1000;
-const MAKEFILE = "**/[mM]akefile";
 
 /** What is known of a package after its analysis is gone. */
 interface ClosedPackage {
@@ -55,9 +55,9 @@ export class ClosedPackages implements vscode.Disposable {
   constructor(private readonly service: KplLanguageService) {
     const { workspace } = vscode;
     const sources = workspace.createFileSystemWatcher("**/*.{k,h}");
-    const makefiles = workspace.createFileSystemWatcher(MAKEFILE);
-    // Of a folder that is deleted or moved, only the folder is reported.
-    const all = workspace.createFileSystemWatcher("**", true, true, false);
+    const makefiles = workspace.createFileSystemWatcher(ALL_MAKEFILES);
+    // Of a folder that is moved or deleted, only the folder is reported.
+    const all = workspace.createFileSystemWatcher("**", false, true, false);
     const schedule = () => this.schedule(PAUSE_MS);
     const connectAgain = () => {
       this.connected.clear();
@@ -67,7 +67,7 @@ export class ClosedPackages implements vscode.Disposable {
     this.disposables = [
       ...[sources, makefiles, all],
       sources.onDidChange(schedule),
-      sources.onDidCreate(schedule),
+      all.onDidCreate(schedule),
       all.onDidDelete(schedule),
       makefiles.onDidChange(connectAgain),
       makefiles.onDidCreate(connectAgain),
@@ -88,8 +88,11 @@ export class ClosedPackages implements vscode.Disposable {
         }
       }),
       workspace.onDidChangeTextDocument(({ document }) => {
-        const file = document.uri.fsPath;
-        if (/[\\/]makefile$/i.test(file)) {
+        const { fsPath: file, scheme } = document.uri;
+        if (scheme !== "file") {
+          // Such as a log that is showing, which could change without a pause.
+          return;
+        } else if (isMakefile(path.basename(file))) {
           connectAgain();
         } else if (file.endsWith(".h") || this.isDue) {
           schedule();
@@ -142,7 +145,7 @@ export class ClosedPackages implements vscode.Disposable {
 
   private async check(): Promise<void> {
     const { turn } = this;
-    this.makefiles ??= vscode.workspace.findFiles(MAKEFILE);
+    this.makefiles ??= vscode.workspace.findFiles(ALL_MAKEFILES);
     const others = (await this.makefiles).map((u) => path.dirname(u.fsPath));
     if (turn !== this.turn) {
       return;
@@ -204,8 +207,12 @@ export class ClosedPackages implements vscode.Disposable {
     const pathOf = (file: string) =>
       files.locate(directory, file, searchPrefix);
     const known = this.packages.get(unit);
+    const isBuilt = [".s", ".o"].some((ending) =>
+      files.list(directory).includes(packageName + ending)
+    );
     if (
       known?.unsafe === unsafe &&
+      (known.isFinished || !isBuilt) &&
       [...known.inputs].every(
         ([file, input]) =>
           input.path === pathOf(file) && input.text === files.read(input.path)
@@ -228,9 +235,7 @@ export class ClosedPackages implements vscode.Disposable {
     const isFinished =
       known?.isFinished ||
       !errors.length ||
-      [".s", ".o"].some((ending) =>
-        files.list(directory).includes(packageName + ending)
-      ) ||
+      isBuilt ||
       !errorsOf(
         analyze((file) =>
           file.endsWith(".h") ? this.originals.get(file) : files.read(file)

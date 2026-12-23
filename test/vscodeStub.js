@@ -10,9 +10,7 @@ class Position {
     Object.assign(this, { line, character });
   }
   isAfter({ line, character }) {
-    return this.line === line
-      ? this.character > character
-      : this.line > line;
+    return this.line === line ? this.character > character : this.line > line;
   }
 }
 
@@ -425,7 +423,11 @@ function createStub() {
     for (const { pattern, [event]: happened } of watchers) {
       const isWatched =
         typeof pattern === "string"
-          ? workspaceFolders.some((folder) => isInside(folder, fsPath))
+          ? workspaceFolders.some(
+              (folder) =>
+                isInside(folder, fsPath) &&
+                path.matchesGlob(path.relative(folder, fsPath), pattern)
+            )
           : pattern.baseUri.fsPath === path.dirname(fsPath);
       if (isWatched) {
         happened(Uri.file(fsPath));

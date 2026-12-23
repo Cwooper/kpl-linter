@@ -6,11 +6,12 @@ import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
 import { diagnosticsOf, KplDiagnostic } from "../parsers/kpl/diagnostics";
 import { runtimeWarnings } from "../parsers/kpl/runtimeWarnings";
 import { isKplHeader } from "../parsers/kpl/sourceTokens";
+import { isMakefile, makefileIn, MAKEFILES } from "../parsers/shared/makefile";
 import { exists, mayLookAt, readFromDisk } from "./files";
 
 const TYPING_PAUSE_MS = 250;
 const BUILD_PAUSE_MS = 500;
-const WATCHED = "{*.k,*.h,[mM]akefile}";
+const WATCHED = `{*.k,*.h,${MAKEFILES.join(",")}}`;
 
 /** By URI.  For a file with an empty list, what a build reported is gone. */
 export type DiagnosticsByFile = ReadonlyMap<string, vscode.Diagnostic[]>;
@@ -56,8 +57,14 @@ export class KplLanguageService implements vscode.Disposable {
   private timer: NodeJS.Timeout | undefined;
 
   constructor() {
+    const { workspace } = vscode;
+    // Of a folder that is moved or deleted, only the folder is reported.
+    const all = workspace.createFileSystemWatcher("**", false, true, false);
     this.disposables.push(
       this.watch(`**/${WATCHED}`),
+      all,
+      all.onDidCreate(({ fsPath }) => this.fileChanged(fsPath)),
+      all.onDidDelete(({ fsPath }) => this.fileChanged(fsPath)),
       vscode.workspace.onDidOpenTextDocument((d) => {
         this.opened(d);
         // A document whose language changes is closed, still with the old
@@ -191,9 +198,8 @@ export class KplLanguageService implements vscode.Disposable {
   private fileChanged(file: string): void {
     const { dir, base } = path.parse(file);
     let isUsed = false;
-    const isMakefile = /^makefile$/i.test(base);
     for (const open of this.packages.values()) {
-      if (isMakefile ? dir === open.directory : isUsedBy(open, file)) {
+      if (isMakefile(base) ? dir === open.directory : isUsedBy(open, file)) {
         open.stale = open.unchecked = true;
         isUsed = true;
       }
@@ -314,11 +320,8 @@ export class KplLanguageService implements vscode.Disposable {
     directory: string,
     name: string
   ): BuildOptions & { unsafe: boolean } {
-    let options: BuildOptions | undefined;
-    for (const makefile of ["makefile", "Makefile"]) {
-      const text = readFile(path.join(directory, makefile));
-      options ??= text ? optionsFromMakefile(text, name) : undefined;
-    }
+    const makefile = makefileIn(directory, readFile);
+    const options = makefile && optionsFromMakefile(makefile.text, name);
     const configuration = vscode.workspace.getConfiguration("kpl-linter");
     return {
       unsafe: options?.unsafe ?? configuration.get<boolean>("unsafe", true),
@@ -432,15 +435,15 @@ function notLookedFor(
 ): KplDiagnostic | undefined {
   const [, name] = /^There is no file '(.+)'$/.exec(message) ?? [];
   const place = paths.get(name);
-  return place && !mayLookAt(place)
+  const directory = place && path.dirname(place);
+  return directory && !mayLookAt(place)
     ? {
         ...problem,
         severity: "warning",
         message:
           `'${name}' is not read, since it is outside of the folder that is ` +
-          `open\nIt would be looked for in ${path.dirname(place)}. Trust this ` +
-          "folder to have it read there. Until then, this package cannot be " +
-          "checked.",
+          `open\nIt would be looked for in ${directory}. Trust this folder ` +
+          "to have it read there. Until then, this package cannot be checked.",
       }
     : undefined;
 }
@@ -510,7 +513,7 @@ export function locate(
   return isThere ? inDirectory : withPrefix;
 }
 
-/** Whether a package has to be checked again after a change to a file. */
+/** Whether a change to a file or a folder means to check a package again. */
 function isUsedBy(
   { analysis, directory, searchPrefix }: OpenPackage,
   file: string
@@ -518,7 +521,9 @@ function isUsedBy(
   return (
     !analysis ||
     analysis.wantedFiles.some((name) =>
-      candidates(directory, name, searchPrefix).includes(file)
+      candidates(directory, name, searchPrefix).some(
+        (at) => at === file || at.startsWith(file + path.sep)
+      )
     )
   );
 }

@@ -123,6 +123,7 @@ export class LinkedFiles {
   ): LinkedUnit | undefined {
     const text = this.read(file);
     if (text === undefined) {
+      this.units.delete(file);
       return undefined;
     }
     let known = this.units.get(file);

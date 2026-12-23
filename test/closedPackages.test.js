@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { settle } = require("./clock");
+const { settle, sleep } = require("./clock");
 const { createStub } = require("./vscodeStub");
 
 const editor = createStub();
@@ -214,4 +214,58 @@ test("what a build says about a header is left to it by those that use it", asyn
   assert.deepEqual(problems("Base.h"), ["From the build"]);
   editor.close(user);
   editor.collections.kpl.clear();
+});
+
+test("a package that was built since shows its errors", async () => {
+  const { at, open, write } = program("later", {
+    User: ["Base", "old () missing ()"],
+  });
+  const base = open("Base.h");
+  editor.edit(base, NEW);
+  await settle();
+  assert.deepEqual(problems("User.k"), []);
+  write({ "User.o": "" });
+  editor.changedOnDisk(at("User.k"));
+  await settle();
+  assert.equal(problems("User.k").length, 2);
+  editor.edit(base, BASE);
+  editor.close(base);
+  await settle();
+});
+
+test("text that keeps coming in a log does not put the check off", async () => {
+  const { open } = program("log", { User: ["Base", "old ()"] });
+  const base = open("Base.h");
+  await settle();
+  editor.edit(base, NEW);
+  const log = editor.open("log", "", "log", "output");
+  for (let i = 0; i < 4; i++) {
+    await sleep(500);
+    editor.edit(log, `${i}`);
+  }
+  assert.deepEqual(problems("User.k"), GONE);
+  editor.edit(base, BASE);
+  editor.close(log);
+  editor.close(base);
+  await settle();
+});
+
+test("a folder that is moved takes its headers along", async () => {
+  const { at, open } = program(
+    "moved",
+    { User: ["Far", ""] },
+    { "lib/Far.h": header("Far"), makefile: "\tkpl User -d lib/\n" }
+  );
+  const user = open("User.k");
+  await settle();
+  assert.deepEqual(problems("User.h"), []);
+  fs.renameSync(at("lib"), at("other"));
+  editor.changedOnDisk(at("lib"), "deleted");
+  await settle();
+  assert.deepEqual(problems("User.h"), ["There is no file 'Far.h'"]);
+  fs.renameSync(at("other"), at("lib"));
+  editor.changedOnDisk(at("lib"), "created");
+  await settle();
+  assert.deepEqual(problems("User.h"), []);
+  editor.close(user);
 });

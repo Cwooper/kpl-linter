@@ -2,14 +2,14 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { linkProblems } from "../parsers/linker/linkProblems";
 import type { LinkedUnit, Place } from "../parsers/linker/units";
-import { MAKEFILES } from "../parsers/shared/makefile";
+import { isMakefile, makefileIn, MAKEFILES } from "../parsers/shared/makefile";
 import type { BlitzLanguageService } from "./blitzLanguageService";
 import { openDocument, readFile } from "./kplLanguageService";
 import { LinkedFiles, Neighbors } from "./linkedFiles";
 
 /** Longer than for the errors of the file itself, which come first. */
 const PAUSE_MS = 500;
-const WATCHED = "**/{*.s,*.h,makefile,Makefile,GNUmakefile}";
+const WATCHED = `**/{*.s,*.h,${MAKEFILES.join(",")}}`;
 
 /**
  * Shows what the linker will not find, and finds the places that it reports.
@@ -32,17 +32,19 @@ export class LinkService implements vscode.Disposable {
     });
     const { workspace, tasks } = vscode;
     const watcher = workspace.createFileSystemWatcher(WATCHED);
+    // Of a folder that is moved or deleted, only the folder is reported.
+    const all = workspace.createFileSystemWatcher("**", false, true, false);
     const schedule = () => this.schedule();
     this.disposables.push(
-      watcher,
+      ...[watcher, all],
       watcher.onDidChange(schedule),
-      watcher.onDidCreate(schedule),
-      watcher.onDidDelete(schedule),
+      all.onDidCreate(schedule),
+      all.onDidDelete(schedule),
       workspace.onDidOpenTextDocument(schedule),
       workspace.onDidCloseTextDocument(schedule),
       workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
-        // What is in a ".k" file, the linker does not see.
-        if (contentChanges.length && !document.uri.path.endsWith(".k")) {
+        // Others, such as a log that is showing, could change without a pause.
+        if (contentChanges.length && isLinked(document.uri)) {
           schedule();
         }
       }),
@@ -179,17 +181,16 @@ function isUnitOf({ uri }: vscode.TextDocument) {
     withoutEnding(file) === withoutEnding(uri.fsPath);
 }
 
-function makefileOf(
-  directory: string
-): { file: string; text: string } | undefined {
-  for (const name of MAKEFILES) {
-    const file = path.join(directory, name);
-    const text = readFile(file);
-    if (text !== undefined) {
-      return { file, text };
-    }
-  }
-  return undefined;
+function makefileOf(directory: string): ReturnType<typeof makefileIn> {
+  return makefileIn(directory, readFile);
+}
+
+/** What a linker check is about, apart from KPL code, which it does not see. */
+function isLinked({ fsPath, scheme }: vscode.Uri): boolean {
+  return (
+    scheme === "file" &&
+    (/\.[sh]$/.test(fsPath) || isMakefile(path.basename(fsPath)))
+  );
 }
 
 function rangeOf({ source, start, end }: Omit<Place, "file">): vscode.Range {
