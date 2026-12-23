@@ -16,17 +16,25 @@ export interface Typed {
   /** All lines that were typed as a whole, and not indented by hand. */
   readonly fresh: ReadonlySet<number>;
   /** Lines with nothing but the end of a block that was inserted for it. */
-  readonly closers: readonly number[];
+  readonly closers: readonly InsertedCloser[];
   /** Tabs that were typed at the end of a line, by where they are in it. */
   readonly tabs: readonly (Span & { readonly line: number })[];
   /** Whether the editor also indents lines by what is on them. */
   readonly isIndented: boolean;
 }
 
+export interface InsertedCloser {
+  readonly line: number;
+  /** Where the block starts, or further up if its start was changed. */
+  readonly start: number;
+}
+
 /** A line with the end of a block, to insert below another line. */
 export interface Closer {
   readonly below: number;
   readonly text: string;
+  /** Where the block starts. */
+  readonly start: number;
 }
 
 export interface Correction {

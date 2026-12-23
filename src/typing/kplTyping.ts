@@ -17,6 +17,7 @@ import {
   continueComment,
   Correction,
   indentOf,
+  InsertedCloser,
   Lines,
   NewLine,
   sortedEdits,
@@ -80,12 +81,10 @@ export const kplTyping: TypingRules = {
   correct(text, typed, options) {
     let corrector = new KplCorrector(text, typed, options, []);
     let doubles: readonly number[] = [];
-    for (const line of [...typed.closers].sort((a, b) => a - b)) {
-      const lines = [...doubles, line];
-      const other = new KplCorrector(text, typed, options, lines);
-      if (other.isDouble(line)) {
-        corrector = other;
-        doubles = lines;
+    for (const closer of [...typed.closers].sort((a, b) => a.line - b.line)) {
+      if (corrector.isDouble(closer)) {
+        doubles = [...doubles, closer.line];
+        corrector = new KplCorrector(text, typed, options, doubles);
       }
     }
     return corrector.correct();
@@ -279,14 +278,17 @@ class KplCorrector {
       const { tokens } = source;
       const isAlone = source.firstFrom(lines.end(below)) === tokens.length;
       const hasEnd = tokens.some(({ type }) => type === file.end);
-      return isAlone && !hasEnd ? { below, text: file.closer } : undefined;
+      return isAlone && !hasEnd
+        ? { below, text: file.closer, start: tokens[0].start }
+        : undefined;
     }
     const block = source.innermostBlock(next);
     if (!block || !this.startsBlock(block, next) || !source.lacksEnd(block)) {
       return undefined;
     }
     const column = layout.columnOfEnd(block);
-    return { below, text: blanks(column, this.options) + block.closer };
+    const text = blanks(column, this.options) + block.closer;
+    return { below, text, start: block.token.start };
   }
 
   /** Whether a block starts in the statement that ends in front of a token. */
@@ -331,17 +333,22 @@ class KplCorrector {
     );
   }
 
-  /** Whether no block is without an end if one of the doubles is not there. */
-  isDouble(line: number): boolean {
+  /**
+   * Whether an inserted end is left over.  Then it ends nothing, or an
+   * unfinished block around the one that it was inserted for.
+   */
+  isDouble({ line, start }: InsertedCloser): boolean {
     const { source, lines } = this;
-    const closer = lines.at(line).trim();
-    const file = FILE_CLOSERS.get(source.type(0));
-    if (file?.closer === closer) {
-      return source.tokens.some(({ type }) => type === file.end);
+    const at = source.firstFrom(lines.starts[line]);
+    if (source.textAt(at) !== lines.at(line).trim()) {
+      return false; // Such as in a comment.
     }
-    return !source
-      .openBlocks(source.firstFrom(lines.starts[line]))
-      .some((block) => block.closer === closer && block.end === undefined);
+    const file = FILE_CLOSERS.get(source.type(0));
+    if (file?.end === source.type(at)) {
+      return source.tokens.filter(({ type }) => type === file.end).length > 1;
+    }
+    const ended = source.openBlocks(at).find(({ end }) => end === at);
+    return !ended || ended.token.start < start;
   }
 
   /** Where a "--" comment starts that the next line has the rest of. */

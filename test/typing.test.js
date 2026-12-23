@@ -140,6 +140,47 @@ test("there is one end if somebody types it, too", async () => {
   assert.equal(editor.show().split("endIf").length, 2);
 });
 
+test("a typed end is the only one inside of an unfinished block", async () => {
+  const start = inFunction("    if x", "      |");
+  const body = ["      if a", "        y = 1", "      endIf|"];
+  const nested = [
+    ...["      while a", "        if b", "          y = 1"],
+    ...["        endIf", "      endWhile", "    endIf|"],
+  ];
+  for (const lines of [body, nested]) {
+    const result = inFunction("    if x", ...lines);
+    const keys = withoutIndent(lines.join("\n")).replace("|", "");
+    for (const atOnce of [1, 2, 3, 5]) {
+      assert.equal(await typed(start, keys, { atOnce }), result);
+    }
+  }
+  // Also if the block has moved since.
+  const editor = open(start);
+  await editor.type("if a\n");
+  const at = editor.show().indexOf("    if x");
+  await editor.replace({ start: at, end: at, text: "    z = 1\n" });
+  await editor.type("y = 1\nendIf");
+  assert.equal(editor.show(), inFunction("    z = 1", "    if x", ...body));
+});
+
+test("ends that are typed fast leave no other ones behind", async () => {
+  const start = inFunction("    while x", "      |", "    endWhile");
+  for (const keys of [
+    "while b\ny\nendWhile",
+    "if ax\nif bx\nendIf\nendIf",
+    "while b\nif a\nendIf\nendWhile",
+  ]) {
+    for (const atOnce of [1, 2, 3, 4, 5]) {
+      const text = await typed(start, keys, { atOnce });
+      assert.equal(
+        withoutIndent(text),
+        withoutIndent(start.replace("|", `${keys}|`)),
+        `${atOnce} at once`
+      );
+    }
+  }
+});
+
 test("an end stays while its block needs it, wherever that starts", async () => {
   const editor = open(inFunction("    |"));
   await editor.type("if a\n");

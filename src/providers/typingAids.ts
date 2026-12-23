@@ -21,6 +21,13 @@ interface Mark {
   end: number;
 }
 
+/** An end that was inserted. */
+interface Inserted {
+  readonly text: string;
+  /** Where the block starts that it was inserted for. */
+  start: number;
+}
+
 const ENTER = /^\r?\n[ \t]*$/;
 const TAB = /^(\t| {2,})$/;
 
@@ -81,8 +88,10 @@ class TypedDocument {
   private fresh = new Map<number, string>();
   /** The lines that were indented by hand, and so stay where they are. */
   private byHand = new Map<number, string>();
-  /** The lines with an end that was inserted, with their text. */
-  private closers = new Map<number, string>();
+  /** The lines with an end that was inserted. */
+  private closers = new Map<number, Inserted>();
+  /** The ends that are about to be inserted. */
+  private coming: ReadonlyMap<number, Inserted> = new Map();
   /** The edits that are on their way, as they will come back. */
   private own: ReadonlySet<string> | undefined;
   /**
@@ -126,10 +135,16 @@ class TypedDocument {
     this.fresh = moved(this.fresh, lineOf);
     this.byHand = moved(this.byHand, lineOf);
     this.closers = moved(this.closers, lineOf);
-    for (const [line, text] of this.closers) {
+    for (const [line, { text }] of this.closers) {
       if (this.textAt(line)?.trim() !== text) {
         this.closers.delete(line);
       }
+    }
+    for (const closer of [...this.closers.values(), ...this.coming.values()]) {
+      closer.start = startOfBlockAfter(closer.start, contentChanges);
+    }
+    if (isOwn) {
+      this.closersCame(); // The next change can come before the answer does.
     }
     if (reason !== undefined || !isActive) {
       this.marks = [];
@@ -152,6 +167,11 @@ class TypedDocument {
         this.fresh.delete(line);
       }
     }
+  }
+
+  private closersCame(): void {
+    this.coming.forEach((closer, line) => this.closers.set(line, closer));
+    this.coming = new Map();
   }
 
   cursorsMoved(): void {
@@ -243,9 +263,15 @@ class TypedDocument {
 
   /** Marks inserted ends below some lines that end with the same word. */
   private markDoubles(first: number, last: number): void {
-    for (const [closer, text] of this.closers) {
+    /** Whether an inserted end may be about to be removed. */
+    const isWaiting = (line: number) =>
+      this.marks.some((mark) => mark.kind === "closer" && mark.line === line);
+    for (const [closer, { text }] of this.closers) {
       let above = closer - 1;
-      while (above > first && !this.textAt(above)?.trim()) {
+      while (
+        above > first &&
+        (!this.textAt(above)?.trim() || isWaiting(above))
+      ) {
         above--;
       }
       const word = /\w+$/.exec(this.textAt(above)?.trimEnd() ?? "")?.[0];
@@ -319,18 +345,23 @@ class TypedDocument {
         document.version !== version
       );
     }
+    this.coming = new Map(
+      closers.map(({ below, text, start }, i) => {
+        const above = closers.filter(
+          (other, j) => other.below < below || (other.below === below && j < i)
+        );
+        const line = below + 1 + above.length;
+        return [line, { text: text.trim(), start }];
+      })
+    );
     const isApplied = isAtEnd
       ? await this.insertAtEnd(editor, closers)
       : await this.apply(editor, { edits, closers });
     if (!isApplied) {
+      this.coming = new Map();
       return document.version !== version;
     }
-    closers.forEach(({ below, text }, i) => {
-      const above = closers.filter(
-        (other, j) => other.below < below || (other.below === below && j < i)
-      );
-      this.closers.set(below + 1 + above.length, text.trim());
-    });
+    this.closersCame();
     return done();
   }
 
@@ -352,6 +383,7 @@ class TypedDocument {
     const { document, language } = this;
     const linesOf = (kind: Mark["kind"]) =>
       marks.filter((mark) => mark.kind === kind).map(({ line }) => line);
+    const doubtful = new Set(linesOf("closer"));
     const editor = vscode.workspace.getConfiguration("editor", document);
     const correction = language.rules.correct(
       document.getText(),
@@ -364,7 +396,9 @@ class TypedDocument {
         fresh: new Set(
           [...this.fresh.keys()].filter((line) => this.canMove(line))
         ),
-        closers: linesOf("closer"),
+        closers: [...this.closers]
+          .filter(([line]) => doubtful.has(line))
+          .map(([line, { start }]) => ({ line, start })),
         tabs: marks.filter(({ kind }) => kind === "tab"),
         isIndented: editor.get("autoIndent", "full") === "full",
       },
@@ -494,14 +528,30 @@ function movesOf(
   };
 }
 
-function moved(
-  lines: ReadonlyMap<number, string>,
+function moved<T>(
+  lines: ReadonlyMap<number, T>,
   lineOf: (line: number) => number | undefined
-): Map<number, string> {
+): Map<number, T> {
   return new Map(
-    [...lines].flatMap(([line, text]) => {
+    [...lines].flatMap(([line, value]) => {
       const now = lineOf(line);
-      return now === undefined ? [] : [[now, text] as const];
+      return now === undefined ? [] : [[now, value] as const];
     })
   );
+}
+
+/**
+ * Where a block starts after some changes.  This is too far up rather than too
+ * far down if its start was changed, so that its end is not taken for another's.
+ */
+function startOfBlockAfter(start: number, changes: Changes): number {
+  return changes
+    .filter(({ rangeOffset }) => rangeOffset < start)
+    .reduce(
+      (now, { rangeOffset, rangeLength, text }) =>
+        rangeOffset + rangeLength <= start
+          ? now + text.length - rangeLength
+          : now + rangeOffset - start,
+      start
+    );
 }

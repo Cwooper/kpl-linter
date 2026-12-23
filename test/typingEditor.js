@@ -101,6 +101,8 @@ function open(marked, languageId = "kpl") {
         positionIn(before, start),
         positionIn(before, end)
       ),
+      rangeOffset: start,
+      rangeLength: end - start,
       text: by,
     }));
     for (const { start, end, text: by } of sorted) {
