@@ -78,11 +78,15 @@ export const kplTyping: TypingRules = {
   isSnippet: (text) =>
     SNIPPETS.has(withoutBlanks(text)) || EMPTY_ROUTINE.test(text),
   correct(text, typed, options) {
-    const { closers } = typed;
-    let corrector = new KplCorrector(text, typed, options, closers);
-    const doubles = closers.filter((line) => corrector.isDouble(line));
-    if (doubles.length < closers.length) {
-      corrector = new KplCorrector(text, typed, options, doubles);
+    let corrector = new KplCorrector(text, typed, options, []);
+    let doubles: readonly number[] = [];
+    for (const line of [...typed.closers].sort((a, b) => a - b)) {
+      const lines = [...doubles, line];
+      const other = new KplCorrector(text, typed, options, lines);
+      if (other.isDouble(line)) {
+        corrector = other;
+        doubles = lines;
+      }
     }
     return corrector.correct();
   },
@@ -327,21 +331,17 @@ class KplCorrector {
     );
   }
 
-  /** Whether nothing that starts in its column is open where an end is. */
+  /** Whether no block is without an end if one of the doubles is not there. */
   isDouble(line: number): boolean {
-    const { source, lines, layout } = this;
+    const { source, lines } = this;
     const closer = lines.at(line).trim();
     const file = FILE_CLOSERS.get(source.type(0));
     if (file?.closer === closer) {
       return source.tokens.some(({ type }) => type === file.end);
     }
-    const column = this.columnAt(line);
     return !source
       .openBlocks(source.firstFrom(lines.starts[line]))
-      .some(
-        (block) =>
-          block.closer === closer && layout.columnOfEnd(block) === column
-      );
+      .some((block) => block.closer === closer && block.end === undefined);
   }
 
   /** Where a "--" comment starts that the next line has the rest of. */

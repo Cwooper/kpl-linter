@@ -140,14 +140,51 @@ test("there is one end if somebody types it, too", async () => {
   assert.equal(editor.show().split("endIf").length, 2);
 });
 
+test("an end stays while its block needs it, wherever that starts", async () => {
+  const editor = open(inFunction("    |"));
+  await editor.type("if a\n");
+  const at = editor.cursor() - "    if a\n      ".length;
+  await editor.replace({ start: at, end: at + 2, text: "" });
+  await editor.type("if b\nx = 1\nendIf");
+  assert.match(editor.show(), /x = 1\n +endIf\|\n {4}endIf\n/);
+});
+
+test("undo and redo are left alone", async () => {
+  const start = inFunction("    if a|");
+  const editor = open(start);
+  await editor.type("\n");
+  const closed = editor.show();
+  assert.equal(closed, inFunction("    if a", "      |", "    endIf"));
+  // The end belongs to the Enter, and goes and comes with it.
+  await editor.undo();
+  assert.equal(editor.show(), start);
+  await editor.redo();
+  assert.equal(editor.show(), closed);
+
+  // Without the end, and then without the line break as well.
+  const [end] = /\n +endIf/.exec(closed);
+  const at = closed.replace("|", "").indexOf(end);
+  await editor.replace({ start: at, end: at + end.length, text: "" });
+  const opened = editor.show();
+  await editor.replace({ start: at - "\n      ".length, end: at, text: "" });
+  assert.equal(editor.show(), start);
+  await editor.undo();
+  assert.equal(editor.show(), opened);
+});
+
 test("each cursor gets its own end", async () => {
-  assert.equal(
-    await typed(
-      "code T\n  function f ()\n    if a|\n    while b|\n  endFunction\n  function g ()|",
-      "\n"
-    ),
-    "code T\n  function f ()\n    if a\n      |\n    endIf\n    while b\n      |\n    endWhile\n  endFunction\n  function g ()\n    |\n  endFunction"
-  );
+  // Only the last line gets none, as the cursor there would end up behind it.
+  for (const atOnce of [1, 2, 3, 4]) {
+    assert.equal(
+      await typed(
+        "code T\n  function f ()\n    if a|\n    while b|\n  endFunction\n  function g ()|",
+        "\nxyz",
+        { atOnce }
+      ),
+      "code T\n  function f ()\n    if a\n      xyz|\n    endIf\n    while b\n      xyz|\n    endWhile\n  endFunction\n  function g ()\n    xyz|",
+      `${atOnce} at once`
+    );
+  }
 });
 
 const PROGRAM = dedent`
@@ -271,6 +308,22 @@ test("a completed function takes on that style as well", async () => {
   }
 });
 
+test("a snippet does not move a line that was there before", async () => {
+  const inserted = "record\n  name: int\nendRecord";
+  const line = "        var r: ";
+  const editor = open(inFunction(`${line}|`));
+  const at = editor.cursor();
+  await editor.replace({ start: at, end: at, text: inserted });
+  assert.ok(editor.show().includes(`\n${line}record\n`), editor.show());
+  // Nor one that was moved before it had anything on it.
+  const moved = open(inFunction("    x = 1|"));
+  await moved.type("\n  ");
+  const cursor = moved.cursor();
+  const text = "if a\n  x = 1\nendIf";
+  await moved.replace({ start: cursor, end: cursor, text });
+  assert.match(moved.show(), /\n {6}if a\n/);
+});
+
 test("a file can get another language while it is open", async () => {
   const editor = open("code T\n|", "kpl");
   await editor.type("if");
@@ -312,6 +365,46 @@ test("a line that was indented by hand stays there", async () => {
   await editor.replace({ start: at - 2, end: at, text: "" });
   await editor.type("y = 2\n");
   assert.match(editor.show(), /\n {2}y = 2\n/);
+});
+
+test("a line that was there before can be indented by hand", async () => {
+  const before = ["    if a", "      x = 1", "    endIf"];
+  const lineStart = (text, line) =>
+    text.split("\n").slice(0, line).join("\n").length + 1;
+  const text = inFunction(...before);
+  for (const by of ["  ", "\t", " "]) {
+    const editor = open(`|${text}`);
+    const [x, endIf, endFunction] = [3, 4, 5].map((n) => lineStart(text, n));
+    // One line after another, and several at once.
+    await editor.replace({ start: endFunction, end: endFunction, text: by });
+    await editor.replace(
+      { start: x, end: x, text: by },
+      { start: endIf, end: endIf, text: by }
+    );
+    assert.equal(
+      editor.show(),
+      `|${text
+        .replace("      x", `${by}      x`)
+        .replace("    endIf", `${by}    endIf`)
+        .replace("  endFunction", `${by}  endFunction`)}`
+    );
+  }
+  assert.equal(
+    await typed("\tret\n|foo:\n", "\t", { language: "blitz-asm" }),
+    "\tret\n\t|foo:\n"
+  );
+});
+
+test("a blank line in the first column is no obstacle", async () => {
+  for (const atOnce of [1, 2, 3]) {
+    assert.equal(
+      await typed("code T\nfunction f ()|\nendCode\n", "\n\nx = 1", {
+        atOnce,
+      }),
+      "code T\nfunction f ()\n\n  x = 1|\nendFunction\nendCode\n",
+      `${atOnce} at once`
+    );
+  }
 });
 
 test("Enter in the middle of a comment continues it", async () => {

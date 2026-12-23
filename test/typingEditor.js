@@ -79,8 +79,19 @@ function open(marked, languageId = "kpl") {
   /** What the extension asked for. */
   const requests = [];
 
+  /** The steps that can be undone, each with the text and cursors before it. */
+  const past = [];
+  /** Those that were undone, with what was after them. */
+  const undone = [];
+
   /** Replaces parts of the text.  A cursor at the end of one is pushed. */
-  function replace(edits, cursorsAfter) {
+  function replace(edits, { cursorsAfter, reason, isSameStep } = {}) {
+    if (reason === undefined && !isSameStep) {
+      past.push({ text, cursors });
+    }
+    if (reason === undefined) {
+      undone.length = 0;
+    }
     const before = text;
     const sorted = [...edits].sort(
       (a, b) => b.end - a.end || b.start - a.start
@@ -105,13 +116,34 @@ function open(marked, languageId = "kpl") {
     messages.push(
       () => {
         Object.assign(document, now);
-        stub.changed({ document, contentChanges: changes });
+        stub.changed({ document, contentChanges: changes, reason });
       },
       () => {
         editor.current = selections;
         stub.selected({ textEditor: editor });
       }
     );
+  }
+
+  /** Undoes a step, or does it again. */
+  function travel(from, to, reason) {
+    const target = from.pop();
+    const old = text;
+    to.push({ text, cursors });
+    let start = 0;
+    while (start < old.length && old[start] === target.text[start]) {
+      start++;
+    }
+    let same = 0;
+    const longest = Math.min(old.length, target.text.length) - start;
+    while (same < longest && old.at(-1 - same) === target.text.at(-1 - same)) {
+      same++;
+    }
+    const by = target.text.slice(start, target.text.length - same);
+    replace([{ start, end: old.length - same, text: by }], {
+      cursorsAfter: target.cursors,
+      reason,
+    });
   }
 
   const request = (run) => {
@@ -132,14 +164,10 @@ function open(marked, languageId = "kpl") {
     get selections() {
       return editor.current;
     },
-    set selections(selections) {
-      cursors = selections.map(({ active }) => offsetIn(text, active));
-      editor.current = selections;
-    },
     get selection() {
       return editor.current[0];
     },
-    edit(callback) {
+    edit(callback, { undoStopBefore = true } = {}) {
       const edits = [];
       callback({
         replace: ({ start, end }, by) =>
@@ -149,13 +177,18 @@ function open(marked, languageId = "kpl") {
             text: by,
           }),
       });
-      return request(() => replace(edits));
+      return request(() => replace(edits, { isSameStep: !undoStopBefore }));
     },
-    insertSnippet({ value }, { start, end }) {
+    insertSnippet({ value }, { start, end }, { undoStopBefore = true } = {}) {
       const [from, to] = [start, end].map((p) => offsetIn(document.text, p));
       const [before, after] = value.split("$0");
       const edit = { start: from, end: to, text: before + after };
-      return request(() => replace([edit], [from + before.length]));
+      return request(() =>
+        replace([edit], {
+          cursorsAfter: [from + before.length],
+          isSameStep: !undoStopBefore,
+        })
+      );
     },
   };
   vscode.window.activeTextEditor = editor;
@@ -204,6 +237,15 @@ function open(marked, languageId = "kpl") {
     /** What another extension or a command does, or typing with a menu. */
     async replace(...edits) {
       replace(edits);
+      await settle();
+    },
+    /** What was corrected goes together with the key that it was for. */
+    async undo() {
+      travel(past, undone, "Undo");
+      await settle();
+    },
+    async redo() {
+      travel(undone, past, "Redo");
       await settle();
     },
     changeLanguage(language) {

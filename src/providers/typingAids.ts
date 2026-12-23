@@ -79,7 +79,7 @@ class TypedDocument {
   private marks: Mark[] = [];
   /** The lines that were typed as a whole, with their text. */
   private fresh = new Map<number, string>();
-  /** Those of them that were indented by hand, and so stay where they are. */
+  /** The lines that were indented by hand, and so stay where they are. */
   private byHand = new Map<number, string>();
   /** The lines with an end that was inserted, with their text. */
   private closers = new Map<number, string>();
@@ -102,7 +102,10 @@ class TypedDocument {
     isActive: boolean
   ): void {
     const { document } = this;
-    const lineOf = movesOf(contentChanges);
+    const lineOf = movesOf(
+      contentChanges,
+      (line) => !this.textAt(line)?.trim()
+    );
     const isOwn =
       this.own?.size === contentChanges.length &&
       contentChanges.every((change) => this.own?.has(keyOf(change)));
@@ -190,18 +193,24 @@ class TypedDocument {
     } else if (/\n/.test(text)) {
       const last = line + text.split("\n").length - 1;
       if (rules.isSnippet(text)) {
+        // The first line may have been there before.
         for (let i = line; i <= last; i++) {
-          this.fresh.set(i, "");
-          this.mark("changed", i);
+          if (i > line || (!now.slice(0, at).trim() && !this.byHand.has(i))) {
+            this.fresh.set(i, "");
+          }
+          if (this.canMove(i)) {
+            this.mark("changed", i);
+          }
         }
       }
       this.markDoubles(line, last);
     } else {
-      if (
-        old !== undefined &&
-        old.trimStart() === now.trimStart() &&
-        indentOf(old) !== indentOf(now)
-      ) {
+      const isIndenting =
+        old === undefined
+          ? !!now.trim() && !now.slice(0, at + text.length).trim()
+          : old.trimStart() === now.trimStart() &&
+            indentOf(old) !== indentOf(now);
+      if (isIndenting) {
         this.byHand.set(line, now);
         return;
       } else if (!(now.slice(0, at) + now.slice(at + text.length)).trim()) {
@@ -290,27 +299,29 @@ class TypedDocument {
       return true;
     };
 
-    const correction = this.correctionOf(marks);
-    const { edits, closers } = correction;
+    const { edits, closers: missing } = this.correctionOf(marks);
+    const last = document.lineCount - 1;
+    // What is inserted at the end of the file pushes a cursor there behind it,
+    // and what is typed next as well.  Only a snippet does not, which has to be
+    // on its own and leaves one cursor.
+    const closers =
+      editor.selections.length > 1
+        ? missing.filter(({ below }) => below < last)
+        : missing;
     if (!edits.length && !closers.length) {
       return done();
     }
     const { version } = document;
-    // The cursor would be pushed behind something that is inserted there, so
-    // at the end of the file, this has to be a snippet, on its own.
-    const isAtEnd = closers.some(
-      ({ below }) => below === document.lineCount - 1
-    );
+    const isAtEnd = closers.some(({ below }) => below === last);
     if (isAtEnd && edits.length) {
       return (
         (await this.apply(editor, { edits, closers: [] })) ||
         document.version !== version
       );
     }
-    const isApplied =
-      isAtEnd && editor.selections.length === 1
-        ? await this.insertAtEnd(editor, closers)
-        : await this.apply(editor, correction);
+    const isApplied = isAtEnd
+      ? await this.insertAtEnd(editor, closers)
+      : await this.apply(editor, { edits, closers });
     if (!isApplied) {
       return document.version !== version;
     }
@@ -365,6 +376,7 @@ class TypedDocument {
     return isClosing ? correction : { ...correction, closers: [] };
   }
 
+  /** Not for a closer below the last line. */
   private async apply(
     editor: vscode.TextEditor,
     { edits, closers }: Correction
@@ -383,16 +395,9 @@ class TypedDocument {
       ),
     }));
     for (const [below, text] of inserted) {
-      const isLast = below === document.lineCount - 1;
-      const { end } = document.lineAt(below).range;
-      const position = isLast ? end : new vscode.Position(below + 1, 0);
-      replacements.push({
-        text: isLast ? lineBreak + text.slice(0, -lineBreak.length) : text,
-        range: new vscode.Range(position, position),
-      });
+      const position = new vscode.Position(below + 1, 0);
+      replacements.push({ text, range: new vscode.Range(position, position) });
     }
-    const { selections } = editor;
-    const isAtEnd = inserted.has(document.lineCount - 1);
     this.own = new Set(replacements.map(keyOf));
     const isApplied = await editor.edit(
       (builder) =>
@@ -400,16 +405,6 @@ class TypedDocument {
       WITHOUT_UNDO_STOPS
     );
     this.own = undefined;
-    if (isApplied && isAtEnd) {
-      const after = ({ line, character }: vscode.Position) => {
-        const above = closers.filter(({ below }) => below < line).length;
-        return new vscode.Position(line + above, character);
-      };
-      editor.selections = selections.map(
-        ({ anchor, active }) =>
-          new vscode.Selection(after(anchor), after(active))
-      );
-    }
     return isApplied;
   }
 
@@ -462,13 +457,24 @@ function startAfter(change: Changes[number], changes: Changes): number {
     .reduce((line, other) => line + addedLines(other), start.line);
 }
 
-/** Tells where a line is after some changes; undefined if it is gone. */
-function movesOf(changes: Changes): (line: number) => number | undefined {
+/**
+ * Tells where a line is after some changes; undefined if it is gone.  "isBlank"
+ * is about the new text.
+ */
+function movesOf(
+  changes: Changes,
+  isBlank: (line: number) => boolean
+): (line: number) => number | undefined {
+  /** Enter on a blank line starts a new one below it, also in column 0. */
+  const isBelow = (change: Changes[number]) =>
+    ENTER.test(change.text) && isBlank(startAfter(change, changes) + 1);
   return (line) => {
     let result = line;
     for (const change of changes) {
       const { start, end } = change.range;
-      const isWhole = change.text === "" || change.text.endsWith("\n");
+      const isWhole =
+        change.text === "" ||
+        (change.text.endsWith("\n") && !isBelow(change));
       if (
         end.line < line ||
         (end.line === line &&
