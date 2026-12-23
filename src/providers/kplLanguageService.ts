@@ -3,11 +3,9 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { Analysis, AnalysisOptions, Span } from "../parsers/kpl/analysis";
 import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
-import { initScanner, tokenType } from "../parsers/kpl/compiler/lexer";
-import { resetState } from "../parsers/kpl/compiler/state";
-import { Op } from "../parsers/kpl/compiler/symbols";
 import { diagnosticsOf, KplDiagnostic } from "../parsers/kpl/diagnostics";
 import { runtimeWarnings } from "../parsers/kpl/runtimeWarnings";
+import { isKplHeader } from "../parsers/kpl/sourceTokens";
 
 const TYPING_PAUSE_MS = 250;
 const BUILD_PAUSE_MS = 500;
@@ -304,7 +302,7 @@ export class KplLanguageService implements vscode.Disposable {
     this.show();
   }
 
-  private buildOptions(
+  buildOptions(
     directory: string,
     name: string
   ): BuildOptions & { unsafe: boolean } {
@@ -439,10 +437,7 @@ function isKpl(document: vscode.TextDocument): boolean {
   if (ext === ".k" || fs.existsSync(path.join(dir, `${name}.k`))) {
     return true;
   }
-  // Scans no further than the first few tokens.
-  resetState();
-  initScanner(name, document.getText());
-  return tokenType() === Op.HEADER;
+  return isKplHeader(name, document.getText());
 }
 
 /** Where a file can be, in the order in which the compiler looks for it. */
@@ -457,7 +452,7 @@ function candidates(
     : [inDirectory, path.resolve(directory, searchPrefix + file)];
 }
 
-function locate(
+export function locate(
   directory: string,
   file: string,
   searchPrefix: string | undefined

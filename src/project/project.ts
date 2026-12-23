@@ -1,0 +1,226 @@
+import * as path from "path";
+import { Analysis as AssemblyAnalysis } from "../parsers/blitz/analysis";
+import { Analysis } from "../parsers/kpl/analysis";
+import { BuildOptions, linkedObjects } from "../parsers/kpl/buildOptions";
+import { extractFileIndex, Token } from "../parsers/kpl/compiler/lexer";
+import { NameIndex, nameIndexOf } from "../parsers/kpl/nameIndex";
+import { isKplHeader } from "../parsers/kpl/sourceTokens";
+
+/** How a project reads files.  Nothing here depends on VS Code. */
+export interface ProjectFiles {
+  /** The text in the editor, or else on disk; undefined if there is none. */
+  read(file: string): string | undefined;
+  /** The names of the files in a directory. */
+  list(directory: string): readonly string[];
+  buildOptions(
+    directory: string,
+    packageName: string
+  ): BuildOptions & { unsafe: boolean };
+  /** Where the compiler finds a file such as "List.h". */
+  locate(
+    directory: string,
+    file: string,
+    searchPrefix: string | undefined
+  ): string;
+  /** Others that may have a package that uses files of this directory. */
+  readonly otherDirectories: readonly string[];
+}
+
+/** A package as the compiler sees it, with the files that it uses. */
+export class Package {
+  readonly index: NameIndex;
+  /** By the file index in a token. */
+  readonly paths: readonly string[];
+
+  constructor(
+    /** Its files without their extension, such as "/os/Kernel". */
+    readonly unit: string,
+    readonly analysis: Analysis,
+    private readonly pathOf: (file: string) => string
+  ) {
+    this.index = nameIndexOf(analysis);
+    this.paths = analysis.state.files.map(({ name }) => pathOf(name));
+  }
+
+  /** The same package with other text in some of its files, by their path. */
+  withTexts(texts: ReadonlyMap<string, string>): Package {
+    const { options } = this.analysis;
+    const readFile = (file: string) =>
+      texts.get(this.pathOf(file)) ?? options.readFile(file);
+    const analysis = new Analysis({ ...options, readFile });
+    return new Package(this.unit, analysis, this.pathOf);
+  }
+
+  /** Whether it is its header or its code file. */
+  isOwnFile(file: string): boolean {
+    return withoutExtension(file) === this.unit;
+  }
+
+  pathOfToken(token: Token): string {
+    return this.paths[extractFileIndex(token)];
+  }
+}
+
+export interface AssemblyFile {
+  readonly path: string;
+  readonly analysis: AssemblyAnalysis;
+}
+
+/**
+ * The files that can share names with a file: those next to it, and those of
+ * other directories that the makefiles connect with it.  It is made for one
+ * question and then dropped, so that it cannot be out of date.
+ */
+export class Project {
+  /** The package of the file itself, if it is a KPL file. */
+  readonly own: Package | undefined;
+  private readonly directories: ReadonlySet<string>;
+  private allPackages: readonly Package[] | undefined;
+  private readonly assembly = new Map<string, AssemblyFile>();
+
+  constructor(private readonly files: ProjectFiles, readonly file: string) {
+    this.own = /\.[kh]$/.test(file)
+      ? this.load(withoutExtension(file))
+      : undefined;
+    this.directories = this.findDirectories(path.dirname(file));
+  }
+
+  /** Also those that no other one uses. */
+  get packages(): readonly Package[] {
+    this.allPackages ??= [...this.directories].flatMap((directory) =>
+      this.unitsIn(directory).map((unit) =>
+        unit === this.own?.unit ? this.own : this.load(unit)
+      )
+    );
+    return this.allPackages;
+  }
+
+  /** The assembly files that people wrote and that have a word in them. */
+  assemblyWith(word: string): AssemblyFile[] {
+    const found: AssemblyFile[] = [];
+    for (const directory of this.directories) {
+      for (const name of this.files.list(directory)) {
+        const file = path.join(directory, name);
+        if (name.endsWith(".s") && !this.isGenerated(file)) {
+          const text = this.files.read(file);
+          if (text?.includes(word)) {
+            found.push(this.assemblyFile(file, text));
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  assemblyFile(file: string, text = this.files.read(file)): AssemblyFile {
+    let known = this.assembly.get(file);
+    if (!known) {
+      known = { path: file, analysis: new AssemblyAnalysis(text ?? "") };
+      this.assembly.set(file, known);
+    }
+    return known;
+  }
+
+  /** Whether the compiler writes an assembly file, from a package. */
+  isGenerated(file: string): boolean {
+    const { dir, name } = path.parse(file);
+    return this.files.list(dir).includes(`${name}.k`);
+  }
+
+  /**
+   * The programs that the makefiles link, each as the files it is made of,
+   * without their extensions.
+   */
+  get programs(): ReadonlySet<string>[] {
+    return [...this.directories].flatMap((directory) => {
+      const text = ["makefile", "Makefile"]
+        .map((name) => this.files.read(path.join(directory, name)))
+        .find(Boolean);
+      return linkedObjects(text ?? "").map(
+        (objects) =>
+          new Set(
+            objects.map((o) => withoutExtension(path.resolve(directory, o)))
+          )
+      );
+    });
+  }
+
+  /** Whether there is an object file, but not what it was made from. */
+  isOnlyObject(unit: string): boolean {
+    const { dir, base } = path.parse(unit);
+    const names = this.files.list(dir);
+    return (
+      names.includes(`${base}.o`) &&
+      !names.includes(`${base}.s`) &&
+      !names.includes(`${base}.k`)
+    );
+  }
+
+  private load(unit: string): Package {
+    const { dir: directory, base: packageName } = path.parse(unit);
+    const { files } = this;
+    const { unsafe, searchPrefix } = files.buildOptions(directory, packageName);
+    const pathOf = (file: string) =>
+      files.locate(directory, file, searchPrefix);
+    const readFile = (file: string) => files.read(pathOf(file));
+    const analysis = new Analysis({ packageName, unsafe, readFile });
+    return new Package(unit, analysis, pathOf);
+  }
+
+  private unitsIn(directory: string): string[] {
+    const names = new Set(this.files.list(directory));
+    const isPackage = (name: string) => {
+      if (name.endsWith(".k")) {
+        return true;
+      } else if (!name.endsWith(".h") || names.has(`${name.slice(0, -2)}.k`)) {
+        return false;
+      }
+      const text = this.files.read(path.join(directory, name));
+      return text !== undefined && isKplHeader(name, text);
+    };
+    return [...names]
+      .filter(isPackage)
+      .map((name) => withoutExtension(path.join(directory, name)));
+  }
+
+  private findDirectories(start: string): Set<string> {
+    const { files } = this;
+    /** The directories that each one's packages are compiled with. */
+    const used = new Map<string, string[]>();
+    const usedBy = (directory: string) => {
+      let found = used.get(directory);
+      if (!found) {
+        const prefixes = files
+          .list(directory)
+          .filter((name) => /\.[kh]$/.test(name))
+          .map((name) => withoutExtension(name))
+          .map((name) => files.buildOptions(directory, name).searchPrefix)
+          .filter((prefix) => prefix !== undefined)
+          .map((prefix) => path.dirname(path.resolve(directory, `${prefix}x`)));
+        found = [...new Set(prefixes)];
+        used.set(directory, found);
+      }
+      return found;
+    };
+    const connected = new Set([start]);
+    let size: number;
+    do {
+      ({ size } = connected);
+      for (const directory of new Set([
+        ...connected,
+        ...files.otherDirectories,
+      ])) {
+        if (connected.has(directory)) {
+          usedBy(directory).forEach((d) => connected.add(d));
+        } else if (usedBy(directory).some((d) => connected.has(d))) {
+          connected.add(directory);
+        }
+      }
+    } while (connected.size > size);
+    return connected;
+  }
+}
+
+export function withoutExtension(file: string): string {
+  return file.replace(/\.\w+$/, "");
+}

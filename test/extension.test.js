@@ -893,3 +893,53 @@ test("there is no quick fix for what saving the file will do", () => {
   editor.configure("files.insertFinalNewline", false);
   editor.close(document);
 });
+
+test("names are found in files that are not open, and in unsaved text", async () => {
+  const { at } = onDisk({
+    "Lib.h": "header Lib\n  functions\n    add (i: int)\nendHeader\n",
+    "Lib.k": "code Lib\n  function add (i: int)\n    endFunction\nendCode\n",
+    // No package that is open uses this one.
+    "App.h": "header App\n  uses Lib\nendHeader\n",
+    "App.k":
+      "code App\n  function f ()\n      add (1)\n    endFunction\nendCode\n",
+    "Run.s": "\t.text\n\t.import\t_P_Lib_add\nx:\tjmp\tx\n\tcall\t_P_Lib_add\n",
+  });
+  const lib = editor.open(at("Lib.h"), fs.readFileSync(at("Lib.h"), "utf8"));
+  const run = editor.open(at("Run.s"), "", "blitz-asm");
+  // One line lower than on disk, and still without the import.
+  editor.edit(run, "\n\t.text\nx:\tjmp\tx\n");
+  const position = lib.positionAt(lib.text.indexOf("add"));
+  const names = editor.providers["kpl references"];
+  const found = async (includeDeclaration) => {
+    const context = { includeDeclaration };
+    const list = await names.provideReferences(lib, position, context);
+    return list
+      .map(({ uri, range }) => [uri.fsPath, range.start.line])
+      .map(([file, line]) => `${path.basename(file)}:${line + 1}`)
+      .sort();
+  };
+  assert.deepEqual(await found(true), ["App.k:3", "Lib.h:3", "Lib.k:2"]);
+  assert.deepEqual(await found(false), ["App.k:3"]);
+  editor.edit(run, "\n\t.text\n\t.import\t_P_Lib_add\nx:\tcall\t_P_Lib_add\n");
+  assert.deepEqual(await found(false), ["App.k:3", "Run.s:3", "Run.s:4"]);
+
+  const rename = editor.providers["blitz-asm rename"];
+  const { range, placeholder } = await rename.prepareRename(run, {
+    ...{ line: 2, character: 12 },
+  });
+  assert.equal(placeholder, "add");
+  assert.deepEqual([range.start.character, range.end.character], [16, 19]);
+  const { edits } = await rename.provideRenameEdits(run, range.start, "sum");
+  assert.equal(edits.length, 5);
+  await assert.rejects(rename.provideRenameEdits(run, range.start, "f"), {
+    message: /There already is a function 'f' in App\.k, line 2/,
+  });
+
+  const highlights = editor.providers["blitz-asm highlights"];
+  const marked = highlights.provideDocumentHighlights(run, range.start);
+  assert.deepEqual(
+    marked.map((h) => h.range.start.line),
+    [2, 3]
+  );
+  [lib, run].forEach((document) => editor.close(document));
+});

@@ -130,16 +130,17 @@ function createStub() {
   /** What the user picks, and how the next tasks end. */
   const answers = [];
   const exitCodes = [];
-  const register = (kind) => (language, provider) => {
-    providers[`${language} ${kind}`] = provider;
+  const register = (kind) => (selector, provider) => {
+    for (const filter of [selector].flat()) {
+      providers[`${filter.language ?? filter} ${kind}`] = provider;
+    }
     return { dispose() {} };
   };
 
   const vscode = {
-    ...{ Position, Range, Uri, MarkdownString, extensions },
-    ...{ EventEmitter, SemanticTokensBuilder },
+    ...{ Position, Range, Uri, MarkdownString, WorkspaceEdit },
+    ...{ EventEmitter, SemanticTokensBuilder, extensions },
     SemanticTokensLegend: record("tokenTypes", "tokenModifiers"),
-    DocumentHighlight: record("range"),
     SnippetString: record("value"),
     RelativePattern: record("baseUri", "pattern"),
     Location: record("uri", "range"),
@@ -151,6 +152,7 @@ function createStub() {
     CodeAction: record("title", "kind"),
     Diagnostic: record("range", "message", "severity"),
     DiagnosticRelatedInformation: record("location", "message"),
+    DocumentHighlight: record("range"),
     Hover: record("contents", "range"),
     CompletionItem: record("label", "kind"),
     SignatureHelp: record(),
@@ -229,6 +231,8 @@ function createStub() {
       registerDefinitionProvider: register("definition"),
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),
+      registerReferenceProvider: register("references"),
+      registerRenameProvider: register("rename"),
       registerDocumentHighlightProvider: register("highlights"),
       registerDocumentSemanticTokensProvider: register("semanticTokens"),
       registerCodeActionsProvider: register("fixes"),
@@ -268,6 +272,7 @@ function createStub() {
           dispose: () => watchers.delete(watcher),
         };
       },
+      findFiles: async () => [],
       getWorkspaceFolder({ fsPath }) {
         const found = workspaceFolders.find((f) => isInside(f, fsPath));
         return found && { uri: new Uri(found) };

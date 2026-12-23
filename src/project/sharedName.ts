@@ -1,0 +1,321 @@
+import type { Reference } from "../parsers/blitz/assembler/expressions";
+import type { Span } from "../parsers/blitz/assembler/reporting";
+import type { Analysis } from "../parsers/kpl/analysis";
+import type { Token } from "../parsers/kpl/compiler/lexer";
+import type { NameUse } from "../parsers/kpl/nameIndex";
+import type { SourceText } from "../parsers/shared/sourceText";
+import {
+  linkedByAssembly,
+  linkedByKpl,
+  LinkedName,
+  shareProgram,
+} from "./links";
+import { AssemblyFile, Package, Project } from "./project";
+
+/** A place where a name is written, in the offsets of the editor. */
+export interface Occurrence {
+  readonly path: string;
+  readonly span: Span;
+  readonly text: string;
+  readonly isDeclaration: boolean;
+  readonly source: SourceText;
+}
+
+/** The name at a place in a KPL file. */
+export function useAt(
+  { analysis, index, paths }: Package,
+  path: string,
+  offset: number
+): NameUse | undefined {
+  const file = analysis.state.files[paths.indexOf(path)]?.name;
+  const at = analysis.source(file)?.byteOffsetOf(offset);
+  const touching = index.uses.filter(
+    ({ file: other, token: { start, end } }) =>
+      other === file && at !== undefined && start <= at && at <= end
+  );
+  // Two can touch, as in "-x".
+  return touching.find(({ token }) => token.start === at) ?? touching[0];
+}
+
+/** The name at a place in an assembly file. */
+export function referenceAt(
+  { source, assembly }: AssemblyFile["analysis"],
+  offset: number
+): Reference | undefined {
+  const at = source.byteOffsetOf(offset);
+  for (const { references } of assembly.symbols.values()) {
+    const found = references.find(({ start, end }) => start <= at && at <= end);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+/** Everywhere that a name is written; empty if it is not known what it is. */
+export function referencesAt(project: Project, offset: number): Occurrence[] {
+  const { own, file } = project;
+  if (own) {
+    const declaration = useAt(own, file, offset)?.declaration;
+    const name = declaration && SharedName.ofKpl(project, own, declaration);
+    return name ? [...name.usesInKpl(), ...name.usesInAssembly(project)] : [];
+  }
+  const assembly = project.assemblyFile(file);
+  const text = referenceAt(assembly.analysis, offset)?.symbol.name;
+  const linked = text === undefined ? text : linkedByAssembly(assembly, text);
+  if (!linked) {
+    return referencesInAssembly(assembly, offset);
+  }
+  const name = SharedName.ofAssembly(project, linked);
+  return [...name.usesInKpl(), ...name.usesInAssembly(project)];
+}
+
+/** Those in one file, as far as its own package knows. */
+export function referencesInKpl(
+  analysis: Analysis,
+  file: string,
+  offset: number
+): Occurrence[] {
+  const pack = new Package("", analysis, (name) => name);
+  const declaration = useAt(pack, file, offset)?.declaration;
+  return declaration
+    ? SharedName.inPackage(pack, declaration)
+        .usesInKpl()
+        .filter(({ path }) => path === file)
+    : [];
+}
+
+export function referencesInAssembly(
+  file: AssemblyFile,
+  offset: number
+): Occurrence[] {
+  const reference = referenceAt(file.analysis, offset);
+  return reference ? occurrencesIn(file, reference.symbol.name) : [];
+}
+
+/** Declarations in KPL files, by the path and the start of the token. */
+class Declarations {
+  private readonly starts = new Map<string, Set<number>>();
+  size = 0;
+
+  add(path: string, { start }: Token): void {
+    const inFile = this.starts.get(path) ?? new Set();
+    this.starts.set(path, inFile);
+    if (!inFile.has(start)) {
+      inFile.add(start);
+      this.size++;
+    }
+  }
+
+  has(path: string, { start }: Token): boolean {
+    return this.starts.get(path)?.has(start) ?? false;
+  }
+
+  get paths(): string[] {
+    return [...this.starts.keys()];
+  }
+
+  startsIn(path: string): number[] {
+    return [...(this.starts.get(path) ?? [])];
+  }
+}
+
+/**
+ * Everything that has to have the same name: a method with the methods that
+ * override it, a function with its prototype and with the assembly that it is
+ * written in or called from, and so on.
+ */
+export class SharedName {
+  private readonly declarations = new Declarations();
+  /** What the linker sees of it. */
+  readonly linked = new Set<LinkedName>();
+  /** Those of them that may be in another program, for all the makefiles say. */
+  readonly uncertain = new Set<LinkedName>();
+  /** All that may have it. */
+  packages: readonly Package[];
+
+  private constructor(packages: readonly Package[]) {
+    this.packages = packages;
+  }
+
+  /** As far as one package knows it. */
+  static inPackage(own: Package, declaration: Token): SharedName {
+    const name = new SharedName([own]);
+    name.declarations.add(own.pathOfToken(declaration), declaration);
+    name.followTies();
+    return name;
+  }
+
+  static ofKpl(project: Project, own: Package, declaration: Token): SharedName {
+    const name = SharedName.inPackage(own, declaration);
+    const isPrivate =
+      name.paths.every((path) => path.endsWith(".k")) &&
+      !name.linkedIn(linkedByKpl([own])).length &&
+      // Without its prototype, others may still use it.
+      !own.index.uses.some(
+        (use) => use.counterpart && name.isDeclaredBy(use, own)
+      );
+    if (!isPrivate) {
+      name.packages = project.packages;
+      name.followLinks(project);
+    }
+    return name;
+  }
+
+  /** Of a name that the file has in common with others. */
+  static ofAssembly(project: Project, linked: LinkedName): SharedName {
+    const name = new SharedName(project.packages);
+    // What the compiler writes is defined in KPL.
+    const isDefined = linked.isDefined && !project.isGenerated(linked.path);
+    name.linked.add({ ...linked, isDefined });
+    name.followLinks(project);
+    return name;
+  }
+
+  /** The KPL files that declare it. */
+  get paths(): string[] {
+    return this.declarations.paths;
+  }
+
+  /** In the bytes of a file. */
+  startsIn(path: string): number[] {
+    return this.declarations.startsIn(path);
+  }
+
+  isDeclaredBy({ declaration }: NameUse, pack: Package): boolean {
+    return (
+      declaration !== undefined &&
+      this.declarations.has(pack.pathOfToken(declaration), declaration)
+    );
+  }
+
+  /** In KPL files, each once, though many packages can use a header. */
+  usesInKpl(): Occurrence[] {
+    const found = new Map<string, Occurrence>();
+    for (const pack of this.packages) {
+      for (const use of pack.index.uses) {
+        if (this.isDeclaredBy(use, pack)) {
+          const path = pack.pathOfToken(use.token);
+          const key = `${path}:${use.token.start}`;
+          const source = pack.analysis.source(use.file);
+          if (source && !found.has(key)) {
+            const { text, isDeclaration } = use;
+            const span = toEditor(source, use.token);
+            found.set(key, { path, span, text, isDeclaration, source });
+          }
+        }
+      }
+    }
+    return [...found.values()];
+  }
+
+  usesInAssembly(project: Project): Occurrence[] {
+    return [...this.linked]
+      .filter(({ token }) => !token)
+      .flatMap(({ path, name }) =>
+        occurrencesIn(project.assemblyFile(path), name)
+      );
+  }
+
+  private followTies(): void {
+    const { declarations, packages } = this;
+    let size: number;
+    do {
+      ({ size } = declarations);
+      for (const pack of packages) {
+        for (const [a, b] of pack.index.ties) {
+          const [pathA, pathB] = [pack.pathOfToken(a), pack.pathOfToken(b)];
+          if (declarations.has(pathA, a)) {
+            declarations.add(pathB, b);
+          } else if (declarations.has(pathB, b)) {
+            declarations.add(pathA, a);
+          }
+        }
+      }
+    } while (declarations.size > size);
+  }
+
+  private linkedIn(names: readonly LinkedName[]): LinkedName[] {
+    return names.filter(
+      ({ path, token }) => token && this.declarations.has(path, token)
+    );
+  }
+
+  private followLinks(project: Project): void {
+    const { linked, uncertain } = this;
+    const inKpl = linkedByKpl(this.packages);
+    const { programs } = project;
+    const isMissing = (other: LinkedName) =>
+      ![...linked].some(
+        ({ path, token }) => path === other.path && token === other.token
+      );
+    let hasGrown: boolean;
+    do {
+      hasGrown = false;
+      this.followTies();
+      for (const name of this.linkedIn(inKpl)) {
+        hasGrown ||= !linked.has(name);
+        linked.add(name);
+      }
+      for (const known of linked) {
+        const others = namesLikeIt(known.name, inKpl, project);
+        for (const other of others.filter(isMissing)) {
+          // Two that both have a value are different ones, such as the "main"
+          // of two programs.
+          const isLinked =
+            !(known.isDefined && other.isDefined) &&
+            shareProgram(known, other, programs);
+          if (isLinked) {
+            hasGrown = true;
+            linked.add(other);
+            if (isLinked === "maybe") {
+              uncertain.add(other);
+            }
+            if (other.token) {
+              this.declarations.add(other.path, other.token);
+            }
+          }
+        }
+      }
+    } while (hasGrown);
+    for (const name of uncertain) {
+      const others = [...linked].filter((other) => !uncertain.has(other));
+      if (
+        others.some((other) => shareProgram(name, other, programs) === true)
+      ) {
+        uncertain.delete(name);
+      }
+    }
+  }
+}
+
+export function namesLikeIt(
+  name: string,
+  inKpl: readonly LinkedName[],
+  project: Project
+): LinkedName[] {
+  const inAssembly = project
+    .assemblyWith(name)
+    .map((file) => linkedByAssembly(file, name))
+    .filter((found) => found !== undefined);
+  return [...inKpl.filter((other) => other.name === name), ...inAssembly];
+}
+
+/** Of a name in an assembly file. */
+export function occurrencesIn(
+  { path, analysis: { source, assembly } }: AssemblyFile,
+  name: string
+): Occurrence[] {
+  // An instruction such as "set" can have the same reference twice.
+  const references = new Map(
+    assembly.symbols.get(name)?.references.map((r) => [r.start, r])
+  );
+  return [...references.values()].map((reference) => ({
+    ...{ path, text: name, source, span: toEditor(source, reference) },
+    isDeclaration: ["label", "equate"].includes(reference.role),
+  }));
+}
+
+function toEditor(source: SourceText, { start, end }: Span): Span {
+  return { start: source.offsetOf(start), end: source.offsetOf(end) };
+}

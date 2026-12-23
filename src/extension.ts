@@ -32,6 +32,7 @@ import {
 } from "./providers/quickFixProviders";
 import { LEGEND } from "./providers/semanticTokens";
 import { ErrorLinkProvider } from "./providers/terminalLinks";
+import { HighlightProvider, NameProvider } from "./providers/nameProviders";
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
@@ -123,6 +124,22 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerDocumentFormattingEditProvider(
       "blitz-asm",
       new FormattingProvider(formatBlitz, { tabSize: 8, insertSpaces: false })
+    )
+  );
+
+  // Names are the same ones in both languages.
+  const both = [
+    { language: "kpl", scheme: "file", pattern: "**/*.{k,h}" },
+    { language: "blitz-asm", scheme: "file" },
+    { language: "blitz-asm", scheme: "untitled" },
+  ];
+  const names = new NameProvider(kpl);
+  context.subscriptions.push(
+    vscode.languages.registerReferenceProvider(both, names),
+    vscode.languages.registerRenameProvider(both, names),
+    vscode.languages.registerDocumentHighlightProvider(
+      both,
+      new HighlightProvider(kpl, blitz)
     )
   );
 }

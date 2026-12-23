@@ -1,5 +1,6 @@
 import type { Analysis } from "./analysis";
-import { Token, tokenize } from "./compiler/lexer";
+import { initScanner, Token, tokenize, tokenType } from "./compiler/lexer";
+import { resetState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
 
 /** What ends each thing that has an end, and how it is written. */
@@ -306,6 +307,16 @@ export class SourceTokens {
     } while (depth > 0 && at < this.text.length);
     return at;
   }
+}
+
+/**
+ * Whether the text of a ".h" file is KPL, not C.  This scans no further than
+ * the first few tokens.
+ */
+export function isKplHeader(name: string, text: string): boolean {
+  resetState();
+  initScanner(name, text);
+  return tokenType() === Op.HEADER;
 }
 
 const cache = new WeakMap<Analysis, Map<string, SourceTokens>>();
