@@ -24,4 +24,4 @@ node test/compiler/compare.js path/to/kpl    # Compare on mutated programs
 
 `changes.ts` on both sides has the edits that messages suggest, and `src/parsers/shared/fixes.ts` tries each one before it is offered.
 
-`src/project` finds which files share a name and checks a rename; it does not depend on VS Code. `src/formatters` has the two formatters, and `src/providers` connects all of it to VS Code.
+`src/parsers/linker` finds what the linker would reject, and `src/typing` decides what to change while someone types. `src/project` finds which files share a name and checks a rename; it does not depend on VS Code. `src/formatters` has the two formatters, and `src/providers` connects all of it to VS Code.

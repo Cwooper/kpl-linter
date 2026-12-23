@@ -36,10 +36,11 @@ All notable changes to the KPL Language Support extension will be documented in 
 ### Changed
 
 - A level of indentation in KPL files is 2 spaces, unless the settings for `[kpl]` say otherwise
+- New `.k` files get LF line ends, also on Windows, since the compiler accepts no others
 - `else`, `elseIf`, and `catch` line up with the start of their block while typing, and the snippet for `try` puts `catch` there
 - Each line goes where the formatter would put it while you type, and Enter in the middle of a comment continues it
 - KPL headers and Blitz assembly files are recognized by what is in them, so C headers no longer open as KPL
-- Only packages with an open file are checked, not the whole workspace, and those that a change to a header can break
+- Only packages with an open file, and those that a change to a header can break, are checked, not the whole workspace
 - Hover in Blitz assembly files shows the value and comment of a name wherever it is used
 - Blitz assembly files get a line break at the end when they are saved, which the assembler needs; a missing one is only an error if saving does not add it
 - The formatter for Blitz assembly is new: op-codes, operands, comments, equates, and tables of data line up, and what the assembler writes stays the same. It no longer splits a label from the operation on its line

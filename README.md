@@ -54,7 +54,7 @@ It works the same way for Blitz assembly. [What is checked](docs/checks.md) has 
 
 ![A misspelled op-code in a Blitz assembly file, with the message "Did you mean 'load'?"](docs/images/blitz-errors.png)
 
-Most messages come with a quick fix (`Ctrl+.`). Each one is tried first, and only offered if the error is gone after it and no new one is there.
+Most messages come with a quick fix (`Ctrl+.`). Each one is tried first, and only offered if it removes the error and causes no new one.
 
 Change a header, and Problems shows what that breaks in the packages that use it, open or not. A package that you have not finished yet stays quiet.
 
@@ -127,7 +127,7 @@ To install it by hand instead, press `Ctrl+P` (`Cmd+P` on a Mac) in VS Code and 
 
 You need VS Code 1.96 or later. The Blitz tools do not have to be installed, except to build and run your program.
 
-In a folder that you do not trust yet, everything that only reads your code works. To build and run programs, trust the folder.
+In a folder that you do not trust yet, everything that only reads your code works, but files outside of it are not read. To check packages that use such files, and to build and run programs, trust the folder.
 
 ## Settings
 
@@ -137,9 +137,11 @@ In a folder that you do not trust yet, everything that only reads your code work
 | `kpl-linter.runtimeWarnings` | `true` | Warns about code that compiles but may fail when it runs. |
 | `kpl-linter.autoCloseBlocks` | `true` | Inserts the missing end of a block when you press Enter after its first line. |
 | `kpl-linter.parameterNames` | `false` | Shows the name of the parameter in front of values such as `0`, `true`, or `null`. |
-| `kpl-linter.blitzOptions` | `-g` | The options that the run button starts `blitz` with. Use `-wait` for a program that waits for input. |
+| `kpl-linter.blitzOptions` | `-g` | The options that the run button starts `blitz` with. Use `-g -wait` for a program that waits for input. |
 
-KPL files are indented by 2 spaces. Blitz assembly files use tabs that are 8 wide, and get a line break at the end when you save them, since the assembler needs it. You can change this under `[kpl]` and `[blitz-asm]` in your settings.
+KPL files are indented by 2 spaces, and new `.k` files get LF line ends, since the compiler accepts no others; for a header, there is a quick fix. Blitz assembly files use tabs that are 8 wide, and get a line break at the end when you save them, since the assembler needs it. You can change this under `[kpl]` and `[blitz-asm]` in your settings.
+
+Names are colored by what they are, even if you turned that off for other languages. To turn it off here too, set `"editor.semanticHighlighting.enabled": false` under `[kpl]` and `[blitz-asm]`.
 
 KPL headers and Blitz assembly files are recognized by what is in them, also if another extension claims `.h` or `.s`. C headers are left alone.
 

@@ -18,8 +18,8 @@ The compiler checks types only once a package has no syntax errors. The extensio
 
 These are about mistakes that the compiler accepts and that show when the program runs. Each says what happens then, often with the emulator's message, and links to the cause. The extension warns about:
 
-- **Mutexes and interrupts:** a `return` with a mutex locked or interrupts disabled, a mutex that the thread has already locked, one that is unlocked without having been locked, and a call that needs a mutex to be locked.
-- **Objects and arrays:** one that is used before it is created with `new`, and an index past the end of an array.
+- **Mutexes and interrupts:** a `return` with a mutex locked or interrupts disabled, a mutex that the thread has already locked, one that is unlocked without having been locked, a call that needs a mutex to be locked, and a `Wait` that is not in a loop, so that it may go on too early.
+- **Objects and arrays:** one that is used before it is created with `new`, and an index outside of an array.
 - **Pointers:** one that is null or has no value yet, one that is checked for null only after it was used, and the address of a local variable that is returned.
 - **Loops:** a `for` that never runs because it would have to count down, and a `while` that may never end because nothing in it changes its condition.
 - **Lost work:** a new value for a parameter that nothing uses, since a parameter is a copy, and a comparison of two strings that compares where they are in memory.

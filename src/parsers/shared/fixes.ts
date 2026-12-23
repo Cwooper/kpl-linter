@@ -54,7 +54,7 @@ const MAX_STEPS = 20;
 
 /**
  * The fixes for a finding that really help: after each, the finding is gone,
- * and there is none that was not there before.
+ * and what is new was only hidden by it.
  */
 export function workingFixes<E extends Edit>(
   finding: Finding<E>,
