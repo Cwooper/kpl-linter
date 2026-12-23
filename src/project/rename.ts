@@ -411,6 +411,9 @@ function checkErrorsNear(
 /** Whether a package may use others than those that were found. */
 function hasUnknownUses({ analysis }: Package): boolean {
   const { files, reports } = analysis.state;
+  if (!analysis.source(`${analysis.options.packageName}.h`)) {
+    return false; // Such as a copy of a code file, which is in no program.
+  }
   return (
     analysis.wantedFiles.some(
       (file) => file.endsWith(".h") && !analysis.source(file)

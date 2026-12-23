@@ -747,6 +747,9 @@ endCode
     );
     assert.equal(refusal(user(uses, "size"), allocate, "fresh"), undefined);
   }
+  // Without its header, nothing can compile or use a package.
+  const { "User.h": _, ...copy } = user("", "KPLMemoryAlloc");
+  assert.equal(refusal(copy, allocate, "fresh"), undefined);
 
   // The parameters of a prototype and of the body need the same names.
   const broken = {
