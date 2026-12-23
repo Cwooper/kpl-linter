@@ -24,6 +24,8 @@ const settle = () => sleep(400);
 
 const subscriptions = [];
 editor.workspaceFolders.push(FIXTURES);
+// The zoo has cages that are never created.
+editor.configure("kpl-linter.runtimeWarnings", false);
 activate({ subscriptions });
 test.after(() => subscriptions.forEach((s) => s?.dispose()));
 
@@ -74,6 +76,22 @@ test("errors follow the text in the editor, not on disk", async () => {
   await settle();
   assert.deepEqual(problems("Zoo.k"), []);
   editor.close(code);
+});
+
+test("warnings about the run time come and go with their setting", async () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
+  await settle();
+  assert.deepEqual(problems("Zoo.k"), []);
+  editor.configure("kpl-linter.runtimeWarnings", true);
+  await settle();
+  assert.deepEqual(problems("Zoo.k"), [
+    "Nothing in this package creates 'cages' with 'new'",
+  ]);
+  assert.deepEqual(severities("Zoo.k"), ["Warning"]);
+  editor.configure("kpl-linter.runtimeWarnings", false);
+  await settle();
+  assert.deepEqual(problems("Zoo.k"), []);
+  editor.close(zoo);
 });
 
 test("an error in a used package shows once, and goes with the file", async () => {

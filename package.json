@@ -128,6 +128,11 @@
           "default": "-g",
           "scope": "resource",
           "description": "The options that the run button starts the emulator, blitz, with. -g begins to run the program at once, and -wait lets it wait for something to be typed."
+        },
+        "kpl-linter.runtimeWarnings": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn about code that compiles but may fail when it runs, such as a mutex that stays locked or an object that is never created."
         }
       }
     },

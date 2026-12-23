@@ -6,7 +6,8 @@ import { BuildOptions, optionsFromMakefile } from "../parsers/kpl/buildOptions";
 import { initScanner, tokenType } from "../parsers/kpl/compiler/lexer";
 import { resetState } from "../parsers/kpl/compiler/state";
 import { Op } from "../parsers/kpl/compiler/symbols";
-import { diagnosticsOf } from "../parsers/kpl/diagnostics";
+import { diagnosticsOf, KplDiagnostic } from "../parsers/kpl/diagnostics";
+import { runtimeWarnings } from "../parsers/kpl/runtimeWarnings";
 
 const TYPING_PAUSE_MS = 250;
 const BUILD_PAUSE_MS = 500;
@@ -81,7 +82,10 @@ export class KplLanguageService implements vscode.Disposable {
       ),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("kpl-linter")) {
-          this.packages.forEach((p) => (p.stale = p.unchecked = true));
+          this.packages.forEach((p) => {
+            p.stale = p.unchecked = true;
+            p.diagnosed = undefined;
+          });
           this.schedule(0);
         }
       })
@@ -314,7 +318,7 @@ export class KplLanguageService implements vscode.Disposable {
     const result = new Map<string, vscode.Diagnostic[]>(
       analysis.fileNames.map((file) => [uri(file).toString(), []])
     );
-    for (const found of diagnosticsOf(analysis)) {
+    for (const found of [...diagnosticsOf(analysis), ...warningsOf(analysis)]) {
       const diagnostic = new vscode.Diagnostic(
         rangeOf(analysis, found.span),
         found.message,
@@ -385,6 +389,20 @@ export class KplLanguageService implements vscode.Disposable {
       this.watchDirectories();
       this.show();
     }
+  }
+}
+
+function warningsOf(analysis: Analysis): KplDiagnostic[] {
+  const configuration = vscode.workspace.getConfiguration("kpl-linter");
+  if (!configuration.get<boolean>("runtimeWarnings", true)) {
+    return [];
+  }
+  try {
+    return runtimeWarnings(analysis);
+  } catch (error) {
+    // The errors are still worth showing.
+    console.error("kpl-linter: cannot look for runtime warnings:", error);
+    return [];
   }
 }
 
