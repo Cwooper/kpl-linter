@@ -149,6 +149,45 @@ test("the targets of the makefile next to the file are tasks", () => {
   assert.equal(execution.options.cwd, path.resolve("/work/p2"));
 });
 
+test("problems are filed where the task runs, not next to the open file", () => {
+  const registration = MakeTaskProvider.register();
+  const root = directoryWith({ makefile: MAKEFILE });
+  const at = (name) => path.join(root, name);
+  editor.workspaceFolders.push(root);
+  const directoryOf = editor.commands["kpl-linter.taskDirectory"];
+  open(at("docs"), "Other.s");
+  const [task] = new MakeTaskProvider().provideTasks();
+  open(at("p1"), "Other.s");
+  assert.equal(directoryOf([root, ...Object.values(task.execution.options.env)]), root);
+
+  const tasks = (...all) => editor.configure("tasks.tasks", all);
+  const inP2 = {
+    options: { cwd: "${workspaceFolder}/p2" },
+    problemMatcher: ["$tsc", "$kpl"],
+  };
+  const elsewhere = { options: { cwd: "/tmp" }, problemMatcher: "$tsc" };
+  const base = { base: "$blitz-asm" };
+  tasks(elsewhere, inP2);
+  assert.equal(directoryOf([root]), at("p2"));
+  tasks({ options: { cwd: "p3" }, problemMatcher: base });
+  assert.equal(directoryOf([root]), at("p3"));
+  tasks({ options: { cwd: "${fileDirname}/.." }, problemMatcher: "$lddd" });
+  assert.equal(directoryOf([root]), root);
+  // One that says itself where its files are has no need to ask.
+  const located = { ...base, fileLocation: ["relative", "/x"] };
+  tasks({ options: { cwd: "/x" }, problemMatcher: located }, inP2);
+  assert.equal(directoryOf([root]), at("p2"));
+  tasks(inP2, { options: { cwd: at("p1") }, problemMatcher: "$kpl" });
+  assert.equal(directoryOf([root]), at("p1"));
+  tasks({ problemMatcher: "$kpl" });
+  editor.window.activeTextEditor = undefined;
+  assert.equal(directoryOf([root]), root);
+
+  editor.configure("tasks.tasks", undefined);
+  editor.workspaceFolders.pop();
+  registration.dispose();
+});
+
 const stored = new Map();
 const runner = new ProgramRunner({
   get: (key, fallback) => stored.get(key) ?? fallback,

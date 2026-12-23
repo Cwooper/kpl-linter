@@ -169,6 +169,9 @@ function createStub() {
       setEndOfLine: (newEol) => ({ newEol }),
     },
     WorkspaceEdit,
+    Disposable: {
+      from: (...all) => ({ dispose: () => all.forEach((d) => d.dispose()) }),
+    },
     CodeAction: record("title", "kind"),
     Diagnostic: record("range", "message", "severity"),
     DiagnosticRelatedInformation: record("location", "message"),

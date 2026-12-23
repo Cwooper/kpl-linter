@@ -253,7 +253,7 @@
         "source": "kpl",
         "fileLocation": [
           "relative",
-          "${fileDirname}"
+          "${command:kpl-linter.taskDirectory}"
         ],
         "applyTo": "closedDocuments",
         "severity": "error",
@@ -271,7 +271,7 @@
         "source": "blitz",
         "fileLocation": [
           "relative",
-          "${fileDirname}"
+          "${command:kpl-linter.taskDirectory}"
         ],
         "applyTo": "closedDocuments",
         "pattern": [
@@ -295,7 +295,7 @@
         "source": "blitz",
         "fileLocation": [
           "relative",
-          "${fileDirname}"
+          "${command:kpl-linter.taskDirectory}"
         ],
         "severity": "error",
         "pattern": [
@@ -317,7 +317,7 @@
         "source": "blitz",
         "fileLocation": [
           "relative",
-          "${fileDirname}"
+          "${command:kpl-linter.taskDirectory}"
         ],
         "severity": "error",
         "pattern": [
@@ -342,7 +342,7 @@
         "source": "make",
         "fileLocation": [
           "relative",
-          "${fileDirname}"
+          "${command:kpl-linter.taskDirectory}"
         ],
         "severity": "error",
         "pattern": {
@@ -383,7 +383,8 @@
     "typescript": "^7.1.2"
   },
   "activationEvents": [
-    "onLanguage"
+    "onLanguage",
+    "onCommand:kpl-linter.taskDirectory"
   ],
   "overrides": {
     "@vscode/vsce": {
