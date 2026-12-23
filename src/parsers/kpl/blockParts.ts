@@ -54,8 +54,16 @@ export function blockOf(tokens: SourceTokens, i: number): Block | undefined {
     const opened = tokens.innermostBlock(i + 1);
     return opened?.at === i ? opened : undefined; // Not of a function type.
   }
+  return ownerOf(type, tokens.innermostBlock(i));
+}
+
+/** The block that a word belongs to if it comes in the given one. */
+export function ownerOf(
+  type: Op,
+  innermost: Block | undefined
+): Block | undefined {
   const leaves = LEAVES.get(type);
-  for (let b = tokens.innermostBlock(i); b; b = b.outer) {
+  for (let b = innermost; b; b = b.outer) {
     const opener = b.token.type;
     if (
       leaves?.includes(opener) ||

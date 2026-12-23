@@ -1,3 +1,4 @@
+import { ownerOf } from "./blockParts";
 import { Op } from "./compiler/symbols";
 import { Block, SourceTokens } from "./sourceTokens";
 
@@ -34,17 +35,15 @@ const LEVELS = new Map<string, readonly Level[]>([
   ),
 ]);
 
-const LOOPS = [Op.WHILE, Op.FOR, Op.DO];
-
-/** Words that need one of some blocks around them. */
-const PARTS = new Map<string, readonly Op[]>([
-  ["else", [Op.IF]],
-  ["elseIf", [Op.IF]],
-  ["case", [Op.SWITCH]],
-  ["default", [Op.SWITCH]],
-  ["catch", [Op.TRY]],
-  ["break", [...LOOPS, Op.SWITCH]],
-  ["continue", LOOPS],
+/** Words that need a certain block around them. */
+const PARTS = new Map<string, Op>([
+  ["else", Op.ELSE],
+  ["elseIf", Op.ELSE_IF],
+  ["case", Op.CASE],
+  ["default", Op.DEFAULT],
+  ["catch", Op.CATCH],
+  ["break", Op.BREAK],
+  ["continue", Op.CONTINUE],
 ]);
 
 const BLOCK_LEVELS = new Map<Op, Level>([
@@ -87,9 +86,9 @@ export function wordsBefore(source: SourceTokens, next: number): WordsHere {
       } else if (/^(end[A-Z]\w*|until)$/.test(keyword)) {
         return closers.has(keyword);
       }
-      const around = PARTS.get(keyword);
-      return around
-        ? blocks.some(({ token }) => around.includes(token.type))
+      const part = PARTS.get(keyword);
+      return part !== undefined
+        ? !!ownerOf(part, innermost)
         : LEVELS.get(keyword)?.includes(level) ?? true;
     },
   };

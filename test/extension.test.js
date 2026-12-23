@@ -534,6 +534,20 @@ test("what is closest comes first", () => {
   editor.close(zoo);
 });
 
+test("a closure in a loop cannot leave the loop", () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const offers = (code) => {
+    const items = complete(zoo, text("Zoo.k").replace("return sum", code));
+    return ["break", "return"].filter((word) => items.has(word));
+  };
+  assert.deepEqual(offers("while true\n |\n endWhile"), ["break", "return"]);
+  assert.deepEqual(
+    offers("while true\n f = function ()\n |\n endFunction\n endWhile"),
+    ["return"]
+  );
+  editor.close(zoo);
+});
+
 test("an empty file is offered all that it needs", () => {
   const { at } = onDisk({ "System.h": "header System endHeader" });
   for (const [name, expected] of [
