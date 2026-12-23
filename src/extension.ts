@@ -168,7 +168,8 @@ export function activate(context: vscode.ExtensionContext) {
   const names = new NameProvider(kpl);
   context.subscriptions.push(
     vscode.languages.registerReferenceProvider(both, names),
-    vscode.languages.registerRenameProvider(both, names)
+    vscode.languages.registerRenameProvider(both, names),
+    vscode.languages.registerImplementationProvider(both, names)
   );
 }
 

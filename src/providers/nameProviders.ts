@@ -1,5 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { implementationsAt } from "../project/implementations";
 import type { Project } from "../project/project";
 import { renamableAt, rename } from "../project/rename";
 import { referencesAt } from "../project/sharedName";
@@ -10,7 +11,10 @@ import type { KplLanguageService } from "./kplLanguageService";
 // for both.
 
 export class NameProvider
-  implements vscode.ReferenceProvider, vscode.RenameProvider
+  implements
+    vscode.ReferenceProvider,
+    vscode.RenameProvider,
+    vscode.ImplementationProvider
 {
   constructor(private readonly service: KplLanguageService) {}
 
@@ -23,6 +27,16 @@ export class NameProvider
     return referencesAt(project, document.offsetAt(position))
       .filter(({ isDeclaration }) => includeDeclaration || !isDeclaration)
       .map((o) => locationOf(o, document));
+  }
+
+  async provideImplementation(
+    document: vscode.TextDocument,
+    position: vscode.Position
+  ): Promise<vscode.Location[]> {
+    const project = await this.projectOf(document);
+    return implementationsAt(project, document.offsetAt(position)).map((o) =>
+      locationOf(o, document)
+    );
   }
 
   /** The editor shows the message of an error that this throws. */

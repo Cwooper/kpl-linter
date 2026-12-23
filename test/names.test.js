@@ -8,6 +8,7 @@ const { Analysis } = require("../out/parsers/kpl/analysis");
 const { optionsFromMakefile } = require("../out/parsers/kpl/buildOptions");
 const { nameIndexOf } = require("../out/parsers/kpl/nameIndex");
 const { Project } = require("../out/project/project");
+const { implementationsAt } = require("../out/project/implementations");
 const { renamableAt, rename } = require("../out/project/rename");
 const {
   linkedDefinitionsOf,
@@ -64,6 +65,18 @@ function shown(occurrences) {
     const text = source.text.slice(span.start, span.end);
     return `${path.basename(file)}:${line} ${text}`;
   });
+}
+
+/** What "shown" gives, as "file:line,line file:line". */
+function byFile(places) {
+  const lines = new Map();
+  for (const place of places.toSorted((a, b) => a.localeCompare(b))) {
+    const [, file, line] = /^(.*?):(\d+)/.exec(place);
+    lines.set(file, [...(lines.get(file) ?? []), Number(line)]);
+  }
+  return [...lines]
+    .map(([file, numbers]) => `${file}:${numbers.sort((a, b) => a - b)}`)
+    .join(" ");
 }
 
 function references(files, place) {
@@ -302,15 +315,8 @@ test("a name is found by what it means, in all files and both languages", () => 
     [["Main.k", "function |main"], "Main.h:4 Main.k:14"],
   ];
   for (const [place, expected] of cases) {
-    const lines = new Map();
-    for (const found of references(kernel, place).sort()) {
-      const [, file, line] = /^(.*?):(\d+)/.exec(found);
-      lines.set(file, [...(lines.get(file) ?? []), Number(line)]);
-    }
-    const found = [...lines].map(
-      ([file, numbers]) => `${file}:${numbers.sort((a, b) => a - b)}`
-    );
-    assert.equal(found.join(" "), expected, place.join());
+    const found = references(kernel, place);
+    assert.equal(byFile(found), expected, place.join());
   }
 });
 
@@ -329,6 +335,80 @@ test("from KPL to assembly and back, a name leads to its definition", () => {
   // Not the prototype, since there is a body.
   const handler = ["Runtime.s", "call\t|_P_Main_Handler"];
   assert.deepEqual(definitions(handler), ["Main.k:27 Handler"]);
+});
+
+test("an implementation is a body, an override, or a class", () => {
+  const files = {
+    ...kernel,
+    "Main.h": `header Main
+  uses System, Shapes
+  interface Movable
+    extends Drawable
+    messages
+      move ()
+  endInterface
+  class Dot
+    implements Movable
+    superclass Circle
+    methods
+      move ()
+      draw (scale: int)
+  endClass
+  class Ring
+    superclass Circle
+  endClass
+  functions
+    main ()
+endHeader
+`,
+    "Main.k": `code Main
+  behavior Dot
+    method move ()
+      helper ()
+    endMethod
+    method draw (scale: int)
+      print (KPLMemoryAlloc (scale))
+      super.draw (scale)
+    endMethod
+  endBehavior
+  function main ()
+      var m: ptr to Movable = alloc Dot
+      m.draw (1)
+    endFunction
+  function helper ()
+    endFunction
+endCode
+`,
+  };
+  assert.deepEqual(errorsIn(files), []);
+  const cases = [
+    // Functions: of another package, of this one, and in assembly.
+    [["Main.k", "|KPLMemoryAlloc"], "System.k:2"],
+    [["Main.k", "|helper ()"], "Main.k:15"],
+    [["Main.k", "function |main"], "Main.k:11"],
+    [["Main.k", "|print"], "Runtime.s:9"],
+    // Not the method that it overrides.
+    [["Shapes.h", "Shape\n    methods\n      |draw"], "Main.k:6 Shapes.k:14"],
+    [["Main.k", "method |draw"], "Main.k:6"],
+    [["Shapes.k", "Shape\n    method |draw"], "Main.k:6 Shapes.k:3,14"],
+    // Not that of Circle: the compiler's code skips it if both override.
+    [["Main.k", "super.|draw"], "Shapes.k:3"],
+    // An interface, and a message of the one that it extends.
+    [["Shapes.h", "messages\n      |draw"], "Main.k:6 Shapes.k:3,14"],
+    [["Main.k", "m.|draw"], "Main.k:6 Shapes.k:3,14"],
+    [["Shapes.h", "|put:"], "Shapes.k:6"],
+    [["Shapes.h", "interface |Drawable"], "Main.h:8 Shapes.h:11"],
+    [["Main.k", "ptr to |Movable"], "Main.h:8"],
+    // Subclasses, or else the behavior.
+    [["Shapes.h", "class |Shape"], "Main.h:8,15 Shapes.h:21"],
+    [["Main.h", "class |Dot"], "Main.k:2"],
+    [["Main.k", "|m.draw"], ""],
+  ];
+  for (const [place, expected] of cases) {
+    const { project, offset } = find(files, place);
+    const found = shown(implementationsAt(project, offset));
+    assert.equal(byFile(found), expected, place.join());
+  }
 });
 
 /** Every declaration of KPL files, as a file and an offset. */
