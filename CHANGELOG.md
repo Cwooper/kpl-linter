@@ -1,57 +1,40 @@
 # Change Log
 
-All notable changes to the KPL Language Support extension will be documented in
-this file.
+All notable changes to the KPL Language Support extension will be documented in this file.
 
 ## [2.0.0] 2026-12-22
 
 ### Added
 
-- KPL files are checked by a port of the KPL compiler's front end: its errors,
-  including type errors, on the token that the compiler names, in plain words,
-  with links to the declarations involved and the name that was probably meant
+- KPL files are checked by a port of the KPL compiler's front end: its errors, including type errors, on the token that the compiler names, in plain words, with links to the declarations involved and the name that was probably meant
 - Errors about the value of a constant are shown where the constant is used
 - Of several errors that come from one mistake, only the first is shown
 - A formatter for KPL files, for "Format Document" and format on save
-- Completion of the names in the program and of the members after a `.`, and of
-  all keywords
+- Completion of the names in the program and of the members after a `.`, and of all keywords
 - Hover, go to definition, and an outline for KPL files
 - The `kpl-linter.unsafe` setting
-- Blitz assembly files are checked by a port of the BLITZ assembler: all of its
-  errors and warnings, operands included, in plain words, with hints for habits
-  from other assemblers
-- Warnings for a definition in a Blitz assembly file that has no effect, and for
-  a minus sign in a definition that gives 0 because the name after it is defined
-  further down
+- Blitz assembly files are checked by a port of the BLITZ assembler: all of its errors and warnings, operands included, in plain words, with hints for habits from other assemblers
+- Warnings for a definition in a Blitz assembly file that has no effect, and for a minus sign in a definition that gives 0 because the name after it is defined further down
 - Completion, go to definition, and an outline for Blitz assembly files
 
 ### Changed
 
-- A level of indentation in KPL files is 2 spaces, unless the settings for
-  `[kpl]` say otherwise
-- `else`, `elseIf`, and `catch` line up with the start of their block while
-  typing, and the snippet for `try` puts `catch` there
+- A level of indentation in KPL files is 2 spaces, unless the settings for `[kpl]` say otherwise
+- `else`, `elseIf`, and `catch` line up with the start of their block while typing, and the snippet for `try` puts `catch` there
 - Enter goes in by a level after a word that starts a list, such as `var`
 - Only packages with an open file are checked, not the whole workspace
-- Hover in Blitz assembly files shows the value and comment of a name wherever it
-  is used
-- Blitz assembly files get a line break at the end when they are saved, which the
-  assembler needs; a missing one is only an error if saving does not add it
-- The formatter for Blitz assembly is new: op-codes, operands, comments, equates,
-  and tables of data line up, and what the assembler writes stays the same. It no
-  longer splits a label from the operation on its line
-- Blitz assembly files use tabs that are 8 wide, unless the settings for
-  `[blitz-asm]` say otherwise, and not what VS Code guesses from a file
+- Hover in Blitz assembly files shows the value and comment of a name wherever it is used
+- Blitz assembly files get a line break at the end when they are saved, which the assembler needs; a missing one is only an error if saving does not add it
+- The formatter for Blitz assembly is new: op-codes, operands, comments, equates, and tables of data line up, and what the assembler writes stays the same. It no longer splits a label from the operation on its line
+- Blitz assembly files use tabs that are 8 wide, unless the settings for `[blitz-asm]` say otherwise, and not what VS Code guesses from a file
 
 ### Fixed
 
 - Records and blocks on one line no longer upset the folding of KPL files
 - Correct Blitz assembly is no longer marked, such as `bset`, `neg`, and `not`
 - Names in one Blitz assembly file no longer count as defined in another
-- The highlighting of Blitz assembly has all op-codes and directives, and only
-  those; `fp` and `sp` are not registers
-- The formatter for Blitz assembly no longer puts tabs into a string that has a
-  `!` after an escaped quote
+- The highlighting of Blitz assembly has all op-codes and directives, and only those; `fp` and `sp` are not registers
+- The formatter for Blitz assembly no longer puts tabs into a string that has a `!` after an escaped quote
 
 ## [1.0.0] 2025-02-01
 

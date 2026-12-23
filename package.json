@@ -1,6 +1,6 @@
 {
   "name": "kpl-linter",
-  "displayName": "kpl-linter",
+  "displayName": "KPL Language Support",
   "description": "Errors in plain words, completion, and formatting for KPL and Blitz assembly, the languages of the Blitz operating system project",
   "version": "2.0.0",
   "author": "Cwooper",
