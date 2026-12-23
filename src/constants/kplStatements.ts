@@ -172,35 +172,3 @@ export const SPECIAL_TYPES: TypeDefinition[] = [
         documentation: 'Any type'
     }
 ];
-
-// Helper functions to work with statements
-export const getBlockStatement = (start: string): BlockStatement | undefined => {
-    return BLOCK_STATEMENTS.find(statement => statement.start === start);
-};
-
-export const getSpecialStatement = (keyword: string): SpecialStatement | undefined => {
-    return SPECIAL_STATEMENTS.find(statement => statement.keyword === keyword);
-};
-
-export const isBlockStart = (word: string): boolean => {
-    return BLOCK_STATEMENTS.some(statement => statement.start === word);
-};
-
-export const isBlockEnd = (word: string): boolean => {
-    return BLOCK_STATEMENTS.some(statement => statement.end === word);
-};
-
-export const isSpecialStatement = (word: string): boolean => {
-    return SPECIAL_STATEMENTS.some(statement => statement.keyword === word);
-};
-
-// Helper to get all available types
-export const getAllTypes = (): TypeDefinition[] => [
-    ...PRIMITIVE_TYPES,
-    ...SPECIAL_TYPES
-];
-
-// Helper to check if something is a type name
-export const isTypeName = (name: string): boolean => {
-    return getAllTypes().some(type => type.name === name);
-};

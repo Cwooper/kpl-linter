@@ -1,8 +1,8 @@
 {
   "name": "kpl-linter",
   "displayName": "kpl-linter",
-  "description": "KPL Linting and Syntax Highlighting",
-  "version": "1.0.0",
+  "description": "Errors in plain words, completion, and formatting for KPL and Blitz assembly, the languages of the Blitz operating system project",
+  "version": "2.0.0",
   "author": "Cwooper",
   "publisher": "CwooperDev",
   "license": "MIT",
@@ -19,13 +19,18 @@
     "kpl",
     "kernel programming language",
     "blitz assembly",
-    "syntax highlighting"
+    "blitz",
+    "operating systems",
+    "linter",
+    "formatter"
   ],
   "engines": {
     "vscode": "^1.96.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Linters",
+    "Formatters"
   ],
   "contributes": {
     "languages": [
@@ -80,6 +85,7 @@
       "[blitz-asm]": {
         "editor.tabSize": 8,
         "editor.insertSpaces": false,
+        "editor.detectIndentation": false,
         "files.insertFinalNewline": true
       },
       "[kpl]": {

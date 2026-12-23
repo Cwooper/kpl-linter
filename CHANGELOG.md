@@ -3,7 +3,7 @@
 All notable changes to the KPL Language Support extension will be documented in
 this file.
 
-## [Unreleased]
+## [2.0.0] 2026-12-22
 
 ### Added
 
@@ -40,8 +40,8 @@ this file.
 - The formatter for Blitz assembly is new: op-codes, operands, comments, equates,
   and tables of data line up, and what the assembler writes stays the same. It no
   longer splits a label from the operation on its line
-- Blitz assembly files use tabs, unless the settings for `[blitz-asm]` say
-  otherwise
+- Blitz assembly files use tabs that are 8 wide, unless the settings for
+  `[blitz-asm]` say otherwise, and not what VS Code guesses from a file
 
 ### Fixed
 
@@ -55,7 +55,7 @@ this file.
 
 ## [1.0.0] 2025-02-01
 
-Basicl `kpl` parsing support
+Basic `kpl` parsing support
 
 ## [0.1.0] 2025-01-31
 
@@ -73,7 +73,7 @@ Added single quote string to blitz-asm tmLanguage
 
 Added `btst` instruction hotfix
 
-### [0.0.6] 2025-01-23
+## [0.0.6] 2025-01-23
 
 Added basic linting and hover support for Blitz Assembly files
 
