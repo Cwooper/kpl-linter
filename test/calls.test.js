@@ -219,6 +219,11 @@ test("the comment of the declaration comes with it", () => {
   // Nor can it see past a string that is open.
   const inString = helpIn({ ...ZOO, "Zoo.k": code.replace("(|", '("a, |') });
   assert.equal(shown(inString), "helper (<n: int>)");
+  for (const line of ['print ("a)', 'print ("', 'print ("\\n']) {
+    const below = code.replace("helper (|", () => `${line}\n helper (|`);
+    const help = helpIn({ ...ZOO, "Zoo.k": below });
+    assert.equal(shown(help), "helper (<n: int>)", line);
+  }
   const help = helpIn({ ...ZOO, "Zoo.k": code });
   assert.equal(shown(help), "helper (<n: int>)");
   assert.equal(help.signatures[0].text, "Helps.");
@@ -317,12 +322,13 @@ test("a function that is still to be written is offered between others", () => {
     `main ()
     external leave ()
     enter (cages: array [MAX_ANIMALS]  -- All of them
-           of Cage) returns bool`
+           of Cage) returns ptr to
+             Cage`
   );
   const offered = (from, to) =>
     missingIn("Zoo.k", from, to, { "Zoo.h": header });
   // With the name of the constant and not with its value.
-  const head = "enter (cages: array [MAX_ANIMALS] of Cage) returns bool";
+  const head = "enter (cages: array [MAX_ANIMALS] of Cage) returns ptr to Cage";
   const between = "\n\n  function countLegs";
   assert.deepEqual(offered(between, `\n |${between}`), [
     `function ${head} endFunction`,
@@ -374,7 +380,10 @@ test("a call that is not finished does not spoil the next function", () => {
 test("functions below a line that is not finished are still offered", () => {
   const code = ZOO["Zoo.k"]
     .replace("a = a.init (4)", "total = 5 + (|")
-    .replace("behavior", "function helper (n: int)\nendFunction\n$&");
+    .replace(
+      "behavior",
+      "function helper () returns ptr to\n Animal\nendFunction\n$&"
+    );
   const { names } = askIn({ ...ZOO, "Zoo.k": code }, "Zoo.k", completionsAt);
   assert.ok(names.some(({ name }) => name === "helper"));
 });

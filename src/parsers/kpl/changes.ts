@@ -177,6 +177,16 @@ function withResult(
 }
 
 /**
+ * The place after a "returns" and its type, or else the same place.  A type
+ * that is not finished ends with its line.
+ */
+export function endOfResult(source: SourceTokens, i: number): number {
+  return source.type(i) === Op.RETURNS
+    ? (typeEnd(source, i + 1) ?? source.lineEnd(i)) + 1
+    : i;
+}
+
+/**
  * The first and last token of the heading of a routine or a prototype, given
  * its name, without the words "function" and "method".
  */

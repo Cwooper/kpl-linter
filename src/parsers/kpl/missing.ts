@@ -1,5 +1,6 @@
 import type { Analysis } from "./analysis";
 import { afterParentheses, endOfHead } from "./calls";
+import { endOfResult } from "./changes";
 import {
   AstNode,
   ClassDef,
@@ -186,8 +187,7 @@ function headOf(node: FunctionProto | MethodProto, analysis: Analysis): string {
   }
   // "infix" and "prefix" come before the token of the node.
   first -= [Op.INFIX, Op.PREFIX].includes(source.type(first - 1)) ? 1 : 0;
-  const last =
-    source.type(head) === Op.RETURNS ? source.lineEnd(head) : head - 1;
+  const last = endOfResult(source, head) - 1;
   let text = source.textAt(first);
   for (let i = first + 1; i <= last; i++) {
     const between = source.text.slice(

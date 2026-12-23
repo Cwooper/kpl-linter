@@ -1,5 +1,6 @@
 import { Analysis } from "./analysis";
 import { endOfHead } from "./calls";
+import { endOfResult } from "./changes";
 import { Method, MethOrFunction, SendExpr, Type } from "./compiler/ast";
 import { extractFileIndex, extractLineNumber, Token } from "./compiler/lexer";
 import { Op } from "./compiler/symbols";
@@ -103,7 +104,10 @@ export function withRoutineAt(
     const { start, end } = source.tokens[count - 1];
     const lineEnd = text.indexOf("\n", start);
     if (lineEnd >= 0 && lineEnd < end) {
-      const closed = `${text.slice(0, lineEnd)}"${text.slice(lineEnd)}`;
+      // In its place, as the cursor and all offsets have to stay the same.
+      const length = lineEnd - start;
+      const string = length > 1 ? `"${" ".repeat(length - 2)}"` : "0";
+      const closed = text.slice(0, start) + string + text.slice(lineEnd);
       const other = analyzeWith(analysis, file, closed);
       const { tokens } = sourceTokens(other, file);
       const next = tokens.findIndex((token) => token.start >= cursor);
@@ -168,8 +172,7 @@ function withoutBodies(source: SourceTokens, kept?: number): string {
     if (start === kept || head === undefined) {
       return;
     }
-    const isTyped = source.type(head) === Op.RETURNS;
-    const first = isTyped ? source.lineEnd(head) + 1 : head;
+    const first = endOfResult(source, head);
     let limit = first;
     while (
       limit < (starts[n + 1] ?? tokens.length) &&
