@@ -782,7 +782,7 @@ function wrongOperand(p: Place): Wording {
 
 /** With the comma or the bracket that is missing, or that another one is for. */
 function punctuationFixes(
-  { analysis, i }: Place,
+  { analysis, i, written }: Place,
   found: Token,
   next: readonly Element[]
 ): Fix[] {
@@ -800,8 +800,8 @@ function punctuationFixes(
         ? [found.start, found.start]
         : [before.end, element === "," && !isLast ? found.start : before.end];
     // What the parentheses are around is not certain.
-    const kinds = tokens.slice(0, i).map(({ kind }) => kind);
-    const isGuess = element === ")" && i - kinds.lastIndexOf("(") > 2;
+    const open = written.map(({ kind }) => kind).lastIndexOf("(");
+    const isGuess = element === ")" && written.length - open > 2;
     const add = change({ start, end }, element, `Add '${element}'`);
     return [{ ...add, isGuess }];
   });
@@ -1218,18 +1218,25 @@ function changedName(
       );
 }
 
-/** Below the last of them, or else above the first statement. */
 function importOf(name: string, analysis: Analysis): Fix {
+  const at = importPlaces.get(analysis) ?? placeForImports(analysis);
+  importPlaces.set(analysis, at);
+  const title = `Add '.import ${name}'`;
+  return { ...insert(at, `\t.import\t${name}\n`, title), isGuess: true };
+}
+
+const importPlaces = new WeakMap<Analysis, number>();
+
+/** Below the last of them, or else above the first statement. */
+function placeForImports(analysis: Analysis): number {
   const { statements } = analysis.assembly;
   const others = statements.filter(({ operation }) =>
     /^\.(im|ex)port$/.test(operation?.name ?? "")
   );
   const last = others[others.length - 1];
-  const at = last
+  return last
     ? nextLine(analysis, analysis.indexAt(last.start))
     : lineStart(analysis, analysis.indexAt(statements[0].start));
-  const title = `Add '.import ${name}'`;
-  return { ...insert(at, `\t.import\t${name}\n`, title), isGuess: true };
 }
 
 /** What the name that a report is about can be relative to, where it is. */
