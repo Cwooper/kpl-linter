@@ -140,6 +140,8 @@ function createStub() {
   const documents = [];
   const extensions = { all: [] };
   const commands = {};
+  /** What a search finds, by path. */
+  const files = [];
   /** What the user was told or asked, and the tasks that ran. */
   const shown = [];
   const ran = [];
@@ -181,6 +183,7 @@ function createStub() {
       }
       dispose() {}
     },
+    SymbolInformation: record("name", "kind", "containerName", "location"),
     DocumentSymbol: record("name", "detail", "kind", "range", "selectionRange"),
     Task: record(
       ...["definition", "scope", "name", "source", "execution"],
@@ -251,6 +254,10 @@ function createStub() {
       registerDocumentRangeFormattingEditProvider: register("format range"),
       registerReferenceProvider: register("references"),
       registerRenameProvider: register("rename"),
+      registerWorkspaceSymbolProvider(provider) {
+        providers["workspace symbols"] = provider;
+        return { dispose() {} };
+      },
       registerDocumentHighlightProvider: register("highlights"),
       registerDocumentSemanticTokensProvider: register("semanticTokens"),
       registerCodeActionsProvider: register("fixes"),
@@ -282,16 +289,17 @@ function createStub() {
       ...{ onDidChangeTextDocument, onDidChangeConfiguration },
       createFileSystemWatcher(pattern) {
         const [onDidChange, changed] = event();
-        const watcher = { pattern, changed };
+        const [onDidCreate, created] = event();
+        const [onDidDelete, deleted] = event();
+        const watcher = { pattern, changed, created, deleted };
         watchers.add(watcher);
         return {
-          onDidChange,
-          onDidCreate: noEvent,
-          onDidDelete: noEvent,
+          ...{ onDidChange, onDidCreate, onDidDelete },
           dispose: () => watchers.delete(watcher),
         };
       },
-      findFiles: async () => [],
+      findFiles: async () => files.map((file) => Uri.file(file)),
+      onDidChangeWorkspaceFolders: noEvent,
       getWorkspaceFolder({ fsPath }) {
         const found = workspaceFolders.find((f) => isInside(f, fsPath));
         return found && { uri: new Uri(found) };
@@ -371,14 +379,14 @@ function createStub() {
   }
 
   /** A pattern that is only a string is for the folders of the workspace. */
-  function changedOnDisk(fsPath) {
-    for (const { pattern, changed } of watchers) {
+  function changedOnDisk(fsPath, event = "changed") {
+    for (const { pattern, [event]: happened } of watchers) {
       const isWatched =
         typeof pattern === "string"
           ? workspaceFolders.some((folder) => isInside(folder, fsPath))
           : pattern.baseUri.fsPath === path.dirname(fsPath);
       if (isWatched) {
-        changed(Uri.file(fsPath));
+        happened(Uri.file(fsPath));
       }
     }
   }
@@ -391,7 +399,7 @@ function createStub() {
   return {
     ...{ vscode, providers, collections, workspaceFolders, extensions },
     ...{ window: vscode.window, workspace: vscode.workspace },
-    ...{ commands, shown, ran, answers, exitCodes },
+    ...{ files, commands, shown, ran, answers, exitCodes },
     ...{ changed, selected },
     ...{
       open,
