@@ -405,7 +405,9 @@ export interface Completion {
 /** What can be at an offset, or go on from there. */
 export function completionsAt(
   analysis: Analysis,
-  offset: number
+  offset: number,
+  /** What the other files export that are linked with this one. */
+  exported: () => readonly Completion[] = () => []
 ): Completion[] {
   const { source, tokens } = analysis;
   const at = source.byteOffsetOf(offset);
@@ -422,7 +424,7 @@ export function completionsAt(
   const next = touched && !word ? i + 1 : i;
   const before = tokens.slice(startOfLine(tokens, next), next);
   const segment = segmentAt(analysis, before[0]?.start ?? at);
-  return itemsAfter(before, analysis, word, segment);
+  return itemsAfter(before, analysis, word, segment, exported);
 }
 
 function isInComment({ assembly }: Analysis, at: number): boolean {
@@ -465,7 +467,8 @@ function itemsAfter(
   before: readonly Token[],
   analysis: Analysis,
   word: Token | undefined,
-  segment: Segment | undefined
+  segment: Segment | undefined,
+  exported: () => readonly Completion[]
 ): Completion[] {
   const [operation, ...written] = withoutLabel(before);
   const hasLabel = before.length > 0 && operation !== before[0];
@@ -503,12 +506,16 @@ function itemsAfter(
         return names(isDefined);
       case "label":
         return names((s) => isDefined(s) && s.base !== "absolute");
-      case "name":
-        return names((s) =>
-          name === ".import"
-            ? !definitionOf(s)
-            : isDefined(s) && !s.imported && !s.exported
-        );
+      case "name": {
+        if (name !== ".import") {
+          return names((s) => isDefined(s) && !s.imported && !s.exported);
+        }
+        const known = new Set(symbols.filter(isDefined).map((s) => s.name));
+        const others = exported().filter((item) => !known.has(item.name));
+        // Those that are used here come first, with what is known of them.
+        const items = [...names((s) => !isDefined(s)), ...others];
+        return [...new Map(items.map((item) => [item.name, item])).values()];
+      }
       default:
         return [];
     }

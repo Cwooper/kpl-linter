@@ -1,11 +1,12 @@
 import type { Analysis as AssemblyAnalysis } from "../blitz/analysis";
 import type { Reference } from "../blitz/assembler/expressions";
+import { hoverAt } from "../blitz/features";
 import { Analysis } from "../kpl/analysis";
 import type { AstNode, FunctionProto, Header } from "../kpl/compiler/ast";
 import type { Token } from "../kpl/compiler/lexer";
 import { stringMain } from "../kpl/compiler/strings";
 import { Op } from "../kpl/compiler/symbols";
-import { nameOf } from "../kpl/program";
+import { nameOf, signatureOf } from "../kpl/program";
 import type { SourceText } from "../shared/sourceText";
 
 /** Where a name is written, in the offsets of the editor. */
@@ -21,6 +22,11 @@ export interface Named {
   readonly place: Place;
 }
 
+export interface Exported extends Place {
+  /** Its comment in assembly; in KPL how it is declared. */
+  readonly about: string;
+}
+
 /** What the linker sees of an assembly file, or of a KPL package. */
 export interface LinkedUnit {
   /** The ".s" file, or the ".h" file of the package. */
@@ -28,7 +34,7 @@ export interface LinkedUnit {
   /** Undefined for an assembly file. */
   readonly packageName: string | undefined;
   /** By the name that the linker knows. */
-  readonly exports: ReadonlyMap<string, Place>;
+  readonly exports: ReadonlyMap<string, Exported>;
   readonly imports: readonly Named[];
   /** What an assembly file defines and does not export. */
   readonly local: ReadonlySet<string>;
@@ -40,9 +46,10 @@ export interface LinkedUnit {
 
 export function unitOfAssembly(
   file: string,
-  { source, assembly, isCut }: AssemblyAnalysis
+  analysis: AssemblyAnalysis
 ): LinkedUnit {
-  const exports = new Map<string, Place>();
+  const { source, assembly, isCut } = analysis;
+  const exports = new Map<string, Exported>();
   const imports: Named[] = [];
   const local = new Set<string>();
   const placeOf = ({ start, end }: Pick<Reference, "start" | "end">) => ({
@@ -55,7 +62,9 @@ export function unitOfAssembly(
     if (imported) {
       imports.push({ name, place: placeOf(imported) });
     } else if (definition && isExported) {
-      exports.set(name, placeOf(definition.token));
+      const place = placeOf(definition.token);
+      const about = hoverAt(analysis, place.start)?.text ?? "";
+      exports.set(name, { ...place, about });
     } else if (definition) {
       local.add(name);
     }
@@ -125,7 +134,7 @@ export function unitOfPackage(
   const packageName = header?.packageName ?? name;
   const prefix = prefixOf(packageName);
   // Not "exports", which hides those of this module when it is compiled.
-  const exported = new Map<string, Place>();
+  const exported = new Map<string, Exported>();
   const imports: Named[] = [];
   const uses: Named[] = [];
   const source = analysis.source(`${name}.h`);
@@ -142,9 +151,10 @@ export function unitOfPackage(
       imports.push({ name: linkedName, place });
       continue;
     }
-    exported.set(linkedName, place);
+    const about = signatureOf(node);
+    exported.set(linkedName, { ...place, about });
     if (linkedName === stringMain) {
-      exported.set(MAIN_ENTRY, place);
+      exported.set(MAIN_ENTRY, { ...place, about });
     }
   }
   for (const node of listOf(header?.uses)) {

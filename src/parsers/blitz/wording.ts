@@ -1186,15 +1186,14 @@ function nameMeant(p: Place, name: string): string | Hint | undefined {
     name,
     known.map((symbol) => symbol.name)
   );
-  return (
-    changedName(itself, meant) ??
-    (possible.has(itself)
-      ? hinted(
-          `If it is in another file, add '.import ${name.slice(0, 40)}'`,
-          importOf(name, analysis)
-        )
-      : undefined)
-  );
+  const change = changedName(itself, meant);
+  if (!possible.has(itself)) {
+    return change;
+  }
+  const fix = importOf(name, analysis);
+  return change
+    ? { ...change, fixes: [...change.fixes, { ...fix, isFallback: true }] }
+    : hinted(`If it is in another file, add '.import ${name.slice(0, 40)}'`, fix);
 }
 
 /** In every place, since the name is wrong in each. */
@@ -1222,7 +1221,8 @@ function importOf(name: string, analysis: Analysis): Fix {
   const at = importPlaces.get(analysis) ?? placeForImports(analysis);
   importPlaces.set(analysis, at);
   const title = `Add '.import ${name}'`;
-  return { ...insert(at, `\t.import\t${name}\n`, title), isGuess: true };
+  const fix = insert(at, `\t.import\t${name}\n`, title);
+  return { ...fix, isGuess: true, imports: name };
 }
 
 const importPlaces = new WeakMap<Analysis, number>();

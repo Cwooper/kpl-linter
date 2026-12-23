@@ -11,6 +11,8 @@ export interface Fix<E extends Edit = Edit> {
   readonly group?: string;
   /** It may not be what was meant, so nobody should make it without a look. */
   readonly isGuess?: boolean;
+  /** A name that another file has to export, or else it is a guess. */
+  readonly imports?: string;
   /** Only worth a try if none of the fixes before it helps. */
   readonly isFallback?: boolean;
   /**

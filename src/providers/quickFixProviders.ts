@@ -15,6 +15,7 @@ import {
   workingFixes,
 } from "../parsers/shared/fixes";
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
+import type { LinkService } from "./linkService";
 import {
   KplLanguageService,
   rangeOf as kplRangeOf,
@@ -159,7 +160,10 @@ export class BlitzQuickFixProvider extends QuickFixProvider<
 > {
   private readonly programs = new WeakMap<BlitzAnalysis, FixableBlitz>();
 
-  constructor(private readonly service: BlitzLanguageService) {
+  constructor(
+    private readonly service: BlitzLanguageService,
+    private readonly links: LinkService
+  ) {
     super();
   }
 
@@ -179,7 +183,17 @@ export class BlitzQuickFixProvider extends QuickFixProvider<
         service.isShown(diagnostic, document)
       ),
       messageOf: ({ diagnostic }) => diagnostic.message,
-      complete: (finding) => finding,
+      complete: (finding) => {
+        const fix = finding.fixes.find(({ imports }) => imports);
+        const { units, areLinked } = fix
+          ? this.links.neighborsOf(document)
+          : { units: [], areLinked: false };
+        const isExported =
+          areLinked && units.some(({ exports }) => exports.has(fix!.imports!));
+        return fix && isExported
+          ? { ...finding, fixes: [{ ...fix, isGuess: false, isFallback: false }] }
+          : finding;
+      },
       toWorkspaceEdit: ({ edits }) => {
         const result = new vscode.WorkspaceEdit();
         for (const edit of edits) {

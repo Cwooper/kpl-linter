@@ -11,13 +11,17 @@ import {
   signatureAt,
 } from "../parsers/blitz/features";
 import {
+  hoverFromKpl,
   linkedDefinitionsOf,
   referencesInAssembly,
 } from "../project/sharedName";
+import { importsFrom } from "../parsers/linker/offers";
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
 import { locationOf, projectOf, rangeOf as rangeOfName } from "./editorProject";
 import { asMarkdown } from "./hoverText";
+import type { LinkService } from "./linkService";
 import type { KplLanguageService } from "./kplLanguageService";
+import { toMarkdown } from "./kplProviders";
 import { toSignatureHelp } from "./signatureHelp";
 import { encodeNames } from "./semanticTokens";
 
@@ -38,14 +42,18 @@ export const ASSEMBLY_SYMBOL_KINDS: Record<OutlineItem["kind"], vscode.SymbolKin
 };
 
 export class BlitzHoverProvider implements vscode.HoverProvider {
-  constructor(private readonly service: BlitzLanguageService) {}
+  constructor(
+    private readonly service: BlitzLanguageService,
+    private readonly kpl: KplLanguageService
+  ) {}
 
   provideHover(
     document: vscode.TextDocument,
     position: vscode.Position
   ): vscode.Hover | undefined {
     const analysis = this.service.analysisOf(document);
-    const info = analysis && hoverAt(analysis, document.offsetAt(position));
+    const offset = document.offsetAt(position);
+    const info = analysis && hoverAt(analysis, offset);
     if (!info) {
       return undefined;
     }
@@ -55,7 +63,13 @@ export class BlitzHoverProvider implements vscode.HoverProvider {
     if (info.text) {
       content.appendMarkdown(`\n\n${asMarkdown(info.text)}`);
     }
-    return new vscode.Hover(content, rangeOf(document, info.span));
+    const inKpl = linkedNameAt(analysis, offset)
+      ? hoverFromKpl(projectOf(document, this.kpl), offset)
+      : undefined;
+    return new vscode.Hover(
+      inKpl ? [content, toMarkdown(inKpl.info, inKpl.analysis)] : content,
+      rangeOf(document, info.span)
+    );
   }
 }
 
@@ -143,7 +157,10 @@ export class BlitzSemanticTokensProvider
 }
 
 export class BlitzCompletionProvider implements vscode.CompletionItemProvider {
-  constructor(private readonly service: BlitzLanguageService) {}
+  constructor(
+    private readonly service: BlitzLanguageService,
+    private readonly links: LinkService
+  ) {}
 
   provideCompletionItems(
     document: vscode.TextDocument,
@@ -154,7 +171,8 @@ export class BlitzCompletionProvider implements vscode.CompletionItemProvider {
       return [];
     }
     const offset = document.offsetAt(position);
-    return completionsAt(analysis, offset).map((completion, i) => {
+    const exported = () => importsFrom(this.links.neighborsOf(document).units);
+    return completionsAt(analysis, offset, exported).map((completion, i) => {
       const { name, kind, detail, text } = completion;
       const item = new vscode.CompletionItem(name, COMPLETION_KINDS[kind]);
       item.detail = detail;

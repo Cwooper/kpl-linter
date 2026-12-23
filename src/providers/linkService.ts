@@ -5,7 +5,7 @@ import type { LinkedUnit, Place } from "../parsers/linker/units";
 import { MAKEFILES } from "../parsers/shared/makefile";
 import type { BlitzLanguageService } from "./blitzLanguageService";
 import { openDocument, readFile } from "./kplLanguageService";
-import { LinkedFiles } from "./linkedFiles";
+import { LinkedFiles, Neighbors } from "./linkedFiles";
 
 /** Longer than for the errors of the file itself, which come first. */
 const PAUSE_MS = 500;
@@ -126,6 +126,16 @@ export class LinkService implements vscode.Disposable {
     return (
       place && new vscode.Location(vscode.Uri.file(place.file), rangeOf(place))
     );
+  }
+
+  neighborsOf({ uri }: vscode.TextDocument): Neighbors {
+    const { fsPath, scheme } = uri;
+    return scheme === "file"
+      ? this.files.neighborsOf(
+          fsPath,
+          makefileOf(path.dirname(fsPath))?.text ?? ""
+        )
+      : { units: [], areLinked: false };
   }
 
   /** With the packages that these use, whether they are linked or not. */

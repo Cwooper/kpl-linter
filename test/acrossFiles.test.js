@@ -17,7 +17,6 @@ const {
 
 const FOLDER = fs.mkdtempSync(path.join(os.tmpdir(), "kpl-across-test-"));
 const at = (name) => path.join(FOLDER, name);
-/** Each test has a directory of its own. */
 function write(files) {
   for (const [name, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(at(name)), { recursive: true });

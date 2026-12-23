@@ -7,6 +7,7 @@ import {
   definitionAt,
   externalAt,
   hoverAt,
+  HoverInfo,
   OutlineItem,
   outlineOf,
 } from "../parsers/kpl/features";
@@ -49,19 +50,28 @@ export class KplHoverProvider implements vscode.HoverProvider {
     if (!analysis || !info) {
       return undefined;
     }
-    const content = new vscode.MarkdownString();
-    content.appendCodeblock(info.signature, "kpl");
-    const { declaredAt } = info;
-    const source = declaredAt && analysis.source(declaredAt.file);
-    const where = source
-      ? `, ${declaredAt.file}:${source.positionAt(declaredAt.start).line + 1}`
-      : "";
-    content.appendMarkdown(`*${info.kind}${where}*`);
-    for (const text of [info.facts, info.comment].filter(Boolean)) {
-      content.appendMarkdown(`\n\n${asMarkdown(text)}`);
-    }
-    return new vscode.Hover(content, rangeOf(analysis, info.span));
+    return new vscode.Hover(
+      toMarkdown(info, analysis),
+      rangeOf(analysis, info.span)
+    );
   }
+}
+
+export function toMarkdown(
+  { signature, declaredAt, kind, facts, comment }: HoverInfo,
+  analysis: Analysis
+): vscode.MarkdownString {
+  const content = new vscode.MarkdownString();
+  content.appendCodeblock(signature, "kpl");
+  const source = declaredAt && analysis.source(declaredAt.file);
+  const where = source
+    ? `, ${declaredAt.file}:${source.positionAt(declaredAt.start).line + 1}`
+    : "";
+  content.appendMarkdown(`*${kind}${where}*`);
+  for (const text of [facts, comment].filter(Boolean)) {
+    content.appendMarkdown(`\n\n${asMarkdown(text)}`);
+  }
+  return content;
 }
 
 export class KplDefinitionProvider implements vscode.DefinitionProvider {
