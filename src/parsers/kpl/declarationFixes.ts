@@ -11,6 +11,7 @@ import {
   addBefore,
   addBelow,
   change,
+  changeText,
   FileEdit,
   headingAt,
   indentOf,
@@ -241,20 +242,61 @@ interface Tokens {
   readonly end: number;
 }
 
+/** Without a comment or the end of a line. */
+const PLAIN_SPACE = /^[ \t]*$/;
+
 /** Changes only those that differ, to keep the comments and the line breaks. */
 function matchTokens(here: Tokens, there: Tokens, title: string): KplFix {
   const { source } = here;
   const isSame = (i: number, n: number) =>
     source.textAt(i) === there.source.textAt(n);
+  const hasPlainSpace = (i: number) => PLAIN_SPACE.test(source.spaceBefore(i));
+  const spaceThere = (n: number) => {
+    const space = there.source.spaceBefore(n);
+    return PLAIN_SPACE.test(space) ? space : " ";
+  };
+  /** Makes tokens those of the other heading, with the space on a side. */
+  const matched = (
+    { start, end }: Omit<Tokens, "source">,
+    { start: from, end: to }: Omit<Tokens, "source">,
+    withSpace: { before: boolean; after: boolean }
+  ): KplFix => {
+    let text = there.source.written(from, to);
+    let first = source.tokens[start].start;
+    let last = source.tokens[end].end;
+    if (withSpace.before && start > here.start && hasPlainSpace(start)) {
+      text = spaceThere(from) + text;
+      first = source.tokens[start - 1].end;
+    }
+    if (withSpace.after && end < here.end && hasPlainSpace(end + 1)) {
+      text += spaceThere(to + 1);
+      last = source.tokens[end + 1].start;
+    }
+    return changeText(source, first, last, text, title);
+  };
   const shift = there.start - here.start;
   if (here.end + shift === there.end) {
-    const edits: FileEdit[] = [];
-    for (let i = here.start; i <= here.end; i++) {
-      if (!isSame(i, i + shift)) {
-        const text = there.source.textAt(i + shift);
-        edits.push(...change(source, i, i, text).edits);
-      }
-    }
+    const all = Array.from(
+      { length: here.end - here.start + 1 },
+      (_, n) => here.start + n
+    );
+    const isWord = (text: string) => /^\w/.test(text);
+    const hasSameShape = all.every(
+      (i) =>
+        isWord(source.textAt(i)) === isWord(there.source.textAt(i + shift))
+    );
+    const edits = all
+      .filter((i) => !isSame(i, i + shift))
+      .flatMap((i) => {
+        const n = i + shift;
+        // The space between two of them comes with the second one.
+        const after = !hasSameShape && isSame(i + 1, n + 1);
+        return matched(
+          { start: i, end: i },
+          { start: n, end: n },
+          { before: !hasSameShape, after }
+        ).edits;
+      });
     return { title, edits };
   }
   let { start, end } = here;
@@ -277,8 +319,12 @@ function matchTokens(here: Tokens, there: Tokens, title: string): KplFix {
       from--;
     }
   }
-  const text = there.source.written(from, to);
-  const fix = change(source, start, end, text, title);
+  // Next to a token that is the same in both, the space is right.
+  const fix = matched(
+    { start, end },
+    { start: from, end: to },
+    { before: !isSame(start, from), after: !isSame(end, to) }
+  );
   while (end > start && !source.commentsBefore(end).length) {
     end--;
   }

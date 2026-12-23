@@ -468,6 +468,39 @@ test("a heading that is made to match another one keeps its comments", () => {
   assert.ok(code.includes(heading("to1: ptr to int")), code);
 });
 
+test("headings of another shape are made to match with their space", () => {
+  const toFunction = "(a: ptr to function (int) returns int)";
+  for (const [inHeader, inCode, code = inHeader, header = inCode] of [
+    ["(a, b: int)", "(a:ptr to int)"],
+    ["(a, b :int)", "(a: ptr to int)"],
+    [toFunction, "(a: ptr to function (int))"],
+    [
+      "(a, b: int)",
+      "(a: -- \u00e9\n      ptr to int)",
+      "(a, -- \u00e9\n      b: int)",
+      "(a: ptr to int)",
+    ],
+  ]) {
+    const files = {
+      ...ZOO,
+      "Zoo.h": ZOO["Zoo.h"].replace(
+        / +main \(\)\n/,
+        `$&    move ${inHeader}\n`
+      ),
+      "Zoo.k": ZOO["Zoo.k"].replace(
+        "  behavior",
+        `  function move ${inCode}\n  endFunction\n\n  behavior`
+      ),
+    };
+    const program = kpl(files);
+    const fixes = workingFixes(program.findings[0], program);
+    assert.equal(fixes.length, 2, inCode);
+    const [here, there] = fixes.map((fix) => changed(files, fix));
+    assert.ok(here["Zoo.k"].includes(`move ${code}\n`), here["Zoo.k"]);
+    assert.ok(there["Zoo.h"].includes(`move ${header}\n`), there["Zoo.h"]);
+  }
+});
+
 test("a renamed parameter takes its uses along", () => {
   const files = {
     ...ZOO,
