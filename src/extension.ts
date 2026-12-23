@@ -37,7 +37,7 @@ export function activate(context: vscode.ExtensionContext) {
       "kpl",
       new KplOutlineProvider(kpl)
     ),
-    vscode.languages.registerDocumentFormattingEditProvider(
+    ...registerFormatter(
       "kpl",
       new FormattingProvider(formatKpl, { tabSize: 2, insertSpaces: true })
     )
@@ -65,11 +65,24 @@ export function activate(context: vscode.ExtensionContext) {
       "blitz-asm",
       new BlitzOutlineProvider(blitz)
     ),
-    vscode.languages.registerDocumentFormattingEditProvider(
+    ...registerFormatter(
       "blitz-asm",
       new FormattingProvider(formatBlitz, { tabSize: 8, insertSpaces: false })
     )
   );
+}
+
+function registerFormatter(
+  language: string,
+  provider: FormattingProvider
+): vscode.Disposable[] {
+  return [
+    vscode.languages.registerDocumentFormattingEditProvider(language, provider),
+    vscode.languages.registerDocumentRangeFormattingEditProvider(
+      language,
+      provider
+    ),
+  ];
 }
 
 export function deactivate() {}

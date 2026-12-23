@@ -64,7 +64,33 @@ interface Line {
   readonly pieces: Piece[];
   /** The column after the last piece. */
   end: number;
+  /** Whether it stays as it is, since it is not selected. */
+  readonly isFixed: boolean;
 }
+
+/** What can have a column of its own. */
+type Part =
+  | "label"
+  | "operation"
+  | "operation after a label"
+  | "operands"
+  | "name"
+  | "equals"
+  | "value"
+  | "comment";
+
+interface LinePart {
+  readonly part: Part;
+  readonly first: Span;
+  /** The other tokens, and the spaces in front of each. */
+  readonly rest: readonly Token[];
+  readonly spaces: readonly number[];
+}
+
+/** Where a style has a part of a line. */
+type Habit =
+  | { readonly column: number; readonly insertSpaces: boolean }
+  | { readonly blanks: string };
 
 type Of<K extends Code["kind"]> = Line & { code: Extract<Code, { kind: K }> };
 
@@ -91,12 +117,18 @@ export class BlitzLayout {
    * character constant, would move things the next time.
    */
   private readonly tabWidth: number;
+  /** What the lines that stay in the whole file do. */
+  private readonly fileHabits = new Map<Part, Habit>();
 
-  /** The text has one character for each byte. */
+  /**
+   * The text has one character for each byte.  Without "isSelected", which gets
+   * the index of a line, all lines can move.
+   */
   constructor(
     private readonly text: string,
     lines: readonly SourceLine[],
-    private readonly options: FormatOptions
+    private readonly options: FormatOptions,
+    isSelected?: (line: number) => boolean
   ) {
     this.operationColumn = options.tabSize;
     this.operandColumn = this.operationColumn + this.stopsFor(8);
@@ -104,15 +136,16 @@ export class BlitzLayout {
     this.firstStop = { before: options.tabSize, now: options.tabSize };
     this.limit = this.commentColumn + this.stopsFor(80);
     this.tabWidth = options.insertSpaces ? OLD_TAB_WIDTH : options.tabSize;
-    this.lines = lines.map((source) => ({
-      source,
-      code: codeOf(source),
-      pieces: [],
-      end: 0,
+    this.lines = lines.map((source, i) => ({
+      ...{ source, code: codeOf(source), pieces: [], end: 0 },
+      isFixed: !!isSelected && !isSelected(i),
     }));
     for (const run of this.runs()) {
       this.placeCode(run);
       this.placeOwnComments(run);
+      if (run.some((line) => line.isFixed && this.hasMoved(line))) {
+        this.fitIn(run);
+      }
     }
   }
 
@@ -121,6 +154,126 @@ export class BlitzLayout {
     return this.lines.map(({ code, pieces }) =>
       code?.kind === "unknown" ? undefined : pieces
     );
+  }
+
+  private hasMoved({ source, pieces }: Line): boolean {
+    return pieces.some(
+      ({ start, column }) => column !== this.columnOf(source, start)
+    );
+  }
+
+  /**
+   * Places the selected lines among others that have another style, which they
+   * take on as far as it can be told.
+   */
+  private fitIn(run: readonly Line[]): void {
+    for (const line of run) {
+      line.pieces.length = 0;
+      line.end = 0;
+      if (line.isFixed) {
+        this.keep(line);
+      }
+    }
+    const fixed = run.filter(({ isFixed }) => isFixed);
+    const habits = new Map<Part, Habit>();
+    const habitOf = (part: Part): Habit => {
+      const habit =
+        habits.get(part) ??
+        this.findHabit(part, fixed) ??
+        this.fileHabit(part);
+      habits.set(part, habit);
+      return habit;
+    };
+    for (const line of run) {
+      if (!line.isFixed && line.code) {
+        partsOf(line).forEach(({ part, first, rest, spaces }) => {
+          this.placeLike(line, first, habitOf(part));
+          rest.forEach((token, i) => this.addBehind(line, token, spaces[i]));
+        });
+      }
+    }
+    this.placeOwnComments(run);
+  }
+
+  /** Places the parts of a line where they are. */
+  private keep(line: Line): void {
+    const { source, pieces } = line;
+    const { tokens, comment } = source;
+    let { start } = source;
+    for (const span of [...tokens, ...(comment ? [comment] : [])]) {
+      const blanks = this.text.slice(start, span.start);
+      this.push(line, span, blanks);
+      start = span.end;
+    }
+    line.end = pieces.length ? line.end : 0;
+  }
+
+  /** What most of the lines do. */
+  private findHabit(part: Part, lines: readonly Line[]): Habit | undefined {
+    const counts = new Map<string, { habit: Habit; count: number }>();
+    let most = 0;
+    let usual: Habit | undefined;
+    let hasTabs = false;
+    const count = (habit: Habit) => {
+      const key = JSON.stringify(habit);
+      const entry = counts.get(key) ?? { habit, count: 0 };
+      counts.set(key, entry);
+      entry.count++;
+      if (entry.count > most) {
+        most = entry.count;
+        usual = habit;
+      }
+    };
+    for (const line of lines) {
+      const found = partsOf(line).find((p) => p.part === part);
+      if (found) {
+        const { start } = found.first;
+        const before = this.text.slice(line.source.start, start);
+        const blanks = /[ \t]*$/.exec(before)?.[0] ?? "";
+        hasTabs ||= blanks.includes("\t");
+        count({
+          column: this.columnOf(line.source, start),
+          insertSpaces: true,
+        });
+        count({ blanks });
+      }
+    }
+    return usual && "column" in usual
+      ? { ...usual, insertSpaces: !hasTabs }
+      : usual;
+  }
+
+  private fileHabit(part: Part): Habit {
+    const habit =
+      this.fileHabits.get(part) ??
+      this.findHabit(
+        part,
+        this.lines.filter(({ isFixed }) => isFixed)
+      ) ??
+      this.ownHabit(part);
+    this.fileHabits.set(part, habit);
+    return habit;
+  }
+
+  private ownHabit(part: Part): Habit {
+    const columns: { readonly [P in Part]?: number } = {
+      operation: this.operationColumn,
+      "operation after a label": this.operationColumn,
+      operands: this.operandColumn,
+      comment: this.commentColumn,
+    };
+    const { insertSpaces } = this.options;
+    return { column: columns[part] ?? 0, insertSpaces };
+  }
+
+  private placeLike(line: Line, span: Span, habit: Habit): void {
+    if ("blanks" in habit) {
+      this.push(line, span, habit.blanks);
+    } else if (!line.end || line.end < habit.column) {
+      this.add(line, span, habit.column, habit.insertSpaces);
+    } else {
+      this.addBehind(line, span, 1);
+    }
   }
 
   /** Lines that are aligned with each other, such as those of a routine. */
@@ -228,8 +381,8 @@ export class BlitzLayout {
       commentAbove = comments[i] ?? commentAbove;
       end = i + 1;
       if (!isIndentedComment(run[i])) {
-        const { code, source } = run[i];
-        if (!code && source.comment) {
+        const { code, source, pieces } = run[i];
+        if (!code && source.comment && !pieces.length) {
           this.add(run[i], source.comment, 0);
         }
         continue;
@@ -258,7 +411,14 @@ export class BlitzLayout {
         behind && nearest.now < behind.now
           ? columns.findIndex((column) => column < behind.before)
           : 0;
+      const isPartOfOther = block.some(({ pieces }) => pieces.length);
       block.forEach((line, j) => {
+        if (line.pieces.length) {
+          return;
+        } else if (isPartOfOther) {
+          this.add(line, line.source.comment, columns[j]);
+          return;
+        }
         const [from, to] =
           behind && j < first
             ? [behind.before, behind.now]
@@ -322,8 +482,13 @@ export class BlitzLayout {
     );
   }
 
-  private add(line: Line, span: Span, column: number): void {
-    const { insertSpaces, tabSize } = this.options;
+  private add(
+    line: Line,
+    span: Span,
+    column: number,
+    insertSpaces = this.options.insertSpaces
+  ): void {
+    const { tabSize } = this.options;
     const stops = (end: number) => Math.floor(end / tabSize);
     const tabs = insertSpaces ? 0 : stops(column) - stops(line.end);
     const spaces = column - (tabs ? stops(column) * tabSize : line.end);
@@ -368,6 +533,38 @@ export class BlitzLayout {
 
 function isKind<K extends Code["kind"]>(kind: K) {
   return (line: Line): line is Of<K> => line.code?.kind === kind;
+}
+
+/** The parts of a line that has some code, in their order. */
+function partsOf({ code, source: { comment } }: Line): LinePart[] {
+  const parts: LinePart[] = [];
+  const add = (
+    part: Part,
+    [first, ...rest]: readonly Token[],
+    spaces: readonly number[] = []
+  ) => {
+    if (first) {
+      parts.push({ part, first, rest, spaces });
+    }
+  };
+  if (!code || code.kind === "unknown") {
+    return parts;
+  } else if (code.kind === "equate") {
+    add("name", [code.name]);
+    add("equals", [code.equals]);
+    add("value", code.value, spacesInOperands(code.value));
+  } else {
+    add("label", code.label, [0]);
+    if (code.kind === "operation") {
+      const { label, operation, operands } = code;
+      add(label.length ? "operation after a label" : "operation", [operation]);
+      add("operands", operands, spacesInOperands(operands));
+    }
+  }
+  if (comment) {
+    parts.push({ part: "comment", first: comment, rest: [], spaces: [] });
+  }
+  return parts;
 }
 
 type OwnComment = Line & { source: { comment: Span } };

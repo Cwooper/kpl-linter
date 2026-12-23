@@ -130,6 +130,7 @@ function createStub() {
       registerDefinitionProvider: register("definition"),
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),
+      registerDocumentRangeFormattingEditProvider: register("format range"),
     },
     window: { visibleTextEditors: [] },
     workspace: {
