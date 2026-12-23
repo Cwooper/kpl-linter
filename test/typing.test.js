@@ -253,6 +253,24 @@ test("code takes on the style of the code around it", async () => {
   );
 });
 
+test("a completed function takes on that style as well", async () => {
+  const start =
+    "code T\n  function f ()\n    var a: int\n      a = 1\n    endFunction\n";
+  for (const [before, inserted] of [
+    ["  ", "function g ()"],
+    ["  function ", "g ()"],
+  ]) {
+    const editor = open(`${start}${before}|\nendCode\n`);
+    const at = editor.cursor();
+    const text = `${inserted}\n    \n  endFunction`;
+    await editor.replace({ start: at, end: at, text });
+    assert.equal(
+      editor.show(),
+      `${start}  function g ()\n      \n    endFunction|\nendCode\n`
+    );
+  }
+});
+
 test("nothing that is typed gets lost, whatever it is", async (t) => {
   const complaints = t.mock.method(console, "error", () => {});
   const visible = (text) => text.replace(/\s/g, "");

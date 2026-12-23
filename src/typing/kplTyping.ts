@@ -68,11 +68,15 @@ const SNIPPETS = new Set(
     )
 );
 
+/** What completion inserts for a routine that is declared but not there yet. */
+const EMPTY_ROUTINE = /^[^\n]+\n\s*\n\s*end(Function|Method)$/;
+
 /** Indents what is typed, and ends the blocks. */
 export const kplTyping: TypingRules = {
   tells: (line) =>
     CLOSER.test(line) ? "always" : TELLING.test(line) ? "if fresh" : undefined,
-  isSnippet: (text) => SNIPPETS.has(withoutBlanks(text)),
+  isSnippet: (text) =>
+    SNIPPETS.has(withoutBlanks(text)) || EMPTY_ROUTINE.test(text),
   correct(text, typed, options) {
     const { closers } = typed;
     let corrector = new KplCorrector(text, typed, options, closers);
