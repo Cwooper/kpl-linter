@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { setImmediate: turn } = require("node:timers/promises");
+const { sleep } = require("./clock");
 const { createStub } = require("./vscodeStub");
 
 const editor = createStub();
@@ -20,12 +20,10 @@ test.after(() => {
   fs.rmSync(FOLDER, { recursive: true });
 });
 
-test.mock.timers.enable({ apis: ["setTimeout"] });
 /** Longer than the pause that the extension waits for. */
 async function settle() {
   for (let i = 0; i < 20; i++) {
-    test.mock.timers.tick(100);
-    await turn();
+    await sleep(100);
   }
 }
 const problems = (file) =>
