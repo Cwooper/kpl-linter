@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { isKpl } from "../parsers/kpl/isKpl";
-import { isForBlitz } from "../parsers/shared/makefile";
+import { isForBlitz, isMakefile } from "../parsers/shared/makefile";
 import type { Verdict } from "../parsers/shared/verdict";
 import { readFromDisk } from "./files";
 
@@ -11,6 +11,8 @@ const MAX_LINES = 200;
 const MAX_LENGTH = 20_000;
 /** How many other ".s" files to look at, for one that is empty. */
 const MAX_NEIGHBORS = 5;
+/** Long enough for a first line to be typed. */
+const PAUSE_MS = 300;
 /** In the storage of the workspace: languages picked by hand, by file. */
 const PICKED = "pickedLanguages";
 
@@ -28,6 +30,7 @@ interface OpenFile {
 export class LanguageDetection implements vscode.Disposable {
   private readonly files = new Map<string, OpenFile>();
   private readonly disposables: vscode.Disposable[];
+  private timer: NodeJS.Timeout | undefined;
 
   constructor(private readonly storage: vscode.Memento) {
     const { workspace } = vscode;
@@ -36,11 +39,17 @@ export class LanguageDetection implements vscode.Disposable {
       workspace.onDidCloseTextDocument((d) => this.closed(d)),
       // By then there is something in a new file.
       workspace.onDidSaveTextDocument((d) => void this.decide(d)),
+      workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+        if (contentChanges.length) {
+          this.typed(document);
+        }
+      }),
     ];
     workspace.textDocuments.forEach((d) => this.opened(d));
   }
 
   dispose(): void {
+    clearTimeout(this.timer);
     this.disposables.forEach((d) => d.dispose());
   }
 
@@ -76,6 +85,15 @@ export class LanguageDetection implements vscode.Disposable {
     }
   }
 
+  /** Not away from our languages: what is half typed looks like no Blitz. */
+  private typed(document: vscode.TextDocument): void {
+    const file = this.files.get(document.uri.toString());
+    if (file && !file.isSettled && !isOurs(file.languageId)) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => void this.decide(document), PAUSE_MS);
+    }
+  }
+
   private async decide(document: vscode.TextDocument): Promise<void> {
     const key = document.uri.toString();
     const file = this.files.get(key);
@@ -91,6 +109,10 @@ export class LanguageDetection implements vscode.Disposable {
   }
 }
 
+function isOurs(languageId: string): boolean {
+  return /^(kpl|blitz-asm)$/.test(languageId);
+}
+
 /** Undefined if it should stay as it is. */
 async function languageOf(
   document: vscode.TextDocument
@@ -101,9 +123,9 @@ async function languageOf(
   const start = document.getText(new vscode.Range(0, 0, MAX_LINES, 0));
   const verdict = await verdictOn(start, extension);
   if (languageId !== ours) {
-    const isOurs =
+    const isFound =
       verdict === "ours" || (!verdict && (await isNextToOurs(uri, extension)));
-    return isOurs ? ours : undefined;
+    return isFound ? ours : undefined;
   }
   return verdict === "other" && !(await isNextToOurs(uri, extension))
     ? otherLanguage(extension)
@@ -134,7 +156,7 @@ async function isNextToOurs(
       return true;
     }
     const read = (name: string) => readFromDisk(path.join(dir, name)) ?? "";
-    for (const name of names.filter((n) => /^(GNU)?makefile$/i.test(n))) {
+    for (const name of names.filter(isMakefile)) {
       if (isForBlitz(read(name))) {
         return true;
       }
@@ -178,7 +200,7 @@ function otherLanguage(extension: string): string | undefined {
     .flatMap(({ packageJSON }) => packageJSON?.contributes?.languages ?? [])
     .filter(
       ({ id, extensions }) =>
-        !/^(kpl|blitz-asm)$/.test(id) &&
+        !isOurs(String(id)) &&
         Array.isArray(extensions) &&
         extensions.some((e) => String(e).toLowerCase() === extension)
     )

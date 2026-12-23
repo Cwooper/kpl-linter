@@ -60,6 +60,12 @@ test("assembly is Blitz by what the assembler accepts", () => {
   // Three lines that ARM has too, among some that it does not.
   const arm = "add r0,r1,r2\nsub r0,r1,r2\nmov r1,r2\nbx lr\nldr r0,=x";
   assert.equal(isBlitz(arm), undefined);
+  // What a beginner may try, and what only another processor has.
+  const start = ".global _start\n_start: ldr sp, =top\n bl main\n b .\n";
+  assert.equal(isBlitz(start), undefined);
+  assert.equal(isBlitz(`! .syntax\n\t.set at, 5\n${start}`), undefined);
+  assert.equal(isBlitz(`  .syntax unified\n${start}`), "other");
+  assert.equal(isBlitz(`\t.set\tnoreorder\n${start}`), "other");
 });
 
 const stored = new Map();
@@ -144,15 +150,37 @@ test("a language that the user chose stays", async () => {
   next.dispose();
 });
 
-test("an empty file is looked at again when it is saved", async () => {
+test("an empty file is looked at again after typing or saving", async () => {
   const detection = new LanguageDetection(storage);
-  const document = editor.open("/nowhere/Z.s", "", "arm");
+  const files = [
+    ["Z.s", "arm", BLITZ, "blitz-asm"],
+    ["Z.h", "cpp", "header Z", "kpl"],
+  ].map(([name, languageId, text, expected]) => {
+    const document = editor.open(`/nowhere/${name}`, "", languageId);
+    return { document, languageId, text, expected };
+  });
   await sleep(10);
-  editor.edit(document, BLITZ);
-  assert.equal(document.languageId, "arm");
-  editor.save(document);
+  for (const { document, languageId, text, expected } of files) {
+    editor.edit(document, text);
+    assert.equal(document.languageId, languageId);
+    await sleep(350);
+    assert.equal(document.languageId, expected);
+    editor.close(document);
+  }
+  const saved = editor.open("/nowhere/Z.s", "", "arm");
   await sleep(10);
-  assert.equal(document.languageId, "blitz-asm");
+  editor.edit(saved, BLITZ);
+  editor.save(saved);
+  await sleep(10);
+  assert.equal(saved.languageId, "blitz-asm");
+  editor.close(saved);
+
+  // While it is typed, a file of ours only seems to be for something else.
+  const ours = editor.open("/nowhere/Z.s", "", "blitz-asm");
+  await sleep(10);
+  editor.edit(ours, SPARC);
+  await sleep(350);
+  assert.equal(ours.languageId, "blitz-asm");
   detection.dispose();
-  editor.close(document);
+  editor.close(ours);
 });

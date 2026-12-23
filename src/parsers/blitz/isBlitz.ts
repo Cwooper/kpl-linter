@@ -13,6 +13,13 @@ const MIN_ACCEPTED = 3;
 const MIN_REJECTED = 8;
 
 /**
+ * Directives that only a file for another processor has.  Not ".global" and
+ * such, which people also try in Blitz.
+ */
+const PROOF =
+  /^[ \t]*\.(syntax|arch|cpu|fpu|thumb|thumb_func|arm|option|intel_syntax|cfi_\w+|set[ \t]+no(reorder|at|macro))\b/im;
+
+/**
  * For the start of a ".s" file, by which lines the assembler accepts: nearly
  * all of a Blitz file, and less than a third of one for another processor.
  */
@@ -28,7 +35,8 @@ export function isBlitz(text: string): Verdict {
   if (accepted >= MIN_ACCEPTED && accepted >= 3 * rejected) {
     return "ours";
   }
-  return rejected >= MIN_REJECTED && rejected >= 3 * accepted
+  return PROOF.test(text) ||
+    (rejected >= MIN_REJECTED && rejected >= 3 * accepted)
     ? "other"
     : undefined;
 }
