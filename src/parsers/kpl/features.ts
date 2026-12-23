@@ -1,3 +1,4 @@
+import { describeBits, hex, isAboutBits } from "../shared/numbers";
 import {
   Analysis,
   counterpartOf,
@@ -6,11 +7,23 @@ import {
   NameAt,
   Span,
 } from "./analysis";
-import { AstNode, NamedType, SendExpr, VarDecl } from "./compiler/ast";
+import {
+  AstNode,
+  CharConst,
+  ConstDecl,
+  IntConst,
+  NamedType,
+  VarDecl,
+} from "./compiler/ast";
 import { Op } from "./compiler/symbols";
+import { describeWord } from "./keywordHelp";
+import { layoutOf } from "./layout";
 import { kindOf, nameOf, signatureOf, typeName } from "./program";
+import { sourceTokens } from "./sourceTokens";
+import { hoverOfToken } from "./tokenHover";
 
-// What the editor asks about a name.  Nothing here depends on VS Code.
+// What the editor asks about a place in a file.  Nothing here depends on VS
+// Code.
 
 export interface HoverInfo {
   readonly span: Span;
@@ -19,7 +32,12 @@ export interface HoverInfo {
   /** Such as "local variable". */
   readonly kind: string;
   readonly declaredAt: Span | undefined;
-  /** The comment next to the declaration, or an empty string. */
+  /** Such as "Offset 68, 4 bytes.", or an empty string. */
+  readonly facts: string;
+  /**
+   * The comment next to the declaration, or what a word of KPL does; can be an
+   * empty string.
+   */
   readonly comment: string;
 }
 
@@ -28,40 +46,90 @@ export function hoverAt(
   file: string,
   offset: number
 ): HoverInfo | undefined {
-  const name = analysis.nameAt(file, offset);
-  if (!name) {
+  const source = analysis.source(file);
+  if (!source) {
     return undefined;
   }
+  const tokens = sourceTokens(analysis, file);
+  const start = source.byteOffsetOf(offset);
+  const at = tokens.at(start);
+  const inside = tokens.tokens[at]?.start <= start ? at : -1;
+  const before = tokens.tokens[at - 1]?.end === start ? at - 1 : -1;
+  const name = analysis.nameAt(file, offset);
+  return (
+    // First, since a name can end where a number starts, as in "-1".
+    hoverOfToken(analysis, tokens, inside) ??
+    (name
+      ? hoverOfName(name, analysis)
+      : hoverOfToken(analysis, tokens, before))
+  );
+}
+
+function hoverOfName(name: NameAt, analysis: Analysis): HoverInfo | undefined {
   const { node, span } = name;
   const declaration = declarationOf(node, analysis.state);
   if (!declaration) {
     return builtInHover(name);
   }
-  const declaredAt = analysis.spanOf(declaration.tokn);
-  const signature = isDeclaration(declaration)
-    ? withTypeDef(declaration)
-    : signatureOf(declaration);
-  const comment = commentAt(declaration, analysis);
-  return { span, signature, kind: kindOf(declaration), declaredAt, comment };
+  return {
+    span,
+    signature: isDeclaration(declaration)
+      ? withTypeDef(declaration)
+      : signatureOf(declaration),
+    kind: kindOf(declaration),
+    declaredAt: analysis.spanOf(declaration.tokn),
+    facts: layoutOf(declaration, analysis),
+    comment: commentAt(declaration, analysis),
+    ...(declaration.op === Op.CONST_DECL
+      ? describeConstant(declaration as ConstDecl, analysis)
+      : undefined),
+  };
+}
+
+/** A constant that was written in hex, or with "<<", is shown in hex. */
+function describeConstant(
+  node: ConstDecl,
+  analysis: Analysis
+): Partial<HoverInfo> {
+  const { expr } = node;
+  if (expr?.op === Op.CHAR_CONST) {
+    const { ivalue } = expr as CharConst;
+    return { facts: `The code ${ivalue}, or ${hex(ivalue)} in hex.` };
+  } else if (expr?.op !== Op.INT_CONST) {
+    return {};
+  }
+  const { ivalue } = expr as IntConst;
+  const name = analysis.spanOf(node.tokn);
+  const end = analysis.spanOf(node.endTokn)?.end;
+  const written = name && analysis.source(name.file)?.text.slice(name.end, end);
+  if (written && end !== undefined && isAboutBits(written)) {
+    return {
+      signature: `const ${node.id} = ${hex(ivalue)}`,
+      facts: `${ivalue} in decimal.  ${describeBits(ivalue)}`.trimEnd(),
+    };
+  }
+  // The others are the same in hex.
+  const isDifferent = ivalue < 0 || ivalue > 9;
+  return { facts: isDifferent ? `${hex(ivalue)} in hex.` : "" };
 }
 
 /** Operators and functions such as "intToChar" have no declaration. */
 function builtInHover({ node, span }: NameAt): HoverInfo | undefined {
+  const about = { span, declaredAt: undefined, facts: "" };
   const { checkedType } = node;
-  if (!checkedType) {
-    return undefined;
+  const help = node.op === Op.CALL_EXPR ? describeWord(nameOf(node)) : undefined;
+  if (help) {
+    const { code, text } = help;
+    return { ...about, signature: code, kind: "built-in", comment: text };
   }
-  const name =
-    node.op === Op.SEND_EXPR
-      ? (node as SendExpr).selector.replace("_prefix_", "")
-      : nameOf(node);
-  return {
-    span,
-    signature: `${name}: ${typeName(checkedType)}`,
-    kind: "built-in",
-    declaredAt: undefined,
-    comment: "",
-  };
+  return checkedType
+    ? {
+        ...about,
+        signature: `${nameOf(node)}: ${typeName(checkedType)}`,
+        kind: "built-in",
+        comment: "",
+      }
+    : undefined;
 }
 
 /** With the type a name stands for, which says little by itself. */

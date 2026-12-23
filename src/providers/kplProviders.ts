@@ -50,8 +50,8 @@ export class KplHoverProvider implements vscode.HoverProvider {
       ? `, ${declaredAt.file}:${source.positionAt(declaredAt.start).line + 1}`
       : "";
     content.appendMarkdown(`*${info.kind}${where}*`);
-    if (info.comment) {
-      content.appendMarkdown(`\n\n${asMarkdown(info.comment)}`);
+    for (const text of [info.facts, info.comment].filter(Boolean)) {
+      content.appendMarkdown(`\n\n${asMarkdown(text)}`);
     }
     return new vscode.Hover(content, rangeOf(analysis, info.span));
   }

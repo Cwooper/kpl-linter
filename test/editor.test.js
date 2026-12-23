@@ -905,7 +905,6 @@ test("hover shows the declaration, where it is, and its comment", () => {
   const local = at("Zoo.k", "if to|tal", hoverAt);
   assert.equal(local.signature, "total: int");
   assert.equal(local.kind, "local variable");
-  assert.equal(at("Zoo.k", "e|ndIf", hoverAt), undefined);
 });
 
 test("a name is found from its start to its end", () => {

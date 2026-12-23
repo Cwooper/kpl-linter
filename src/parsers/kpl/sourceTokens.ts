@@ -3,7 +3,10 @@ import { Token, tokenize } from "./compiler/lexer";
 import { Op } from "./compiler/symbols";
 
 /** What ends each thing that has an end, and how it is written. */
-const ENDS = new Map<Op, { end: Op; opener: string; closer: string }>([
+export const ENDS: ReadonlyMap<
+  Op,
+  { end: Op; opener: string; closer: string }
+> = new Map<Op, { end: Op; opener: string; closer: string }>([
   [Op.IF, { end: Op.END_IF, opener: "if", closer: "endIf" }],
   [Op.WHILE, { end: Op.END_WHILE, opener: "while", closer: "endWhile" }],
   [Op.FOR, { end: Op.END_FOR, opener: "for", closer: "endFor" }],
@@ -94,6 +97,12 @@ export class SourceTokens {
   indexOf(token: Token): number {
     const i = this.tokens.findIndex((t) => t.start >= token.start);
     return i < 0 || token.type === Op.EOF ? this.tokens.length : i;
+  }
+
+  /** The place of the first token that ends after an offset in the text. */
+  at(offset: number): number {
+    const i = this.tokens.findIndex(({ end }) => end > offset);
+    return i < 0 ? this.tokens.length : i;
   }
 
   type(i: number): Op {
