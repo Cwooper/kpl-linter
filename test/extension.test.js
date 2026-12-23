@@ -513,6 +513,11 @@ test("keywords are offered once, and only where they can be", () => {
     const count = elsewhere.test(keyword) ? 0 : 1;
     assert.equal(labels.filter((l) => l === keyword).length, count, keyword);
   }
+  const first = complete(zoo, `|\n${text("Zoo.k")}`);
+  assert.deepEqual(
+    keywords.filter((keyword) => first.has(keyword)),
+    ["code", "header"]
+  );
   editor.close(zoo);
 });
 
@@ -563,6 +568,14 @@ test("an empty file is offered all that it needs", () => {
     );
     editor.close(document);
   }
+});
+
+test("comments that have no end do not hold up completion", () => {
+  const document = editor.open("Untitled-1", "", "kpl", "untitled");
+  const start = performance.now();
+  complete(document, `${"/* ".repeat(100000)}|`);
+  assert.ok(performance.now() - start < 500);
+  editor.close(document);
 });
 
 test("a type can start with a keyword as well", () => {

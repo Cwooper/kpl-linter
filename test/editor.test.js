@@ -1030,7 +1030,10 @@ test("completion offers the names that fit the place", () => {
   const type = complete("total: int", "total: |");
   assert.equal(type.context, "type");
   assert.deepEqual(type.names.sort(), ["Animal", "Cage", "Object"]);
+  assert.equal(complete("total: int", "total: int\n x: |").context, "type");
   assert.equal(complete("a at: 1", "a at: |").context, "any");
+  assert.equal(complete("a at: 1 put", "a at: 1\n put: |").context, "any");
+  assert.equal(complete("a at: 1", "a\n at: |").context, "any");
   assert.deepEqual(complete("throw ZooFull", "throw |").names, ["ZooFull"]);
   assert.equal(complete("function main", "function |").context, "none");
   assert.equal(complete("-- Sets", "-- |").context, "none");

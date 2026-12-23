@@ -63,7 +63,8 @@ export interface WordsHere {
 /** Which keywords can be typed in front of a token. */
 export function wordsBefore(source: SourceTokens, next: number): WordsHere {
   const blocks = source.openBlocks(next);
-  const level = levelAt(source, blocks[blocks.length - 1]);
+  const level =
+    next === 0 ? "start" : levelAt(source, blocks[blocks.length - 1]);
   const closers = new Set(blocks.map(({ closer }) => closer));
   const file = [
     { closer: "endCode", end: Op.END_CODE, level: "code" },

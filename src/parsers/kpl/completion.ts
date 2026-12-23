@@ -26,7 +26,7 @@ import {
   withRoutineAt,
 } from "./receivers";
 import { selectorOf, takesFunction } from "./signature";
-import { sourceTokens } from "./sourceTokens";
+import { SourceTokens, sourceTokens } from "./sourceTokens";
 import { WordsHere, wordsBefore } from "./wordsHere";
 
 export interface Completion {
@@ -148,7 +148,7 @@ export function completionsAt(
 
   const names = packageNames(withAllNames(given, file).state);
   const locals = localNames(state, fileIndexOf(state, file), cursor);
-  if (isBeforeType(before)) {
+  if (isBeforeType(before, sourceTokens(analysis, file), count)) {
     const parameters = [
       ...locals.filter(({ node }) => node.op === Op.TYPE_PARM),
       ...declaredTypeParms(state, file, before),
@@ -266,7 +266,11 @@ function isInUses(before: readonly Token[]): boolean {
   return before[i]?.type === Op.USES;
 }
 
-function isBeforeType(before: readonly Token[]): boolean {
+function isBeforeType(
+  before: readonly Token[],
+  source: SourceTokens,
+  count: number
+): boolean {
   const [last, previous] = [
     before[before.length - 1],
     before[before.length - 2],
@@ -278,16 +282,22 @@ function isBeforeType(before: readonly Token[]): boolean {
   } else if (last.type === Op.OF) {
     return [Op.R_BRACK, Op.ARRAY].includes(previous?.type);
   } else if (last.type === Op.COLON) {
-    return previous?.type === Op.ID && isDeclaredBefore(before);
+    return (
+      previous?.type === Op.ID && isDeclaredBefore(before, source, count)
+    );
   }
   return BEFORE_TYPE.has(last.type);
 }
 
 /**
  * Tells "x:" in a declaration from "case x:" and from the message "p at:",
- * which has something before it on the same line.
+ * which has something before it on the same line or is among statements.
  */
-function isDeclaredBefore(before: readonly Token[]): boolean {
+function isDeclaredBefore(
+  before: readonly Token[],
+  source: SourceTokens,
+  count: number
+): boolean {
   let i = before.length - 2;
   while (before[i - 1]?.type === Op.COMMA && before[i - 2]?.type === Op.ID) {
     i -= 2;
@@ -302,6 +312,7 @@ function isDeclaredBefore(before: readonly Token[]): boolean {
   }
   return (
     previous.type === Op.COMMA ||
-    extractLineNumber(previous) !== extractLineNumber(before[i])
+    (extractLineNumber(previous) !== extractLineNumber(before[i]) &&
+      (levelsAt(source, count)?.pop()?.inVariables ?? true))
   );
 }

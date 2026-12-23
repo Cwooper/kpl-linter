@@ -64,8 +64,12 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     const analysis = this.service.analysisOf(document);
     // A period is also part of a number, a comment, and the text of a C header.
     const isAfterPeriod = triggerCharacter === ".";
-    const code = document.getText().replace(/--.*|\/\*[^]*?\*\//g, "");
-    if (!isAfterPeriod && /^\s*\w*\s*$/.test(code)) {
+    const code = document
+      .getText()
+      // Nothing can be completed in a comment that has no end, so it stays.
+      .replace(/--.*|\/\*[^]*?(\*\/|$)/g, (all, end) => (end === "" ? all : ""))
+      .trim();
+    if (!isAfterPeriod && /^\w*$/.test(code)) {
       return [this.skeletonCompletion(document)];
     }
     if (!analysis) {
