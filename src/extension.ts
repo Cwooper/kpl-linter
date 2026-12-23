@@ -8,6 +8,7 @@ import {
   BlitzDefinitionProvider,
   BlitzHoverProvider,
   BlitzOutlineProvider,
+  BlitzSignatureProvider,
 } from "./providers/blitzProviders";
 import { FormattingProvider } from "./providers/formattingProvider";
 import { applyIndentation } from "./providers/indentation";
@@ -58,6 +59,11 @@ export function activate(context: vscode.ExtensionContext) {
       "blitz-asm",
       new BlitzCompletionProvider(blitz),
       "."
+    ),
+    vscode.languages.registerSignatureHelpProvider(
+      "blitz-asm",
+      new BlitzSignatureProvider(blitz),
+      ...[" ", "\t", ",", "[", "+"]
     ),
     vscode.languages.registerHoverProvider(
       "blitz-asm",

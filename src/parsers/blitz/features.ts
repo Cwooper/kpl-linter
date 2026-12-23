@@ -1,3 +1,4 @@
+import { signature, SignatureHelp } from "../shared/signature";
 import { Analysis, firstIndex } from "./analysis";
 import type { AsmSymbol, Segment } from "./assembler/expressions";
 import type { Token, TokenKind } from "./assembler/lexer";
@@ -11,7 +12,7 @@ import {
 } from "./assembler/operations";
 import type { Statement } from "./assembler/parser";
 import type { Span } from "./assembler/reporting";
-import { inExpression, nextElements, NO_LABEL } from "./operands";
+import { formsAfter, inExpression, nextElements, NO_LABEL } from "./operands";
 
 // What the editor asks about a place in a file.  Nothing here depends on VS
 // Code, and all offsets are those of the editor.
@@ -19,6 +20,8 @@ import { inExpression, nextElements, NO_LABEL } from "./operands";
 const WORDS = new Set<TokenKind>([
   ...(["name", "operation", "register", "floatRegister", "integer"] as const),
 ]);
+
+const LITERALS = new Set<TokenKind>(["integer", "real", "string"]);
 
 /** The word at an offset, or the one that ends there. */
 function wordAt(analysis: Analysis, offset: number): Token | undefined {
@@ -55,6 +58,16 @@ const HAS_LIMIT = new Set<Shape>([
   ...(["loadFloat", "storeFloat"] as const),
 ]);
 
+const OPERAND_TEXTS: Readonly<Record<string, string>> = {
+  data16: "a value from -32768 to 32767",
+  data24: "a label in the code",
+  data32: "a value of 32 bits, or a label",
+  expression: "a number, a constant, or a calculation such as SIZE*4",
+  string: "text in double quotes",
+  constant: "a number such as 1.2 or -3.4e-21",
+  symbol: "a name",
+};
+
 export function hoverAt(
   analysis: Analysis,
   offset: number
@@ -83,7 +96,7 @@ export function hoverAt(
 
 function describeOperation({ name, kind, shape, description }: Operation) {
   const limit = HAS_LIMIT.has(shape)
-    ? "\n\ndata16 is a value from -32768 to 32767."
+    ? `\n\ndata16 is ${OPERAND_TEXTS.data16}.`
     : "";
   return {
     code: FORMS[shape].map((form) => `${name} ${form}`.trimEnd()).join("\n"),
@@ -299,31 +312,42 @@ export function completionsAt(
   analysis: Analysis,
   offset: number
 ): Completion[] {
-  const { source, tokens, assembly } = analysis;
+  const { source, tokens } = analysis;
   const at = source.byteOffsetOf(offset);
   // The first token that is not all before the cursor.
   const i = firstIndex(tokens, ({ end }) => end >= at);
   const touched = tokens[i].start < at ? tokens[i] : undefined;
   const isWord = touched && WORDS.has(touched.kind);
   const word = isWord && touched.kind !== "integer" ? touched : undefined;
-  const comment = assembly.comments.length
-    ? assembly.comments[firstIndex(assembly.comments, ({ end }) => end >= at)]
-    : undefined;
-  const isInComment = comment && comment.start < at && at <= comment.end;
-  const isInLiteral =
-    touched && !word && ["integer", "real", "string"].includes(touched.kind);
-  if (isInComment || isInLiteral) {
+  const isInLiteral = touched && !word && LITERALS.has(touched.kind);
+  if (isInComment(analysis, at) || isInLiteral) {
     return [];
   }
   // A token that ends at the cursor, such as a comma, is before it.
   const next = touched && !word ? i + 1 : i;
-  let first = next;
-  while (first > 0 && tokens[first - 1].kind !== "endOfLine") {
-    first--;
-  }
-  const before = tokens.slice(first, next);
+  const before = tokens.slice(startOfLine(tokens, next), next);
   const segment = segmentAt(analysis, before[0]?.start ?? at);
   return itemsAfter(before, analysis, word, segment);
+}
+
+function isInComment({ assembly }: Analysis, at: number): boolean {
+  const { comments } = assembly;
+  const comment = comments[firstIndex(comments, ({ end }) => end >= at)];
+  return comment !== undefined && comment.start < at && at <= comment.end;
+}
+
+/** The place of the first token on the line of another. */
+function startOfLine(tokens: readonly Token[], i: number): number {
+  while (i > 0 && tokens[i - 1].kind !== "endOfLine") {
+    i--;
+  }
+  return i;
+}
+
+/** The op-code on a line, and its operands. */
+function withoutLabel(line: readonly Token[]): readonly Token[] {
+  const hasLabel = line[0]?.kind === "name" && line[1]?.kind === ":";
+  return hasLabel ? line.slice(2) : line;
 }
 
 const IN_BSS = new Set([
@@ -348,8 +372,8 @@ function itemsAfter(
   word: Token | undefined,
   segment: Segment | undefined
 ): Completion[] {
-  const hasLabel = before[0]?.kind === "name" && before[1]?.kind === ":";
-  const [operation, ...written] = hasLabel ? before.slice(2) : before;
+  const [operation, ...written] = withoutLabel(before);
+  const hasLabel = before.length > 0 && operation !== before[0];
   if (!operation) {
     return [...OPERATIONS.values()]
       .filter(({ name }) => !hasLabel || !NO_LABEL.has(name))
@@ -415,4 +439,71 @@ function symbolItem(symbol: AsmSymbol, analysis: Analysis): Completion {
     detail: kind,
     text,
   };
+}
+
+// --------------------------------------------------------- Parameter hints
+
+/** The operands of the instruction or directive that is being written. */
+export function signatureAt(
+  analysis: Analysis,
+  offset: number
+): SignatureHelp | undefined {
+  const { source, tokens } = analysis;
+  const at = source.byteOffsetOf(offset);
+  // Of the line break if nothing else on the line starts at the cursor.
+  const next = firstIndex(tokens, ({ start }) => start >= at);
+  const first = startOfLine(tokens, next);
+  let end = next;
+  while (!["endOfLine", "endOfFile"].includes(tokens[end].kind)) {
+    end++;
+  }
+  const [opCode] = withoutLabel(tokens.slice(first, end));
+  const operation = opCode?.operation;
+  if (
+    !operation ||
+    operation.shape === "none" ||
+    opCode.end >= at ||
+    isInComment(analysis, at)
+  ) {
+    return undefined;
+  }
+
+  const { name, shape, description } = operation;
+  const from = tokens.indexOf(opCode, first) + 1;
+  const written = tokens.slice(from, next);
+  const last = written[written.length - 1];
+  const isTyped =
+    last?.end >= at && (WORDS.has(last.kind) || LITERALS.has(last.kind));
+  if (!isTyped && nextElements(shape, written).join() === "endOfLine") {
+    return undefined;
+  }
+  // What the word at the cursor will be is not certain yet, least of all "r".
+  const complete = isTyped ? written.slice(0, -1) : written;
+  const isRegister = isTyped && /^[rf]$/.test(last.text);
+  const known = isRegister ? [] : [tokens.slice(from, end), written];
+  const formsFor = (all: (readonly Token[])[]) =>
+    all.map((some) => formsAfter(shape, some)).find(({ length }) => length > 0);
+  const forms = formsFor([complete, []])!;
+  const [best] = formsFor(known) ?? forms;
+  const operand = written.filter(({ kind }) => kind === ",").length;
+  return {
+    signatures: forms.map((form) =>
+      signature(
+        `${name} ${form}`,
+        form
+          .split(",")
+          .map((label) => ({ label, text: describeOperand(label) })),
+        operand,
+        description,
+        name.length
+      )
+    ),
+    best: Math.max(forms.indexOf(best), 0),
+  };
+}
+
+/** Such as "data16 is a value from ..."; registers are clear without. */
+function describeOperand(operand: string): string {
+  const [part] = /[a-z]\w{2,}/.exec(operand) ?? [];
+  return part ? `${part} is ${OPERAND_TEXTS[part]}.` : "";
 }

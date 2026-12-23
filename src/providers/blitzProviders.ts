@@ -6,9 +6,11 @@ import {
   hoverAt,
   OutlineItem,
   outlineOf,
+  signatureAt,
 } from "../parsers/blitz/features";
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
 import { asMarkdown } from "./hoverText";
+import { toSignatureHelp } from "./signatureHelp";
 
 const COMPLETION_KINDS: Record<Completion["kind"], vscode.CompletionItemKind> =
   {
@@ -102,5 +104,18 @@ export class BlitzCompletionProvider implements vscode.CompletionItemProvider {
       item.sortText = String(i).padStart(6, "0");
       return item;
     });
+  }
+}
+
+export class BlitzSignatureProvider implements vscode.SignatureHelpProvider {
+  constructor(private readonly service: BlitzLanguageService) {}
+
+  provideSignatureHelp(
+    document: vscode.TextDocument,
+    position: vscode.Position
+  ): vscode.SignatureHelp | undefined {
+    const analysis = this.service.analysisOf(document);
+    const offset = document.offsetAt(position);
+    return toSignatureHelp(analysis && signatureAt(analysis, offset));
   }
 }

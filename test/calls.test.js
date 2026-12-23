@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { Analysis: Assembly } = require("../out/parsers/blitz/analysis");
+const { signatureAt: operandsAt } = require("../out/parsers/blitz/features");
 const { Analysis } = require("../out/parsers/kpl/analysis");
 const { completionsAt } = require("../out/parsers/kpl/completion");
 const { signatureAt } = require("../out/parsers/kpl/signature");
@@ -239,6 +241,38 @@ test("a 'for' is known as a statement, up to the end of its line", () => {
   );
   assert.equal(shown(hint("for (total = countLegs (|")), COUNT);
   assert.ok(!hint("for total = countLegs (|").isStatement);
+});
+
+test("the operands of an instruction are shown in the form that fits", () => {
+  const operands = (line) => {
+    const before = "\t.text\n";
+    const text = `${before}${line.replace("|", "")}\n`;
+    const offset = before.length + line.indexOf("|");
+    return shown(operandsAt(new Assembly(text), offset));
+  };
+  const [REGISTER, VALUE] = ["add Ra,<Rb>,Rc", "add Ra,<data16>,Rc"];
+  for (const [line, expected] of [
+    ["\tadd |", "add <Ra>,Rb,Rc | add <Ra>,data16,Rc"],
+    ["\tadd r1,|", `${REGISTER} | ${VALUE}`],
+    // Not yet a register, but it will be one.
+    ["\tadd r1,r|", `${REGISTER} | ${VALUE}`],
+    ["\tadd r1,SIZE|", `${VALUE} | ${REGISTER}`],
+    ["\tadd r1,|5,r2", `${VALUE} | ${REGISTER}`],
+    ["\tadd r1,5,|", "add Ra,data16,<Rc>"],
+    ["\tadd r1,5,r2,|", "add Ra,Rb,Rc | add Ra,data16,Rc"],
+    ["main:\tstore r1,[r2+4|]", "store Rc,<[Ra+data16]> | store Rc,<[Ra+Rb]>"],
+    ["\tpush r1,|", "push Rc,<[--Ra]>"],
+    ['\t.ascii "a, |b"', ".ascii <string>"],
+    ["\t.word 1 + |", ".word <expression>"],
+    ["\tadd|", undefined],
+    ["\tret |", undefined],
+    ["\tadd r1,r2,r3 |", undefined],
+    ["\tadd r1, ! r2,|", undefined],
+    ["SIZE = |", undefined],
+    ["|", undefined],
+  ]) {
+    assert.equal(operands(line), expected, line);
+  }
 });
 
 /** The heads that are offered in a file, with one piece of it replaced. */
