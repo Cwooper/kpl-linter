@@ -903,6 +903,21 @@ test("an index outside of the array", () => {
   }
 });
 
+test("a long function with many variables takes no long time", () => {
+  const names = Array.from({ length: 50 }, (_, i) => `v${i}`);
+  const lines = Array.from({ length: 1000 }, (_, i) => {
+    const [to, from] = [names[(i * i) % 47], names[(i * 7) % 50]];
+    return `${to} = ${from} + 1\n if ${to} > 1\n n = n + 1\n endIf`;
+  });
+  const start = performance.now();
+  inFunction(
+    `for i = 0 to 9\n v0 = i\n ${lines.join("\n")}\n endFor
+    p.count = n${names.map((name) => ` + ${name}`).join("")}`,
+    `i, ${names.join(", ")}: int = 0`
+  );
+  assert.ok(performance.now() - start < 1000);
+});
+
 test("a loop that never runs or never ends", () => {
   const never = "Once it starts, this loop may never end";
   const cases = [

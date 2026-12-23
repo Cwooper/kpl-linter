@@ -173,6 +173,9 @@ export class RoutineWalk {
   private loops = 0;
   /** The "if" statements around this point. */
   private readonly ifs: IfStmt[] = [];
+  /** For each variable, the local ones that are assigned from it. */
+  private assignedFrom: Map<string, Set<string>> | undefined;
+  private readonly dependent = new Map<string, Set<string>>();
   /** How often something left the routine so far. */
   private departures = 0;
 
@@ -781,24 +784,52 @@ export class RoutineWalk {
 
   /** The loop variables that a value depends on, also through other ones. */
   private countsIn(node: AstNode): string[] {
+    const counting = [...(this.facts ?? [])]
+      .filter(([key, { state }]) => key[0] === "v" && /^counts/.test(state))
+      .map(([key]) => key);
+    if (!counting.length) {
+      return [];
+    }
+    const names = [...variablesIn(node, this.places)];
+    return counting.filter((key) => {
+      const dependent = this.dependentOn(key.slice("v.".length, -1));
+      return names.some((name) => dependent.has(name));
+    });
+  }
+
+  /** A variable, and those that get a value from it, also through others. */
+  private dependentOn(name: string): ReadonlySet<string> {
+    let found = this.dependent.get(name);
+    if (!found) {
+      this.assignedFrom ??= this.findAssignedFrom();
+      found = new Set([name]);
+      // Grows in the loop.
+      for (const one of found) {
+        for (const other of this.assignedFrom.get(one) ?? []) {
+          found.add(other);
+        }
+      }
+      this.dependent.set(name, found);
+    }
+    return found;
+  }
+
+  private findAssignedFrom(): Map<string, Set<string>> {
     const { places, routine } = this;
-    const names = new Set<string>();
-    const add = (one: AstNode) => variablesIn(one, places, names);
-    add(node);
-    // Grows in the loop.
-    for (const name of names) {
-      for (const { lvalue, expr } of routine.assignments) {
-        const def = variableOf(lvalue);
-        // Not from "sum = sum + i", which hardly tells what "i" is.
-        const isFrom = def && isLocal(def) && places.nameOf(def) === name;
-        if (isFrom && !variablesIn(expr, places).has(name)) {
-          add(expr);
+    const assignedFrom = new Map<string, Set<string>>();
+    for (const { lvalue, expr } of routine.assignments) {
+      const def = variableOf(lvalue);
+      const name = def && isLocal(def) && places.nameOf(def);
+      const sources = name ? variablesIn(expr, places) : new Set<string>();
+      // Not from "sum = sum + i", which hardly tells what "i" is.
+      if (name && !sources.has(name)) {
+        for (const source of sources) {
+          const names = assignedFrom.get(source) ?? new Set();
+          assignedFrom.set(source, names.add(name));
         }
       }
     }
-    return [...names]
-      .map((name) => `v.${name}.`)
-      .filter((key) => /^counts/.test(this.facts?.get(key)?.state ?? ""));
+    return assignedFrom;
   }
 
   // Mutexes
