@@ -14,7 +14,6 @@ import {
   FunctionProto,
   IntConst,
   NamedType,
-  SendExpr,
   VarDecl,
 } from "./compiler/ast";
 import { Op } from "./compiler/symbols";
