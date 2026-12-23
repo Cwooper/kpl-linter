@@ -34,7 +34,7 @@ interface Draft extends KplDiagnostic {
   related: { span: Span; message: string }[];
 }
 
-const UNUSED = /^This variable was never used/;
+export const UNUSED = /^This variable was never used/;
 const ILLEGAL_BYTE =
   /^Illegal character 0x[89a-f][0-9a-f] (in string )?ignored$/;
 const ILLEGAL_IN_STRING = /^Illegal character \S+ in string ignored$/;
