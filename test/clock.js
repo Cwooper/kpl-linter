@@ -12,4 +12,11 @@ async function sleep(ms) {
   await turn();
 }
 
-module.exports = { sleep };
+/** Longer than any pause, and with time for work that is done in steps. */
+async function settle() {
+  for (let i = 0; i < 20; i++) {
+    await sleep(100);
+  }
+}
+
+module.exports = { sleep, settle };

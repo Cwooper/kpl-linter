@@ -78,6 +78,7 @@ export class ClosedPackages implements vscode.Disposable {
         this.originals.clear();
         this.remembered.clear();
         this.packages.clear();
+        connectAgain();
         workspace.textDocuments.forEach((d) => this.opened(d));
       }),
       workspace.onDidOpenTextDocument((d) => this.opened(d)),
