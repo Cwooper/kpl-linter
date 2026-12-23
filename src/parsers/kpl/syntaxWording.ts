@@ -345,9 +345,18 @@ function misspelled({ i, source, context }: Place): Wording | undefined {
     if (meant) {
       const { keyword, last } = meant;
       const word = source.textAt(near);
+      const fixes: KplFix[] = [change(source, near, last, keyword)];
+      if (
+        OPENERS.has(source.type(last + 1)) &&
+        source.textAt(last + 1) === keyword
+      ) {
+        // Such as when the editor inserted the right one below it.
+        const title = `Remove '${textBetween(source, near, last)}'`;
+        fixes.push({ ...remove(source, near, last, title), isFallback: true });
+      }
       return {
         message: `'${word}' is not a keyword\nDid you mean '${keyword}'?`,
-        fixes: [change(source, near, last, keyword)],
+        fixes,
       };
     }
   }

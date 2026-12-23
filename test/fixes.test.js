@@ -255,6 +255,12 @@ const KPL = [
     "function f (a: int, b: char)\n",
   ],
 
+  // The right end is there as well, such as after the editor inserted it.
+  ...["endif", "end if"].map((end) => [
+    inMain(`      if total == 1\n        total = 2\n        ${end}\n      endIf\n`),
+    "      if total == 1\n        total = 2\n      endIf\n",
+  ]),
+
   // What is missing, or in the wrong place.
   [["Zoo.k", "      endIf\n", ""], "      endIf\n    endFunction"],
   [["Zoo.k", "      endWhile\n", ""], "first.next\n      endWhile\n", 0, true],
