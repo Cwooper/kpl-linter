@@ -36,7 +36,13 @@ export class KplLanguageService implements vscode.Disposable {
   private readonly packages = new Map<string, OpenPackage>();
   private readonly collection =
     vscode.languages.createDiagnosticCollection("kpl");
-  private readonly disposables: vscode.Disposable[] = [this.collection];
+  private readonly checked = new vscode.EventEmitter<void>();
+  /** After a pause in typing, or a change to another file that a package uses. */
+  readonly onDidCheck = this.checked.event;
+  private readonly disposables: vscode.Disposable[] = [
+    this.collection,
+    this.checked,
+  ];
   /** By directory, for those outside of the workspace. */
   private readonly watchers = new Map<string, vscode.Disposable>();
   /** The files that show errors now. */
@@ -247,6 +253,7 @@ export class KplLanguageService implements vscode.Disposable {
     if (open.diagnosed !== open.analysis) {
       open.diagnosed = open.analysis;
       open.diagnostics = new Map();
+      this.checked.fire();
       try {
         if (open.analysis) {
           open.diagnostics = this.toDiagnostics(open.analysis, open.paths);

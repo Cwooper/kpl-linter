@@ -1,4 +1,5 @@
 import { signature, SignatureHelp } from "../shared/signature";
+import type { NameClass } from "../shared/nameClass";
 import {
   bothWays,
   describeBits,
@@ -351,6 +352,26 @@ function equal(
   analysis: Analysis
 ): string {
   return expression ? `= ${analysis.textOf(expression)}` : "";
+}
+
+// ---------------------------------------------------------- Highlighting
+
+const LABEL: NameClass = { type: "function", modifiers: [] };
+const CONSTANT: NameClass = { type: "variable", modifiers: ["readonly"] };
+
+/** Every use of a name whose value is known, in bytes, in order. */
+export function classifyNames({
+  assembly: { symbols },
+}: Analysis): (Span & NameClass)[] {
+  return [...symbols.values()]
+    .flatMap(({ base, imported, references }) => {
+      const found =
+        base === "absolute" ? CONSTANT : base || imported ? LABEL : undefined;
+      return found
+        ? references.map(({ start, end }) => ({ ...found, start, end }))
+        : [];
+    })
+    .sort((a, b) => a.start - b.start);
 }
 
 // ------------------------------------------------------------ Completion

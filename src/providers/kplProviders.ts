@@ -1,5 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import type { Analysis } from "../parsers/kpl/analysis";
+import { blockPartsAt } from "../parsers/kpl/blockParts";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import {
   definitionAt,
@@ -12,6 +14,11 @@ import { signatureAt } from "../parsers/kpl/signature";
 import { asMarkdown } from "./hoverText";
 import { KplLanguageService, rangeOf } from "./kplLanguageService";
 import { toSignatureHelp } from "./signatureHelp";
+import {
+  ClassifiedTokens,
+  classifyNames,
+} from "../parsers/kpl/semanticTokens";
+import { encodeNames } from "./semanticTokens";
 
 const SYMBOL_KINDS = new Map<Op, vscode.SymbolKind>([
   [Op.CLASS_DEF, vscode.SymbolKind.Class],
@@ -172,5 +179,66 @@ export class KplInlayHintsProvider implements vscode.InlayHintsProvider {
         hint.paddingRight = true;
         return hint;
       });
+  }
+}
+
+export class KplHighlightProvider implements vscode.DocumentHighlightProvider {
+  constructor(private readonly service: KplLanguageService) {}
+
+  provideDocumentHighlights(
+    document: vscode.TextDocument,
+    position: vscode.Position
+  ): vscode.DocumentHighlight[] | undefined {
+    const analysis = this.service.analysisOf(document);
+    const file = path.basename(document.uri.fsPath);
+    // Without an answer, the editor marks the same word in the rest of the text.
+    return (
+      analysis &&
+      blockPartsAt(analysis, file, document.offsetAt(position))?.map(
+        (span) => new vscode.DocumentHighlight(rangeOf(analysis, span))
+      )
+    );
+  }
+}
+
+export class KplSemanticTokensProvider
+  implements vscode.DocumentSemanticTokensProvider
+{
+  readonly onDidChangeSemanticTokens: vscode.Event<void>;
+  private readonly answers = new WeakMap<
+    vscode.TextDocument,
+    {
+      readonly analysis: Analysis;
+      readonly names: ClassifiedTokens;
+      readonly tokens: vscode.SemanticTokens | undefined;
+    }
+  >();
+
+  constructor(private readonly service: KplLanguageService) {
+    this.onDidChangeSemanticTokens = service.onDidCheck;
+  }
+
+  provideDocumentSemanticTokens(
+    document: vscode.TextDocument
+  ): vscode.SemanticTokens | undefined {
+    const analysis = this.service.analysisOf(document);
+    const before = this.answers.get(document);
+    if (!analysis || before?.analysis === analysis) {
+      return before?.tokens;
+    }
+    const file = path.basename(document.uri.fsPath);
+    const names = classifyNames(analysis, file, before?.names);
+    const source = analysis.source(file);
+    const tokens =
+      source &&
+      encodeNames(
+        names.source.tokens.flatMap(({ start, end }, i) => {
+          const found = names.classes[i];
+          return found ? { ...found, start, end } : [];
+        }),
+        source
+      );
+    this.answers.set(document, { analysis, names, tokens });
+    return tokens;
   }
 }

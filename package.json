@@ -71,6 +71,46 @@
         "path": "./syntaxes/blitz-asm.tmLanguage.json"
       }
     ],
+    "semanticTokenScopes": [
+      {
+        "language": "kpl",
+        "scopes": {
+          "namespace": [
+            "entity.name.namespace.kpl",
+            "entity.name.type.module.kpl"
+          ],
+          "variable": [
+            "variable.other.readwrite.cs"
+          ],
+          "variable.static": [
+            "variable.other.global.kpl"
+          ],
+          "variable.readonly": [
+            "constant.other.kpl",
+            "variable.other.constant.kpl"
+          ],
+          "enumMember": [
+            "constant.other.enummember.kpl",
+            "variable.other.enummember.kpl"
+          ],
+          "event": [
+            "entity.name.type.exception.kpl"
+          ]
+        }
+      },
+      {
+        "language": "blitz-asm",
+        "scopes": {
+          "function": [
+            "entity.name.function.label.blitz-asm"
+          ],
+          "variable.readonly": [
+            "constant.other.blitz-asm",
+            "variable.other.constant.blitz-asm"
+          ]
+        }
+      }
+    ],
     "configuration": {
       "title": "KPL",
       "properties": {
@@ -91,11 +131,13 @@
         "editor.tabSize": 8,
         "editor.insertSpaces": false,
         "editor.detectIndentation": false,
+        "editor.semanticHighlighting.enabled": true,
         "files.insertFinalNewline": true
       },
       "[kpl]": {
         "editor.tabSize": 2,
-        "editor.insertSpaces": true
+        "editor.insertSpaces": true,
+        "editor.semanticHighlighting.enabled": true
       }
     }
   },

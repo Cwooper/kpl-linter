@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const KPL = "../out/parsers/kpl";
 const { Analysis } = require(`${KPL}/analysis`);
+const { blockPartsAt } = require(`${KPL}/blockParts`);
 const { optionsFromMakefile } = require(`${KPL}/buildOptions`);
 const { completionsAt } = require(`${KPL}/completion`);
 const { diagnosticsOf } = require(`${KPL}/diagnostics`);
@@ -11,6 +12,7 @@ const { definitionAt, hoverAt, outlineOf } = require(`${KPL}/features`);
 const { parameterNamesIn } = require(`${KPL}/parameterNames`);
 const { signatureAt } = require(`${KPL}/signature`);
 const { SourceText } = require("../out/parsers/shared/sourceText");
+const { classifyNames } = require(`${KPL}/semanticTokens`);
 const { SourceTokens } = require(`${KPL}/sourceTokens`);
 const { syntaxWording } = require(`${KPL}/syntaxWording`);
 const { closestName } = require("../out/parsers/shared/spelling");
@@ -1177,9 +1179,11 @@ test("a file that ends anywhere can be asked anything", () => {
       const analysis = analyze(files);
       diagnosticsOf(analysis);
       outlineOf(analysis, file);
+      classifyNames(analysis, file);
       for (let offset = 0; offset <= end; offset += 41) {
         hoverAt(analysis, file, offset);
         definitionAt(analysis, file, offset);
+        blockPartsAt(analysis, file, offset);
       }
       completionsAt(analysis, file, end);
       signatureAt(analysis, file, end);

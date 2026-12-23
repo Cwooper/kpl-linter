@@ -6,6 +6,7 @@ const { tokenize } = require("../out/parsers/blitz/assembler/lexer");
 const { OPERATIONS } = require("../out/parsers/blitz/assembler/operations");
 const { diagnosticsOf } = require("../out/parsers/blitz/diagnostics");
 const {
+  classifyNames,
   completionsAt,
   definitionAt,
   hoverAt,
@@ -826,6 +827,17 @@ test("the heading of a list is not the comment of its first line", () => {
   assert.equal(comment(each), "Prints.");
   assert.equal(comment("! Sizes:\n|A = 1\nB = 2\n"), "");
   assert.equal(comment("! In bytes\n|A = 1\nB = 2\n"), "In bytes");
+});
+
+test("labels and constants are told apart where they are used", () => {
+  const text = "x = 4\n\t.import\tf\n\t.text\nm:\tset\tz,r1\n\tcall\tf\n\tadd\tr1,x,r1\n\tjmp\tm\n";
+  const names = classifyNames(new Analysis(text)).map(
+    ({ start, end, type }) => `${text.slice(start, end)} ${type}`
+  );
+  assert.deepEqual(names, [
+    ...["x variable", "f function", "m function", "f function"],
+    ...["x variable", "m function"],
+  ]);
 });
 
 test("go to definition finds the label, the equate, or the import", () => {

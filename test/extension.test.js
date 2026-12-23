@@ -10,6 +10,7 @@ const { createStub } = require("./vscodeStub");
 const editor = createStub();
 const { activate } = require("../out/extension");
 const { applyIndentation } = require("../out/providers/indentation");
+const { LEGEND } = require("../out/providers/semanticTokens");
 const { keywords } = require("../out/parsers/kpl/compiler/lexer");
 
 const FIXTURES = path.join(__dirname, "fixtures");
@@ -707,6 +708,38 @@ test("a line break that saving adds is only missing once it did not", async () =
   await settle();
   assert.match(blitz("a.s")[0], /^Expected a line break/);
   editor.close(document);
+});
+
+test("the colors of a file follow its text and the headers it uses", async () => {
+  const provider = editor.providers["kpl semanticTokens"];
+  const { tokenTypes, tokenModifiers } = LEGEND;
+  const colorOf = (document, name) => {
+    const { data } = provider.provideDocumentSemanticTokens(document);
+    const lines = document.text.split("\n");
+    const [, , , type, modifiers] = data.find(
+      ([line, character, length]) =>
+        lines[line].slice(character, character + length) === name
+    );
+    const isSet = (_, bit) => (modifiers >> bit) & 1;
+    return [tokenTypes[type], ...tokenModifiers.filter(isSet)].join(".");
+  };
+  // With characters that are longer in bytes than in the editor.
+  const code = `-- \u00e9\u20ac\n${text("Zoo.k")}`;
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), code);
+  const header = editor.open(path.join(FIXTURES, "Zoo.h"), text("Zoo.h"));
+  assert.equal(colorOf(zoo, "MAX_ANIMALS"), "variable.readonly");
+  assert.equal(colorOf(zoo, "total"), "variable.declaration");
+  await settle();
+
+  let changes = 0;
+  provider.onDidChangeSemanticTokens(() => changes++);
+  const constant = "const\n    MAX_ANIMALS = 10";
+  editor.edit(header, header.text.replace(constant, "enum MAX_ANIMALS = 10"));
+  await settle();
+  assert.ok(changes > 0);
+  assert.equal(colorOf(zoo, "MAX_ANIMALS"), "enumMember.readonly");
+  editor.close(header);
+  editor.close(zoo);
 });
 
 test("the text of a hover is shown as it is, and can wrap", () => {

@@ -60,6 +60,24 @@ class MarkdownString {
   }
 }
 
+class EventEmitter {
+  constructor() {
+    [this.event, this.fire] = event();
+  }
+  dispose() {}
+}
+
+/** Keeps them as [line, character, length, type, modifiers]. */
+class SemanticTokensBuilder {
+  data = [];
+  push(...token) {
+    this.data.push(token);
+  }
+  build() {
+    return { data: this.data };
+  }
+}
+
 /** An enum whose members are their own names. */
 const names = new Proxy({}, { get: (_, name) => name });
 
@@ -96,6 +114,9 @@ function createStub() {
 
   const vscode = {
     ...{ Position, Range, Uri, MarkdownString },
+    ...{ EventEmitter, SemanticTokensBuilder },
+    SemanticTokensLegend: record("tokenTypes", "tokenModifiers"),
+    DocumentHighlight: record("range"),
     SnippetString: record("value"),
     RelativePattern: record("baseUri", "pattern"),
     Location: record("uri", "range"),
@@ -145,6 +166,8 @@ function createStub() {
       registerDefinitionProvider: register("definition"),
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),
+      registerDocumentHighlightProvider: register("highlights"),
+      registerDocumentSemanticTokensProvider: register("semanticTokens"),
     },
     window: { visibleTextEditors: [] },
     workspace: {

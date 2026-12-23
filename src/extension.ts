@@ -9,6 +9,7 @@ import {
   BlitzHoverProvider,
   BlitzOutlineProvider,
   BlitzSignatureProvider,
+  BlitzSemanticTokensProvider,
 } from "./providers/blitzProviders";
 import { FormattingProvider } from "./providers/formattingProvider";
 import { applyIndentation } from "./providers/indentation";
@@ -16,11 +17,14 @@ import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
 import { KplLanguageService } from "./providers/kplLanguageService";
 import {
   KplDefinitionProvider,
+  KplHighlightProvider,
   KplHoverProvider,
   KplInlayHintsProvider,
   KplOutlineProvider,
   KplSignatureProvider,
+  KplSemanticTokensProvider,
 } from "./providers/kplProviders";
+import { LEGEND } from "./providers/semanticTokens";
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
@@ -47,6 +51,15 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerDocumentSymbolProvider(
       "kpl",
       new KplOutlineProvider(kpl)
+    ),
+    vscode.languages.registerDocumentHighlightProvider(
+      "kpl",
+      new KplHighlightProvider(kpl)
+    ),
+    vscode.languages.registerDocumentSemanticTokensProvider(
+      "kpl",
+      new KplSemanticTokensProvider(kpl),
+      LEGEND
     ),
     vscode.languages.registerDocumentFormattingEditProvider(
       "kpl",
@@ -80,6 +93,11 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerDocumentSymbolProvider(
       "blitz-asm",
       new BlitzOutlineProvider(blitz)
+    ),
+    vscode.languages.registerDocumentSemanticTokensProvider(
+      "blitz-asm",
+      new BlitzSemanticTokensProvider(blitz),
+      LEGEND
     ),
     vscode.languages.registerDocumentFormattingEditProvider(
       "blitz-asm",

@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import {
+  classifyNames,
   Completion,
   completionsAt,
   definitionAt,
@@ -11,6 +12,7 @@ import {
 import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
 import { asMarkdown } from "./hoverText";
 import { toSignatureHelp } from "./signatureHelp";
+import { encodeNames } from "./semanticTokens";
 
 const COMPLETION_KINDS: Record<Completion["kind"], vscode.CompletionItemKind> =
   {
@@ -81,6 +83,20 @@ export class BlitzOutlineProvider implements vscode.DocumentSymbolProvider {
           rangeOf(document, nameSpan)
         )
     );
+  }
+}
+
+/** Nothing gets lost while typing, since a line with an error is only that. */
+export class BlitzSemanticTokensProvider
+  implements vscode.DocumentSemanticTokensProvider
+{
+  constructor(private readonly service: BlitzLanguageService) {}
+
+  provideDocumentSemanticTokens(
+    document: vscode.TextDocument
+  ): vscode.SemanticTokens | undefined {
+    const analysis = this.service.analysisOf(document);
+    return analysis && encodeNames(classifyNames(analysis), analysis.source);
   }
 }
 
