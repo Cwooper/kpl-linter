@@ -1,3 +1,6 @@
+import type { Fix } from "./fixes";
+import type { SourceText } from "./sourceText";
+
 /** What the KPL compiler and the BLITZ assembler say in the same words. */
 export const LEXICAL = {
   "Expecting closing quote in character constant":
@@ -31,9 +34,13 @@ const PLAIN_NAMES: Record<string, string> = {
   " ": "space",
 };
 
+function plainFor(char: string): string | undefined {
+  return /[^\S\ufeff]/.test(char) && char > "\x7f" ? " " : PLAIN[char];
+}
+
 /** "code" is how it is reported, for a character that cannot be shown. */
 export function illegalCharacter(char: string, code: string): string {
-  const plain = /[^\S\ufeff]/.test(char) && char > "\x7f" ? " " : PLAIN[char];
+  const plain = plainFor(char);
   return plain
     ? `Use a plain ${PLAIN_NAMES[plain]}, not ${shown(char, code)}`
     : `The character ${shown(char, code)} is not allowed here`;
@@ -41,6 +48,60 @@ export function illegalCharacter(char: string, code: string): string {
 
 export function illegalInString(char: string, code: string): string {
   return `A string cannot have the character ${shown(char, code)}`;
+}
+
+/**
+ * What to do about a character at an offset in a text, and about the others
+ * like it on the line or in the string: of two quotes, one cannot stay.  The
+ * string and the edits are in bytes.
+ */
+export function characterFixes(
+  source: SourceText,
+  offset: number,
+  string?: { readonly start: number; readonly end: number }
+): Fix[] {
+  const { text } = source;
+  const char = String.fromCodePoint(text.codePointAt(offset) ?? 0);
+  const start = string
+    ? source.offsetOf(string.start)
+    : text.lastIndexOf("\n", offset - 1) + 1;
+  const around = string
+    ? text.slice(start, source.offsetOf(string.end))
+    : /[^\n]*/.exec(text.slice(start))![0];
+  const change = (
+    title: string,
+    changed: (other: string) => string | undefined
+  ): Fix[] => {
+    let at = start;
+    const edits = Array.from(around).flatMap((other) => {
+      const by = changed(other);
+      const from = source.byteOffsetOf(at);
+      at += other.length;
+      const end = from + Buffer.byteLength(other, "utf8");
+      return by === undefined ? [] : [{ start: from, end, text: by }];
+    });
+    return [{ title, edits }];
+  };
+  const changeSame = (title: string, by: string) =>
+    change(title, (other) => (other === char ? by : undefined));
+
+  const plain = plainFor(char);
+  if (plain === "'" || plain === '"') {
+    return change("Change to plain quotes", (other) => {
+      const quote = PLAIN[other];
+      return string && quote === '"' ? '\\"' : quote === "-" ? undefined : quote;
+    });
+  } else if (plain) {
+    return changeSame(
+      plain === " " ? "Change to a plain space" : "Change to '-'",
+      plain
+    );
+  } else if (string && char === "\t") {
+    return changeSame("Change to '\\t'", "\\t");
+  }
+  return char !== "\ufeff" && /[\p{Cc}\p{Cf}]/u.test(char)
+    ? changeSame("Remove the character", "")
+    : [];
 }
 
 function shown(char: string, code: string): string {

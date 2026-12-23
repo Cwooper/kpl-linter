@@ -5,30 +5,58 @@
 export function closestName(
   name: string,
   candidates: Iterable<string>,
-  allowed = lettersOf(name) < 2 ? 0 : Math.max(1, Math.floor(name.length / 3))
+  allowed?: number
 ): string | undefined {
-  let best: string | undefined;
+  return closestNames(name, candidates, allowed)[0];
+}
+
+/** All that are as close as the closest one. */
+export function closestNames(
+  name: string,
+  candidates: Iterable<string>,
+  allowed = lettersOf(name) < 2 ? 0 : Math.max(1, Math.floor(name.length / 3))
+): string[] {
+  let best: string[] = [];
   let bestDistance = allowed + 1;
   for (const candidate of candidates) {
     if (candidate === name) {
       continue;
     }
     if (candidate.toLowerCase() === name.toLowerCase()) {
-      return candidate;
+      return [candidate];
     }
     if (
-      Math.abs(candidate.length - name.length) >= bestDistance ||
+      Math.abs(candidate.length - name.length) > bestDistance ||
       areNumbered(name, candidate)
     ) {
       continue;
     }
     const distance = editDistance(name, candidate);
     if (distance < bestDistance) {
-      best = candidate;
+      best = [candidate];
       bestDistance = distance;
+    } else if (best.length && distance === bestDistance) {
+      best.push(candidate);
     }
   }
   return best;
+}
+
+/** Whether a close name can take the place of another one without asking. */
+export function isSurelyMeant(name: string, meant: string): boolean {
+  const digits = (text: string) => text.replace(/\D/g, "");
+  return (
+    name.toLowerCase() === meant.toLowerCase() ||
+    (digits(name) === digits(meant) &&
+      editDistance(name, meant) <= Math.max(1, Math.floor(name.length / 5)))
+  );
+}
+
+const ALIKE = [/^[,;:.=]$/, /^[([{<]$/, /^[)\]}>]$/];
+
+/** Whether one character is easily written for another, as "(" for "[". */
+export function areAlike(a: string, b: string): boolean {
+  return ALIKE.some((some) => some.test(a) && some.test(b));
 }
 
 function lettersOf(name: string): number {
