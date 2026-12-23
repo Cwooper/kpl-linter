@@ -1,6 +1,7 @@
 import { closestNames, isSurelyMeant } from "../shared/spelling";
 import type { Analysis } from "./analysis";
 import {
+  addAfter,
   change,
   KplFix,
   notKplFixes,
@@ -200,8 +201,17 @@ const isBuiltIn = (m: Mistake) =>
 const typeArguments = (what: string) =>
   `This has a different number of types in '[...]' than ${what}`;
 
-function noMember(m: Mistake): string {
+function noMember(m: Mistake): string | Wording {
   let owner = ownerOf(nodeAt(m.token, Op.FIELD_ACCESS, m.state), m.state);
+  const isMethod = membersOf(owner).some(
+    ({ name, node }) => name === m.name && node.op === Op.METHOD_PROTO
+  );
+  if (isMethod) {
+    return m.fixed(
+      `'${m.name}' is a method; to call it, write '${m.name} (...)'`,
+      (source, i) => [addAfter(source, i, " ()")]
+    );
+  }
   while (owner?.op === Op.PTR_TYPE) {
     owner = (owner as PtrType).baseType;
   }
@@ -325,7 +335,12 @@ const ERRORS: Record<
     `'${m.name}' is not defined`,
   "This type name is undefined": (m) => `There is no type '${m.name}'`,
   "There is no function with this name (nor is there a variable with this name known at this point)":
-    (m) => `There is no function '${m.name}'`,
+    (m) => {
+      const other = notKpl(m.name, operatorNames(m.state));
+      return other
+        ? m.fixed(other, notKplFixes) // Such as "(a) or (b)".
+        : `There is no function '${m.name}'`;
+    },
   "In field access 'record.field', this field is not in this record": noMember,
   "In field access 'ObjectExpr.field', this field is not in this class":
     noMember,

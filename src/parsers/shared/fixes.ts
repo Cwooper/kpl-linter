@@ -9,6 +9,13 @@ export interface Fix<E extends Edit = Edit> {
   readonly edits: readonly E[];
   /** It may not be what was meant, so nobody should make it without a look. */
   readonly isGuess?: boolean;
+  /** Only worth a try if none of the fixes before it helps. */
+  readonly isFallback?: boolean;
+  /**
+   * It is for a habit from another language, such as a ";" at the end of a line.
+   * If another fix only works with it, that takes it along.
+   */
+  readonly isForHabit?: boolean;
 }
 
 /** An error or warning, for comparing a program with a changed one. */
@@ -50,6 +57,9 @@ export function workingFixes<E extends Edit>(
 ): Fix<E>[] {
   const fixes = new Map<string, Fix<E>>();
   for (const fix of finding.fixes) {
+    if (fix.isFallback && fixes.size) {
+      continue;
+    }
     const tried = tryFix(fix, [finding], program);
     if (tried) {
       fixes.set(JSON.stringify(tried.edits), tried);
@@ -69,7 +79,9 @@ export function fixForAll<E extends Edit>(
     : program.findings.flatMap((finding) => {
         const [fix, ...others] = finding.fixes;
         const isSame = finding.file === file && fix?.title === title;
-        return isSame && !others.length ? [{ finding, fix }] : [];
+        return isSame && others.every((other) => other.isFallback)
+          ? [{ finding, fix }]
+          : [];
       });
   const edits = unique(same.flatMap(({ fix }) => fix.edits));
   if (same.length < 2 || edits.length === same[0].fix.edits.length) {
@@ -124,12 +136,15 @@ function tryFix<E extends Edit>(
     if (!added) {
       return { ...fix, edits };
     }
-    // The parser may only get to the next mistake once the first is gone.
+    // The parser may only get to the next mistake once the first is gone, or
+    // miss an end because of one before it.
     const same =
       added.fixes.find(({ title }) => title === fix.title) ??
-      (targets.some(({ what }) => what === added.what)
-        ? added.fixes[0]
-        : undefined);
+      after.findings
+        .filter((f) => f.file === added.file && f.start <= added.start)
+        .sort((a, b) => b.start - a.start)
+        .flatMap((f) => f.fixes)
+        .find(({ isForHabit }) => isForHabit);
     const more = same?.edits.map((edit) => textOf(fileOf(edit)).original(edit));
     if (!more?.length || more.includes(undefined)) {
       return undefined;

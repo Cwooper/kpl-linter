@@ -52,9 +52,9 @@ export function isSurelyMeant(name: string, meant: string): boolean {
   );
 }
 
-const ALIKE = [/^[,;:.=]$/, /^[([{<]$/, /^[)\]}>]$/];
+const ALIKE = [/^([,;:.=]|==)$/, /^[([{<]$/, /^[)\]}>]$/];
 
-/** Whether one character is easily written for another, as "(" for "[". */
+/** Whether one sign is easily written for another, such as "(" for "[". */
 export function areAlike(a: string, b: string): boolean {
   return ALIKE.some((some) => some.test(a) && some.test(b));
 }

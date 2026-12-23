@@ -226,7 +226,8 @@ function characterHint(char: string, p: Place): Hint | undefined {
     case ";":
       if (/^\s*(!|$)/.test(rest)) {
         const remove = change(report, "", "Remove ';'");
-        return hinted("Lines do not end with ';'", remove);
+        const fix = { ...remove, isForHabit: true };
+        return hinted("Lines do not end with ';'", fix);
       } else if (!isCorrect(rest.split(";")[0])) {
         return comment;
       }

@@ -83,7 +83,7 @@ export function lexicalFixes(
         : [];
     }
     case "At least one digit is required after decimal point": {
-      const [number] = /^\d+\./.exec(line) ?? [];
+      const [number] = /^\d+\.(?![A-Za-z_])/.exec(line) ?? [];
       return number ? [change(number.length, `${number}0`)] : [];
     }
     case "End-of-file encountered within a -- comment":

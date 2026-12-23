@@ -4,6 +4,7 @@ import {
   addAfter,
   addBefore,
   addBelow,
+  braceFixes,
   change,
   changeText,
   declarationAt,
@@ -16,6 +17,7 @@ import {
   notKplFixes,
   remove,
   secondVar,
+  textBetween,
 } from "./changes";
 import { Token } from "./compiler/lexer";
 import { inFirstExpr, inFirstType } from "./compiler/parser";
@@ -109,6 +111,9 @@ class Place {
   /** The "//" that the token is behind, which is a comment in C. */
   get slashes(): number | undefined {
     const { source, i } = this;
+    if (this.before === "//") {
+      return i - 1; // The comment has no text.
+    }
     for (let n = source.lineStart(i); n <= i; n++) {
       if (source.textAt(n) === "//") {
         return n;
@@ -226,9 +231,10 @@ function typeBeforeName(p: Place, isStatement = false): Wording | undefined {
   const declaration = { names: after, type: text, from: i, to: i + 1 };
   return {
     message: `Write the name before its type, as in '${after}: ${text}'`,
-    fixes: isStatement
+    fixes: (isStatement
       ? declareFixes(source, declaration)
-      : [change(source, i, i + 1, `${after}: ${text}`)],
+      : [change(source, i, i + 1, `${after}: ${text}`)]
+    ).map((fix) => ({ ...fix, isForHabit: true })),
   };
 }
 
@@ -241,7 +247,7 @@ const AFTER_VAR =
   "A variable must be declared after 'var', before the first statement";
 const noSemicolon = ({ source, i }: Place): Wording => ({
   message: "Lines do not end with ';' in KPL",
-  fixes: [remove(source, i, i)],
+  fixes: [{ ...remove(source, i, i), isForHabit: true }],
 });
 const NO_INCREMENT = "KPL has no '++'; write 'x = x + 1'";
 
@@ -257,9 +263,16 @@ const expectedColon =
   (what: string) =>
   (p: Place): Wording => {
     const { source, i } = p;
-    const name = source.type(i - 1) === Op.ID ? p.before : "x";
+    const hasName = source.type(i - 1) === Op.ID;
+    const name = hasName ? p.before : "x";
     if (p.isType(i)) {
-      return colonBetween(name, p, i);
+      const swapped = hasName ? undefined : typeBeforeName(p);
+      return swapped ?? colonBetween(name, p, i);
+    } else if (hasName && p.type === Op.ID && p.isSameLine(i)) {
+      return {
+        message: expectedAfter(p, "',' or ':'"),
+        fixes: expectedFixes(source, i, [","]),
+      };
     }
     const isOther = areAlike(p.text, ":") && p.isType(i + 1);
     return {
@@ -320,7 +333,12 @@ function unmatched(p: Place, opener: string): string {
  * after it, as at the "of" in "arrya of int".
  */
 function misspelled({ i, source, context }: Place): Wording | undefined {
-  for (const near of new Set([i, i - 1, source.lineStart(i)])) {
+  const starts = [i, i - 1].map((n) => source.lineStart(n));
+  for (const near of new Set([i, i - 1, ...starts])) {
+    const foreign = notKpl(source.textAt(near), context.operators);
+    if (foreign && source.type(near) === Op.ID) {
+      return { message: foreign, fixes: notKplFixes(source, near) };
+    }
     const meant = misspelledKeyword(source, near, context.isFirst);
     if (meant) {
       const { keyword, last } = meant;
@@ -376,23 +394,32 @@ function inBody(p: Place): string | Wording {
       return unmatched(p, "[");
     case "{":
     case "}":
-      return `KPL does not use '${p.text}' around statements`;
+      return {
+        message: `KPL does not use '${p.text}' around statements`,
+        fixes: p.text === "{" ? braceFixes(p.source, p.i) : [],
+      };
     case "var":
       return {
         message: "'var' can only come once, before the first statement",
         fixes: secondVar(p.source, p.i),
       };
   }
-  if (p.isType(p.i) && p.before === ")" && isHeading(p)) {
-    return {
-      message: `Missing 'returns' before the result type, as in 'returns ${p.text}'`,
-      fixes: [addBefore(p.source, p.i, "returns ")],
-    };
+  if (isHeading(p) && isResult(p)) {
+    return missingReturns(p);
   } else if (innermost?.token.type === Op.SWITCH && isInStatement(p)) {
     return "A statement in a 'switch' must come after a 'case'";
   }
   return typeBeforeName(p, true) ?? notExpected(p);
 }
+
+/** Whether a type is where the result of a function goes. */
+const isResult = (p: Place) =>
+  p.isType(p.i) && p.before === ")" && p.isSameLine(p.i);
+
+const missingReturns = ({ source, i, text }: Place): Wording => ({
+  message: `Missing 'returns' before the result type, as in 'returns ${text}'`,
+  fixes: [addBefore(source, i, "returns ")],
+});
 
 /** Whether the line starts a function or method. */
 const isHeading = (p: Place) =>
@@ -467,6 +494,7 @@ const NOT_KPL = new Map([
   ["or", "Use '||', not 'or'"],
   ["then", "KPL has no 'then'; leave it out"],
   ["elif", "Use 'elseIf', not 'elif'"],
+  ["elsif", "Use 'elseIf', not 'elsif'"],
   ["//", "A comment starts with '--', not '//'"],
   ["++", NO_INCREMENT],
   ...["+=", "-=", "*=", "/="].map(
@@ -507,10 +535,7 @@ function notAStatement(p: Place): string | Wording {
       return variableHere(p, p.i);
     }
   }
-  const other =
-    p.text === "=="
-      ? p.changeTo("Use '=' to assign a value; '==' compares", "=")
-      : notKplAt(p, p.i);
+  const other = p.text === "==" ? assign(p, p.i) : notKplAt(p, p.i);
   if (other) {
     return other;
   } else if (p.type === Op.ID && context.functions.has(p.text)) {
@@ -519,7 +544,31 @@ function notAStatement(p: Place): string | Wording {
       fixes: [addAfter(source, p.i, " ()")],
     };
   }
-  return "This is not a statement by itself";
+  // Such as "x.init", with nothing after it.
+  const last = source.lineEnd(p.i);
+  const line = textBetween(source, source.lineStart(p.i), last);
+  const isMember = /^(\w+\.)+\w+$/.test(line);
+  return {
+    message: "This is not a statement by itself",
+    fixes: isMember ? [addAfter(source, last, " ()")] : [],
+  };
+}
+
+/** At a "==" where a value is assigned. */
+const assign = ({ source }: Place, i: number): Wording => ({
+  message: "Use '=' to assign a value; '==' compares",
+  fixes: [change(source, i, i, "=")],
+});
+
+/** At what the parser takes for the end of "for i == 1". */
+function expectedEqual(p: Place): Wording {
+  const { source, i } = p;
+  for (let n = i - 1; n > source.lineStart(i); n--) {
+    if (source.textAt(n) === "==") {
+      return assign(p, n);
+    }
+  }
+  return expectedText(["="], "for i = 1 to 10")(p);
 }
 
 /** At a token between the declarations of a code file. */
@@ -576,7 +625,9 @@ function inHeaderFile(p: Place): string | Wording {
   }
   return (
     misplacedDeclaration(p) ??
-    (p.type === Op.ID && p.after === "("
+    (isResult(p)
+      ? missingReturns(p)
+      : p.type === Op.ID && p.after === "("
       ? listedAfter("functions", "Functions")(p)
       : isInStatement(p) && !p.isSameLine(p.i)
       ? "Statements do not belong in a header file"
@@ -598,8 +649,20 @@ const listedAfter =
 function misplacedDeclaration(p: Place): Wording | undefined {
   if (p.text === ";") {
     return noSemicolon(p);
+  } else if (p.text === "==") {
+    return assign(p, p.i);
   } else if (p.type !== Op.ID) {
-    return undefined;
+    const swapped = p.isSameLine(p.i) ? undefined : typeBeforeName(p);
+    const text = `var ${p.after}: ${p.text}`;
+    return (
+      swapped && {
+        ...swapped,
+        fixes: [
+          ...swapped.fixes!,
+          { ...change(p.source, p.i, p.i + 1, text), isFallback: true },
+        ],
+      }
+    );
   } else if (p.line === Op.ENUM && p.isSameLine(p.i)) {
     return expectedText([","])(p);
   }
@@ -667,7 +730,8 @@ const inClass =
     const cl = p.source.innermostBlock(p.i);
     return p.text === ";"
       ? noSemicolon(p)
-      : outOfOrder(p) ?? {
+      : outOfOrder(p) ??
+          typeBeforeName(p) ?? {
           message: expected(what)(p),
           fixes: p.isDeclaration
             ? listedAfter("fields", "Fields")(p).fixes
@@ -686,6 +750,8 @@ const inMethodList =
     const [open] = p.source.openBlocks(p.i).slice(-1);
     if (p.text === ";") {
       return noSemicolon(p);
+    } else if (isResult(p)) {
+      return missingReturns(p);
     } else if (p.type === Op.ID && p.isSameLine(p.i)) {
       return notExpected(p);
     } else if (p.type === Op.ID && !["(", ":"].includes(p.after)) {
@@ -728,10 +794,12 @@ function inParameters(p: Place): string | Wording {
       typeBeforeName(p) ?? `This parameter needs a name, as in 'x: ${p.text}'`
     );
   }
-  return expectedAfter(
-    p,
-    p.before === "," ? "a parameter" : "a parameter or ')'"
-  );
+  return p.before === ","
+    ? expectedAfter(p, "a parameter")
+    : {
+        message: expectedAfter(p, "a parameter or ')'"),
+        fixes: expectedFixes(p.source, p.i, [")"]),
+      };
 }
 
 /** After a value in a list. */
@@ -758,9 +826,12 @@ const oneParameter =
 const parameterInParentheses = expected("'('", "at: (i: int)");
 const recordEnd = (p: Place): string | Wording => {
   const record = p.source.innermostBlock(p.i);
-  return p.isKeywordAsName
-    ? isKeyword(p)
-    : {
+  if (p.isKeywordAsName) {
+    return isKeyword(p);
+  }
+  return p.text === ";"
+    ? noSemicolon(p)
+    : typeBeforeName(p) ?? {
         message: expected("a field or 'endRecord'")(p),
         fixes: record ? endFixes(p.source, p.i, record) : [],
       };
@@ -815,10 +886,7 @@ const SYNTAX: Record<
   "Expecting a boolean expression after 'while'": expectedValue("a condition"),
   "Expecting a boolean expression after 'until'": expectedValue("a condition"),
   "Expecting an L-Value after 'for'": expectedValue("a variable"),
-  "Expecting '=' in 'for lvalue = Expr to Expr...'": expectedText(
-    ["="],
-    "for i = 1 to 10"
-  ),
+  "Expecting '=' in 'for lvalue = Expr to Expr...'": expectedEqual,
   "Expecting Expr1 in 'for lvalue = Expr1 to Expr2...": expectedValue(),
   "Expecting 'to' in 'for lvalue = Expr to Expr...'": expectedText(
     ["to"],
@@ -854,7 +922,12 @@ const SYNTAX: Record<
   "Expecting an expression after '('": expectedValue(),
   "Expecting ')'": (p) =>
     p.text === "=" && p.isInCondition ? compare(p) : expectedText([")"])(p),
-  "Expecting an argument or ')' here": expectedValue("')' or an argument"),
+  "Expecting an argument or ')' here": (p) => {
+    const wording = expectedValue("')' or an argument")(p);
+    const isMissing = typeof wording === "string" && p.before === "(";
+    const fixes = isMissing ? expectedFixes(p.source, p.i, [")"]) : [];
+    return isMissing ? { message: wording, fixes } : wording;
+  },
   "Expecting the next argument after comma": expectedValue("an argument"),
   "Expecting ',' or ')' in ArgList": inList(")"),
   "Expecting first argument expression after ':'": argumentOrVariable,
@@ -1068,13 +1141,16 @@ const SYNTAX: Record<
     message:
       "Leave out the names of the parameters, as in 'ptr to function (int)'",
     fixes: [
-      changeText(
-        source,
-        source.tokens[i - 1].start,
-        source.tokens[i + 1]?.start ?? source.tokens[i].end,
-        "",
-        `Remove '${source.textAt(i - 1)}:'`
-      ),
+      {
+        ...changeText(
+          source,
+          source.tokens[i - 1].start,
+          source.tokens[i + 1]?.start ?? source.tokens[i].end,
+          "",
+          `Remove '${source.textAt(i - 1)}:'`
+        ),
+        isForHabit: true,
+      },
     ],
   }),
   "Expecting next type in parameterized type 'ID[Type,Type,...]'": expectedType,
@@ -1153,10 +1229,12 @@ export function syntaxWording(report: Report, context: SyntaxContext): Wording {
     return { message: wording };
   }
   const place = new Place(context.source.indexOf(report.token), context);
+  const start = context.source.lineStart(place.i);
+  const isElseIf = /^els?if$/.test(context.source.textAt(start));
+  const foreign = place.slashes ?? (isElseIf ? start : undefined);
   const result =
-    (place.slashes === undefined
-      ? misspelled(place)
-      : notKplAt(place, place.slashes)) ?? wording(place);
+    (foreign === undefined ? misspelled(place) : notKplAt(place, foreign)) ??
+    wording(place);
   return typeof result === "string" ? { message: result } : result;
 }
 
@@ -1167,7 +1245,9 @@ const before = ({ i, context }: Place) => new Place(i - 1, context);
 function startFixes({ source, i }: Place, word: string, end: string): KplFix[] {
   const name = source.file.replace(/\.\w+$/, "");
   const start = `${word} ${name}`;
-  if ([Op.HEADER, Op.CODE].includes(source.type(i))) {
+  if (source.textAt(i) === name) {
+    return [change(source, i, i, start)];
+  } else if ([Op.HEADER, Op.CODE].includes(source.type(i))) {
     const last = source.type(i + 1) === Op.ID ? i + 1 : i;
     return [change(source, i, last, start)];
   }
@@ -1179,6 +1259,7 @@ function startFixes({ source, i }: Place, word: string, end: string): KplFix[] {
     {
       title: `Add '${start}' and '${end}'`,
       edits: [...added, ...addAtEnd(source, end).edits],
+      isFallback: true,
     },
   ];
 }

@@ -242,6 +242,35 @@ export function endFixes(
   });
 }
 
+/** At a "{" around the statements of a block, as in C. */
+export function braceFixes(source: SourceTokens, i: number): KplFix[] {
+  const closer = source.innermostBlock(i)?.closer;
+  const edits: FileEdit[] = [];
+  let open = i;
+  for (;;) {
+    const close = closerOf(source, open);
+    if (!closer || closer === "until" || close === undefined) {
+      return [];
+    }
+    edits.push(...remove(source, open, open).edits);
+    const type = source.type(close + 1);
+    if (type !== Op.ELSE && type !== Op.ELSE_IF) {
+      edits.push(...change(source, close, close, closer).edits);
+      return [{ title: `Change '{' and '}' to '${closer}'`, edits, isForHabit: true }];
+    }
+    edits.push(...remove(source, close, close).edits);
+    let at = close + 2;
+    if (source.type(at) === Op.IF) {
+      edits.push(...change(source, close + 1, at, "elseIf").edits);
+      at++;
+    }
+    open = source.textAt(at) === "(" ? (closerOf(source, at) ?? at) + 1 : at;
+    if (source.textAt(open) !== "{") {
+      return [];
+    }
+  }
+}
+
 // ------------------------------------------------------------- Declarations
 
 export interface Declaration {
@@ -423,6 +452,7 @@ const HERE = new Map([
   ["and", "&&"],
   ["or", "||"],
   ["elif", "elseIf"],
+  ["elsif", "elseIf"],
 ]);
 
 /** All in the file: the parser takes most for operators, and says nothing. */
@@ -461,26 +491,37 @@ const KEYWORDS_BEFORE = new Set([Op.IF, Op.ELSE_IF, Op.WHILE, Op.UNTIL]);
 /** Between the parts of a type or of a "for" loop. */
 const LINKS = new Set([Op.TO, Op.OF, Op.BY, Op.UNTIL]);
 
-/**
- * Whether it is not certain what a missing ")" or "]" would be around.
- * Undefined if it cannot be put before this token.
- */
-function isUnclear(source: SourceTokens, i: number): boolean | undefined {
+/** Adds the ")" or "]" that is missing before a token. */
+function closeFixes(source: SourceTokens, i: number, text: string): KplFix[] {
   let depth = 0;
   let hasOperator = false;
-  for (let at = i - 1; at >= 0; at--) {
-    const text = source.textAt(at);
-    if (/^[)\]}]$/.test(text)) {
+  let open = i - 1;
+  for (; open >= 0; open--) {
+    const other = source.textAt(open);
+    if (/^[)\]}]$/.test(other)) {
       depth++;
-    } else if (/^[([{]$/.test(text) && --depth < 0) {
-      const isLater = source.lineStart(at) !== source.lineStart(i - 1);
-      return isLater && source.type(at - 1) === Op.FOR
-        ? undefined
-        : hasOperator && !KEYWORDS_BEFORE.has(source.type(at - 1));
+    } else if (/^[([{]$/.test(other) && --depth < 0) {
+      break;
     }
-    hasOperator ||= source.type(at) === Op.OPERATOR;
+    hasOperator ||= source.type(open) === Op.OPERATOR;
   }
-  return undefined;
+  if (CLOSERS[source.textAt(open)] !== text) {
+    return [];
+  }
+  const add = (at: number): KplFix => ({
+    ...addAfter(source, at, text),
+    // It may be around less.
+    isGuess: hasOperator && !KEYWORDS_BEFORE.has(source.type(open - 1)),
+  });
+  const lineEnd = Math.min(source.lineEnd(open), i - 1);
+  if (lineEnd === i - 1) {
+    return [add(lineEnd)];
+  }
+  const line = source.text.slice(0, source.tokens[open].start).split("\n").length;
+  return [
+    { ...add(lineEnd), title: `Add '${text}' at the end of line ${line}` },
+    ...(source.type(open - 1) === Op.FOR ? [] : [{ ...add(i - 1), isFallback: true }]),
+  ];
 }
 
 /** With a word or a sign that is missing before a token, or in its place. */
@@ -499,14 +540,12 @@ export function expectedFixes(
     const isSpaced = /^([a-z]+|=|\()$/i.test(text);
     const isAtOnce = source.tokens[i - 1].end === source.tokens[i]?.start;
     const spaced = `${isSpaced ? " " : ""}${text}${isAtOnce ? " " : ""}`;
-    const isGuess = /^[)\]]$/.test(text) && isUnclear(source, i);
-    if (isGuess === undefined) {
-      return [];
+    if (/^[)\]]$/.test(text)) {
+      return closeFixes(source, i, text);
     }
-    const add = { ...addAfter(source, i - 1, spaced), isGuess };
     // One is easily written for another, as in "ptr of int".
     return /^\w+$/.test(text) && LINKS.has(source.type(i))
       ? [change(source, i, i, text)]
-      : [add];
+      : [addAfter(source, i - 1, spaced)];
   });
 }
