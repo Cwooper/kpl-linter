@@ -34,6 +34,7 @@ import {
 } from "./providers/quickFixProviders";
 import { LEGEND } from "./providers/semanticTokens";
 import { ErrorLinkProvider } from "./providers/terminalLinks";
+import { WorkspaceSymbolProvider } from "./providers/workspaceSymbols";
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
@@ -139,7 +140,10 @@ export function activate(context: vscode.ExtensionContext) {
     { language: "blitz-asm", scheme: "untitled" },
   ];
   const names = new NameProvider(kpl);
+  const symbols = new WorkspaceSymbolProvider();
   context.subscriptions.push(
+    symbols,
+    vscode.languages.registerWorkspaceSymbolProvider(symbols),
     vscode.languages.registerReferenceProvider(both, names),
     vscode.languages.registerRenameProvider(both, names),
     vscode.languages.registerImplementationProvider(both, names)

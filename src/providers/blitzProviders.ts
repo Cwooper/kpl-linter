@@ -31,7 +31,7 @@ const COMPLETION_KINDS: Record<Completion["kind"], vscode.CompletionItemKind> =
     constant: vscode.CompletionItemKind.Constant,
   };
 
-const SYMBOL_KINDS: Record<OutlineItem["kind"], vscode.SymbolKind> = {
+export const ASSEMBLY_SYMBOL_KINDS: Record<OutlineItem["kind"], vscode.SymbolKind> = {
   code: vscode.SymbolKind.Function,
   data: vscode.SymbolKind.Variable,
   constant: vscode.SymbolKind.Constant,
@@ -99,7 +99,7 @@ export class BlitzOutlineProvider implements vscode.DocumentSymbolProvider {
         new vscode.DocumentSymbol(
           name,
           detail,
-          SYMBOL_KINDS[kind],
+          ASSEMBLY_SYMBOL_KINDS[kind],
           rangeOf(document, span),
           rangeOf(document, nameSpan)
         )

@@ -20,7 +20,7 @@ import { toSignatureHelp } from "./signatureHelp";
 import { ClassifiedTokens, classifyNames } from "../parsers/kpl/semanticTokens";
 import { encodeNames } from "./semanticTokens";
 
-const SYMBOL_KINDS = new Map<Op, vscode.SymbolKind>([
+export const KPL_SYMBOL_KINDS = new Map<Op, vscode.SymbolKind>([
   [Op.CLASS_DEF, vscode.SymbolKind.Class],
   [Op.BEHAVIOR, vscode.SymbolKind.Class],
   [Op.INTERFACE, vscode.SymbolKind.Interface],
@@ -106,7 +106,7 @@ export class KplOutlineProvider implements vscode.DocumentSymbolProvider {
       const symbol = new vscode.DocumentSymbol(
         item.name || "(unnamed)",
         item.detail,
-        SYMBOL_KINDS.get(item.op) ?? vscode.SymbolKind.Variable,
+        KPL_SYMBOL_KINDS.get(item.op) ?? vscode.SymbolKind.Variable,
         new vscode.Range(
           document.positionAt(item.start),
           document.positionAt(item.end)
