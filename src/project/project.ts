@@ -83,7 +83,7 @@ export class Project {
     this.own = /\.[kh]$/.test(file)
       ? this.load(withoutExtension(file))
       : undefined;
-    this.directories = this.findDirectories(path.dirname(file));
+    this.directories = connectedDirectories(files, [path.dirname(file)]);
   }
 
   /** Also those that no other one uses. */
@@ -185,43 +185,49 @@ export class Project {
       .filter(isPackage)
       .map((name) => withoutExtension(path.join(directory, name)));
   }
+}
 
-  private findDirectories(start: string): Set<string> {
-    const { files } = this;
-    /** The directories that each one's packages are compiled with. */
-    const used = new Map<string, string[]>();
-    const usedBy = (directory: string) => {
-      let found = used.get(directory);
-      if (!found) {
-        const prefixes = files
-          .list(directory)
-          .filter((name) => /\.[kh]$/.test(name))
-          .map((name) => withoutExtension(name))
-          .map((name) => files.buildOptions(directory, name).searchPrefix)
-          .filter((prefix) => prefix !== undefined)
-          .map((prefix) => path.dirname(path.resolve(directory, `${prefix}x`)));
-        found = [...new Set(prefixes)];
-        used.set(directory, found);
+/** These directories, and the others that the makefiles connect with them. */
+export function connectedDirectories(
+  files: ProjectFiles,
+  starts: Iterable<string>
+): Set<string> {
+  /** The directories that each one's packages are compiled with. */
+  const used = new Map<string, string[]>();
+  const usedBy = (directory: string) => {
+    let found = used.get(directory);
+    if (!found) {
+      // A quick look first: there can be hundreds of makefiles.
+      const mayHavePrefix = MAKEFILES.some((name) =>
+        /-d\s/.test(files.read(path.join(directory, name)) ?? "")
+      );
+      const prefixes = (mayHavePrefix ? files.list(directory) : [])
+        .filter((name) => /\.[kh]$/.test(name))
+        .map((name) => withoutExtension(name))
+        .map((name) => files.buildOptions(directory, name).searchPrefix)
+        .filter((prefix) => prefix !== undefined)
+        .map((prefix) => path.dirname(path.resolve(directory, `${prefix}x`)));
+      found = [...new Set(prefixes)];
+      used.set(directory, found);
+    }
+    return found;
+  };
+  const connected = new Set(starts);
+  let size: number;
+  do {
+    ({ size } = connected);
+    for (const directory of new Set([
+      ...connected,
+      ...files.otherDirectories,
+    ])) {
+      if (connected.has(directory)) {
+        usedBy(directory).forEach((d) => connected.add(d));
+      } else if (usedBy(directory).some((d) => connected.has(d))) {
+        connected.add(directory);
       }
-      return found;
-    };
-    const connected = new Set([start]);
-    let size: number;
-    do {
-      ({ size } = connected);
-      for (const directory of new Set([
-        ...connected,
-        ...files.otherDirectories,
-      ])) {
-        if (connected.has(directory)) {
-          usedBy(directory).forEach((d) => connected.add(d));
-        } else if (usedBy(directory).some((d) => connected.has(d))) {
-          connected.add(directory);
-        }
-      }
-    } while (connected.size > size);
-    return connected;
-  }
+    }
+  } while (connected.size > size);
+  return connected;
 }
 
 export function withoutExtension(file: string): string {
