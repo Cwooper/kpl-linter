@@ -1,0 +1,206 @@
++           7            0            (-7)        40           0x7fffffff         0x80000000         text               data               zeros             ext              undef
+7           14           7            0           47           -2147483642        -2147483641        .text+19           .data+15           .bss+7            ext+7            [1]
+0           7            0            -7          40           2147483647         -2147483648        .text+12           .data+8            .bss+0            ext+0            [1]
+(-7)        0            -7           -14         33           2147483640         2147483641         .text+5            .data+1            .bss+-7           ext+-7           [1]
+40          47           40           33          80           -2147483609        -2147483608        .text+52           .data+48           .bss+40           ext+40           [1]
+0x7fffffff  -2147483642  2147483647   2147483640  -2147483609  -2                 -1                 .text+-2147483637  .data+-2147483641  .bss+2147483647   ext+2147483647   [1]
+0x80000000  -2147483641  -2147483648  2147483641  -2147483608  -1                 0                  .text+-2147483636  .data+-2147483640  .bss+-2147483648  ext+-2147483648  [1]
+text        .text+19     .text+12     .text+5     .text+52     .text+-2147483637  .text+-2147483636  [2]                [2]                [2]               [2]              [1]
+data        .data+15     .data+8      .data+1     .data+48     .data+-2147483641  .data+-2147483640  [2]                [2]                [2]               [2]              [1]
+zeros       .bss+7       .bss+0       .bss+-7     .bss+40      .bss+2147483647    .bss+-2147483648   [2]                [2]                [2]               [2]              [1]
+ext         ext+7        ext+0        ext+-7      ext+40       ext+2147483647     ext+-2147483648    [2]                [2]                [2]               [2]              [1]
+undef       [1]          [1]          [1]         [1]          [1]                [1]                [1]                [1]                [1]               [1]              [3]
+  [1] Undefined symbol: undef
+  [2] Both operands to binary + may not be relative
+  [3] Undefined symbol: undef / Undefined symbol: undef
+
+-           7           0            (-7)         40          0x7fffffff         0x80000000         text  data  zeros  ext  undef
+7           0           7            14           -33         -2147483640        -2147483641        [1]   [1]   [1]    [1]  [2]
+0           -7          0            7            -40         -2147483647        -2147483648        [1]   [1]   [1]    [1]  [2]
+(-7)        -14         -7           0            -47         2147483642         2147483641         [1]   [1]   [1]    [1]  [2]
+40          33          40           47           0           -2147483607        -2147483608        [1]   [1]   [1]    [1]  [2]
+0x7fffffff  2147483640  2147483647   -2147483642  2147483607  0                  -1                 [1]   [1]   [1]    [1]  [2]
+0x80000000  2147483641  -2147483648  -2147483641  2147483608  1                  0                  [1]   [1]   [1]    [1]  [2]
+text        .text+5     .text+12     .text+19     .text+-28   .text+-2147483635  .text+-2147483636  0     [1]   [1]    [1]  [2]
+data        .data+1     .data+8      .data+15     .data+-32   .data+-2147483639  .data+-2147483640  [1]   0     [1]    [1]  [2]
+zeros       .bss+-7     .bss+0       .bss+7       .bss+-40    .bss+-2147483647   .bss+-2147483648   [1]   [1]   0      [1]  [2]
+ext         ext+-7      ext+0        ext+7        ext+-40     ext+-2147483647    ext+-2147483648    [1]   [1]   [1]    0    [2]
+undef       [2]         [2]          [2]          [2]         [2]                [2]                [2]   [2]   [2]    [2]  [3]
+  [1] Operands to binary - are relative to different symbols
+  [2] Undefined symbol: undef
+  [3] Undefined symbol: undef / Undefined symbol: undef
+
+*           7            0    (-7)         40    0x7fffffff   0x80000000   text  data  zeros  ext  undef
+7           49           0    -49          280   2147483641   -2147483648  [1]   [1]   [1]    [1]  [2]
+0           0            0    0            0     0            0            [1]   [1]   [1]    [1]  [2]
+(-7)        -49          0    49           -280  -2147483641  -2147483648  [1]   [1]   [1]    [1]  [2]
+40          280          0    -280         1600  -40          0            [1]   [1]   [1]    [1]  [2]
+0x7fffffff  2147483641   0    -2147483641  -40   1            -2147483648  [1]   [1]   [1]    [1]  [2]
+0x80000000  -2147483648  0    -2147483648  0     -2147483648  0            [1]   [1]   [1]    [1]  [2]
+text        [1]          [1]  [1]          [1]   [1]          [1]          [3]   [3]   [3]    [3]  [4]
+data        [1]          [1]  [1]          [1]   [1]          [1]          [3]   [3]   [3]    [3]  [4]
+zeros       [1]          [1]  [1]          [1]   [1]          [1]          [3]   [3]   [3]    [3]  [4]
+ext         [1]          [1]  [1]          [1]   [1]          [1]          [3]   [3]   [3]    [3]  [4]
+undef       [2]          [2]  [2]          [2]   [2]          [2]          [4]   [4]   [4]    [4]  [5]
+  [1] The * operator requires operands to be absolute values
+  [2] Undefined symbol: undef
+  [3] The * operator requires operands to be absolute values / The * operator requires operands to be absolute values
+  [4] Undefined symbol: undef / The * operator requires operands to be absolute values
+  [5] Undefined symbol: undef / Undefined symbol: undef
+
+/           7          0    (-7)  40        0x7fffffff  0x80000000  text  data  zeros  ext  undef
+7           1          [1]  [1]   0         0           [1]         [2]   [2]   [2]    [2]  [3]
+0           0          [1]  [1]   0         0           [1]         [2]   [2]   [2]    [2]  [3]
+(-7)        [1]        [1]  [1]   [1]       [1]         [1]         [2]   [2]   [2]    [2]  [3]
+40          5          [1]  [1]   1         0           [1]         [2]   [2]   [2]    [2]  [3]
+0x7fffffff  306783378  [1]  [1]   53687091  1           [1]         [2]   [2]   [2]    [2]  [3]
+0x80000000  [1]        [1]  [1]   [1]       [1]         [1]         [2]   [2]   [2]    [2]  [3]
+text        [2]        [2]  [2]   [2]       [2]         [2]         [4]   [4]   [4]    [4]  [5]
+data        [2]        [2]  [2]   [2]       [2]         [2]         [4]   [4]   [4]    [4]  [5]
+zeros       [2]        [2]  [2]   [2]       [2]         [2]         [4]   [4]   [4]    [4]  [5]
+ext         [2]        [2]  [2]   [2]       [2]         [2]         [4]   [4]   [4]    [4]  [5]
+undef       [3]        [3]  [3]   [3]       [3]         [3]         [5]   [5]   [5]    [5]  [6]
+  [1] Operands to / must be positive
+  [2] The / operator requires operands to be absolute values
+  [3] Undefined symbol: undef
+  [4] The / operator requires operands to be absolute values / The / operator requires operands to be absolute values
+  [5] Undefined symbol: undef / The / operator requires operands to be absolute values
+  [6] Undefined symbol: undef / Undefined symbol: undef
+
+%           7    0    (-7)  40   0x7fffffff  0x80000000  text  data  zeros  ext  undef
+7           0    [1]  [1]   7    7           [1]         [2]   [2]   [2]    [2]  [3]
+0           0    [1]  [1]   0    0           [1]         [2]   [2]   [2]    [2]  [3]
+(-7)        [1]  [1]  [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+40          5    [1]  [1]   0    40          [1]         [2]   [2]   [2]    [2]  [3]
+0x7fffffff  1    [1]  [1]   7    0           [1]         [2]   [2]   [2]    [2]  [3]
+0x80000000  [1]  [1]  [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+text        [2]  [2]  [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+data        [2]  [2]  [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+zeros       [2]  [2]  [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+ext         [2]  [2]  [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+undef       [3]  [3]  [3]   [3]  [3]         [3]         [5]   [5]   [5]    [5]  [6]
+  [1] Operands to % must be positive
+  [2] The % operator requires operands to be absolute values
+  [3] Undefined symbol: undef
+  [4] The % operator requires operands to be absolute values / The % operator requires operands to be absolute values
+  [5] Undefined symbol: undef / The % operator requires operands to be absolute values
+  [6] Undefined symbol: undef / Undefined symbol: undef
+
+<<          7     0            (-7)  40   0x7fffffff  0x80000000  text  data  zeros  ext  undef
+7           896   7            [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0           0     0            [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+(-7)        -896  -7           [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+40          5120  40           [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0x7fffffff  -128  2147483647   [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0x80000000  0     -2147483648  [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+text        [2]   [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+data        [2]   [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+zeros       [2]   [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+ext         [2]   [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+undef       [3]   [3]          [3]   [3]  [3]         [3]         [5]   [5]   [5]    [5]  [6]
+  [1] Shift amount must be within 0..31
+  [2] The << operator requires operands to be absolute values
+  [3] Undefined symbol: undef
+  [4] The << operator requires operands to be absolute values / The << operator requires operands to be absolute values
+  [5] Undefined symbol: undef / The << operator requires operands to be absolute values
+  [6] Undefined symbol: undef / Undefined symbol: undef
+
+>>          7         0            (-7)  40   0x7fffffff  0x80000000  text  data  zeros  ext  undef
+7           0         7            [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0           0         0            [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+(-7)        33554431  -7           [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+40          0         40           [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0x7fffffff  16777215  2147483647   [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0x80000000  16777216  -2147483648  [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+text        [2]       [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+data        [2]       [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+zeros       [2]       [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+ext         [2]       [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+undef       [3]       [3]          [3]   [3]  [3]         [3]         [5]   [5]   [5]    [5]  [6]
+  [1] Shift amount must be within 0..31
+  [2] The >> operator requires operands to be absolute values
+  [3] Undefined symbol: undef
+  [4] The >> operator requires operands to be absolute values / The >> operator requires operands to be absolute values
+  [5] Undefined symbol: undef / The >> operator requires operands to be absolute values
+  [6] Undefined symbol: undef / Undefined symbol: undef
+
+>>>         7          0            (-7)  40   0x7fffffff  0x80000000  text  data  zeros  ext  undef
+7           0          7            [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0           0          0            [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+(-7)        -1         -7           [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+40          0          40           [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0x7fffffff  16777215   2147483647   [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+0x80000000  -16777216  -2147483648  [1]   [1]  [1]         [1]         [2]   [2]   [2]    [2]  [3]
+text        [2]        [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+data        [2]        [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+zeros       [2]        [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+ext         [2]        [2]          [2]   [2]  [2]         [2]         [4]   [4]   [4]    [4]  [5]
+undef       [3]        [3]          [3]   [3]  [3]         [3]         [5]   [5]   [5]    [5]  [6]
+  [1] Shift amount must be within 0..31
+  [2] The >>> operator requires operands to be absolute values
+  [3] Undefined symbol: undef
+  [4] The >>> operator requires operands to be absolute values / The >>> operator requires operands to be absolute values
+  [5] Undefined symbol: undef / The >>> operator requires operands to be absolute values
+  [6] Undefined symbol: undef / Undefined symbol: undef
+
+&           7    0    (-7)         40   0x7fffffff  0x80000000   text  data  zeros  ext  undef
+7           7    0    1            0    7           0            [1]   [1]   [1]    [1]  [2]
+0           0    0    0            0    0           0            [1]   [1]   [1]    [1]  [2]
+(-7)        1    0    -7           40   2147483641  -2147483648  [1]   [1]   [1]    [1]  [2]
+40          0    0    40           40   40          0            [1]   [1]   [1]    [1]  [2]
+0x7fffffff  7    0    2147483641   40   2147483647  0            [1]   [1]   [1]    [1]  [2]
+0x80000000  0    0    -2147483648  0    0           -2147483648  [1]   [1]   [1]    [1]  [2]
+text        [1]  [1]  [1]          [1]  [1]         [1]          [3]   [3]   [3]    [3]  [4]
+data        [1]  [1]  [1]          [1]  [1]         [1]          [3]   [3]   [3]    [3]  [4]
+zeros       [1]  [1]  [1]          [1]  [1]         [1]          [3]   [3]   [3]    [3]  [4]
+ext         [1]  [1]  [1]          [1]  [1]         [1]          [3]   [3]   [3]    [3]  [4]
+undef       [2]  [2]  [2]          [2]  [2]         [2]          [4]   [4]   [4]    [4]  [5]
+  [1] The & operator requires operands to be absolute values
+  [2] Undefined symbol: undef
+  [3] The & operator requires operands to be absolute values / The & operator requires operands to be absolute values
+  [4] Undefined symbol: undef / The & operator requires operands to be absolute values
+  [5] Undefined symbol: undef / Undefined symbol: undef
+
+|           7            0            (-7)  40           0x7fffffff  0x80000000   text  data  zeros  ext  undef
+7           7            7            -1    47           2147483647  -2147483641  [1]   [1]   [1]    [1]  [2]
+0           7            0            -7    40           2147483647  -2147483648  [1]   [1]   [1]    [1]  [2]
+(-7)        -1           -7           -7    -7           -1          -7           [1]   [1]   [1]    [1]  [2]
+40          47           40           -7    40           2147483647  -2147483608  [1]   [1]   [1]    [1]  [2]
+0x7fffffff  2147483647   2147483647   -1    2147483647   2147483647  -1           [1]   [1]   [1]    [1]  [2]
+0x80000000  -2147483641  -2147483648  -7    -2147483608  -1          -2147483648  [1]   [1]   [1]    [1]  [2]
+text        [1]          [1]          [1]   [1]          [1]         [1]          [3]   [3]   [3]    [3]  [4]
+data        [1]          [1]          [1]   [1]          [1]         [1]          [3]   [3]   [3]    [3]  [4]
+zeros       [1]          [1]          [1]   [1]          [1]         [1]          [3]   [3]   [3]    [3]  [4]
+ext         [1]          [1]          [1]   [1]          [1]         [1]          [3]   [3]   [3]    [3]  [4]
+undef       [2]          [2]          [2]   [2]          [2]         [2]          [4]   [4]   [4]    [4]  [5]
+  [1] The | operator requires operands to be absolute values
+  [2] Undefined symbol: undef
+  [3] The | operator requires operands to be absolute values / The | operator requires operands to be absolute values
+  [4] Undefined symbol: undef / The | operator requires operands to be absolute values
+  [5] Undefined symbol: undef / Undefined symbol: undef
+
+^           7            0            (-7)         40           0x7fffffff   0x80000000   text  data  zeros  ext  undef
+7           0            7            -2           47           2147483640   -2147483641  [1]   [1]   [1]    [1]  [2]
+0           7            0            -7           40           2147483647   -2147483648  [1]   [1]   [1]    [1]  [2]
+(-7)        -2           -7           0            -47          -2147483642  2147483641   [1]   [1]   [1]    [1]  [2]
+40          47           40           -47          0            2147483607   -2147483608  [1]   [1]   [1]    [1]  [2]
+0x7fffffff  2147483640   2147483647   -2147483642  2147483607   0            -1           [1]   [1]   [1]    [1]  [2]
+0x80000000  -2147483641  -2147483648  2147483641   -2147483608  -1           0            [1]   [1]   [1]    [1]  [2]
+text        [1]          [1]          [1]          [1]          [1]          [1]          [3]   [3]   [3]    [3]  [4]
+data        [1]          [1]          [1]          [1]          [1]          [1]          [3]   [3]   [3]    [3]  [4]
+zeros       [1]          [1]          [1]          [1]          [1]          [1]          [3]   [3]   [3]    [3]  [4]
+ext         [1]          [1]          [1]          [1]          [1]          [1]          [3]   [3]   [3]    [3]  [4]
+undef       [2]          [2]          [2]          [2]          [2]          [2]          [4]   [4]   [4]    [4]  [5]
+  [1] The ^ operator requires operands to be absolute values
+  [2] Undefined symbol: undef
+  [3] The ^ operator requires operands to be absolute values / The ^ operator requires operands to be absolute values
+  [4] Undefined symbol: undef / The ^ operator requires operands to be absolute values
+  [5] Undefined symbol: undef / Undefined symbol: undef
+
+unary  7   0   (-7)  40   0x7fffffff   0x80000000   text      data     zeros   ext    undef
++      7   0   -7    40   2147483647   -2147483648  .text+12  .data+8  .bss+0  ext+0  [1]
+-      -7  0   7     -40  -2147483647  -2147483648  [2]       [2]      [2]     [2]    0
+~      -8  -1  6     -41  -2147483648  2147483647   [3]       [3]      [3]     [3]    [1]
+  [1] Undefined symbol: undef
+  [2] The unary - operator requires operand to be an absolute value
+  [3] The ~ operator requires its operand to be an absolute value

@@ -1,3 +1,4 @@
+import { closestName } from "../shared/spelling";
 import type { Analysis } from "./analysis";
 import {
   AstNode,
@@ -31,7 +32,6 @@ import {
   typeNames,
   variableNames,
 } from "./program";
-import { closestName } from "./spelling";
 import { notKpl } from "./syntaxWording";
 
 /** What the compiler calls the two types that do not match. */

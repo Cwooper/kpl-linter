@@ -17,6 +17,13 @@ this file.
   all keywords
 - Hover, go to definition, and an outline for KPL files
 - The `kpl-linter.unsafe` setting
+- Blitz assembly files are checked by a port of the BLITZ assembler: all of its
+  errors and warnings, operands included, in plain words, with hints for habits
+  from other assemblers
+- Warnings for a definition in a Blitz assembly file that has no effect, and for
+  a minus sign in a definition that gives 0 because the name after it is defined
+  further down
+- Completion, go to definition, and an outline for Blitz assembly files
 
 ### Changed
 
@@ -26,11 +33,18 @@ this file.
   typing, and the snippet for `try` puts `catch` there
 - Enter goes in by a level after a word that starts a list, such as `var`
 - Only packages with an open file are checked, not the whole workspace
+- Hover in Blitz assembly files shows the value and comment of a name wherever it
+  is used
+- Blitz assembly files get a line break at the end when they are saved, which the
+  assembler needs; a missing one is only an error if saving does not add it
 
 ### Fixed
 
 - Records and blocks on one line no longer upset the folding of KPL files
-- Labels that are defined twice in a Blitz assembly file are reported
+- Correct Blitz assembly is no longer marked, such as `bset`, `neg`, and `not`
+- Names in one Blitz assembly file no longer count as defined in another
+- The highlighting of Blitz assembly has all op-codes and directives, and only
+  those; `fp` and `sp` are not registers
 
 ## [1.0.0] 2025-02-01
 

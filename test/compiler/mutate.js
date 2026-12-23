@@ -2,6 +2,7 @@
 // always gives the same program; "mutations.json" depends on it.
 
 const { keywords } = require("../../out/parsers/kpl/compiler/lexer");
+const { randomNumbers } = require("../original");
 
 const TOKENS =
   /--[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z]\w*|\d[\w.]*|[-+*/\\!@#$%^&~`|?<>=]+|\S/g;
@@ -35,16 +36,6 @@ const FRAGMENTS = [
   ...["0x", "1e", "1.", "1.5e3", "2.0e400", "99999999999", "4294967297"],
   ...["0x123456789", "'\\q'", '"\\xZ"'],
 ];
-
-/** Numbers from 0 to 1 (mulberry32). */
-function randomNumbers(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function mutate(text, random) {
   const below = (n) => Math.floor(random() * n);

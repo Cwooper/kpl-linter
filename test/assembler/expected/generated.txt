@@ -1,0 +1,17 @@
+_CheckVersion = .text + 44, exported
+_Global_half = .data + 4
+_Global_total = .data + 0
+_Label_1 = .text + 32
+_Label_2 = .text + 80
+_Label_3 = .text + 152
+_Label_4 = .text + 256
+_Label_5 = .text + 292
+_Message = .text + 88
+_RoutineDescriptor_main = .text + 272
+_StringConst_1 = .data + 12
+_heapInitialize, imported
+_mainEntry = .text + 0, exported
+_packageName = .text + 40
+_putString, imported
+_runtimeErrorOverflow, imported
+main = .text + 124, exported

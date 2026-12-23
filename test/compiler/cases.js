@@ -15,8 +15,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { compile } = require("../../out/parsers/kpl/compiler/compiler");
 
-const EXPECTED = path.join(__dirname, "expected");
-
 function parseCase(name) {
   const text = fs.readFileSync(path.join(__dirname, "cases", name), "utf8");
   const [options, ...sections] = text.split(/^--- (.*)\n/m);
@@ -26,6 +24,7 @@ function parseCase(name) {
   }
   return {
     name,
+    expected: path.join(__dirname, "expected", name),
     files,
     unsafe: /^options:.*unsafe/m.test(options),
     crashes: /^crashes:/m.test(options),
@@ -52,4 +51,4 @@ function output({ files, unsafe }) {
   return lines.join("");
 }
 
-module.exports = { EXPECTED, allCases, output };
+module.exports = { allCases, output };

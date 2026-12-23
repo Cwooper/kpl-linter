@@ -1,25 +1,23 @@
 const assert = require("node:assert/strict");
-const { createHash } = require("node:crypto");
 const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const { compile } = require("../../out/parsers/kpl/compiler/compiler");
-const { EXPECTED, allCases, output } = require("./cases");
+const { hashOf } = require("../original");
+const { allCases, output } = require("./cases");
 const { mutateCase } = require("./mutate");
 const mutations = require("./mutations.json");
 
 for (const testCase of allCases()) {
   test(`reports what the compiler does: ${testCase.name}`, () => {
-    const file = path.join(EXPECTED, testCase.name);
-    assert.equal(output(testCase), fs.readFileSync(file, "utf8"));
+    const expected = fs.readFileSync(testCase.expected, "utf8");
+    assert.equal(output(testCase), expected);
   });
 
   test(`reports what the compiler does: mutations of ${testCase.name}`, () => {
     mutations[testCase.name].forEach((expected, seed) => {
       const text = output(mutateCase(testCase, seed));
-      const hash = createHash("sha256").update(text).digest("hex");
       // To see what is different, use compare.js.
-      assert.equal(hash.slice(0, 12), expected, `seed ${seed}`);
+      assert.equal(hashOf(text), expected, `seed ${seed}`);
     });
   });
 }

@@ -1,3 +1,4 @@
+import { SourceText } from "../shared/sourceText";
 import {
   AstNode,
   Behavior,
@@ -19,7 +20,6 @@ import { compile } from "./compiler/compiler";
 import { extractFileIndex, Token } from "./compiler/lexer";
 import type { CompilerState } from "./compiler/state";
 import { Op } from "./compiler/symbols";
-import { SourceText } from "./sourceText";
 
 export interface AnalysisOptions {
   packageName: string;

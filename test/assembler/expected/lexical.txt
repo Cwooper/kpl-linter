@@ -1,0 +1,68 @@
+Error on line 6: Expecting closing quote in character constant
+Error on line 7: Expecting closing quote in character constant
+Error on line 7: Unexpected tokens after expression
+Error on line 7: Expecting closing quote in character constant
+Error on line 8: Must have two hex digits after \x
+Error on line 8: Expecting closing quote in character constant
+Error on line 9: Must have a hex digit after \x
+Error on line 9: Expecting closing quote in character constant
+Error on line 10: Illegal escape (only \0, \a, \b, \t, \n, \v, \f, \r, \", \', \\, and \xHH allowed)
+Error on line 12: Illegal escape (only \0, \a, \b, \t, \n, \v, \f, \r, \", \', \\, and \xHH allowed)
+Error on line 13: Must have two hex digits after \x
+Error on line 14: Must have a hex digit after \x
+Error on line 14: End-of-line (NL) encountered within a string
+Error on line 15: End-of-line (NL) encountered within a string
+Error on line 16: End-of-line (NL) encountered after a \ escape
+Error on line 16: End-of-line (NL) encountered within a string
+Error on line 17: Illegal character 0x09 in string ignored
+Error on line 19: Must have a hex digit after 0x
+Error on line 20: Must have a hex digit after 0x
+Error on line 20: Unexpected tokens after expression
+Error on line 22: Hex constants must be 8 or fewer digits
+Error on line 23: Unexpected tokens after expression
+Error on line 25: Integer out of range (0..2147483647); use 0x80000000 for -2147483648
+Error on line 26: Integer out of range (0..2147483647); use 0x80000000 for -2147483648
+Error on line 27: Integer out of range (0..2147483647); use 0x80000000 for -2147483648
+Error on line 28: Unexpected tokens after expression
+Error on line 33: At least one digit is required after decimal
+Error on line 34: At least one digit is required after decimal
+Error on line 35: Expecting exponent numerals
+Error on line 36: Expecting exponent numerals
+Error on line 37: Real number is out of range
+Error on line 40: Real number is out of range
+Error on line 43: Exponent is out of range
+Error on line 44: Exponent is out of range
+Error on line 45: Expecting a floating point constant
+Error on line 45: Unexpected tokens after floating constant
+Error on line 46: Expecting a floating point constant
+Error on line 46: Unexpected tokens after floating constant
+Error on line 48: Expecting expression
+Error on line 49: Illegal character '#' ignored
+Error on line 49: Unexpected material after op-code
+Error on line 50: Illegal character ';' ignored
+Error on line 50: Unexpected material after op-code
+Error on line 51: Illegal character '$' ignored
+Error on line 51: Illegal character '?' ignored
+Error on line 51: Illegal character '@' ignored
+Error on line 51: Illegal character '\' ignored
+Error on line 51: Illegal character '`' ignored
+Error on line 51: Illegal character '{' ignored
+Error on line 51: Illegal character '}' ignored
+Error on line 52: A lone < is not a valid token
+Error on line 53: A lone > is not a valid token
+Error on line 54: Illegal character '#' ignored
+Error on line 55: Illegal character ';' ignored
+Error on line 55: Invalid op-code or missing colon after label
+Error on line 56: Unexpected period within identifier
+Error on line 57: Unexpected period within identifier
+Error on line 57: Invalid op-code or missing colon after label
+Error on line 58: Invalid or missing op-code
+Error on line 59: Expecting expression
+Error on line 60: Unexpected period within identifier
+Error on line 61: Maximum string length exceeded
+Error on line 62: Maximum string length exceeded
+Error on line 61: Undefined symbol: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy
+Error on line 63: Undefined symbol: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy
+65 errors were detected!
+a.b = .text + 260
+after = .text + 476

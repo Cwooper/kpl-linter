@@ -439,9 +439,175 @@ test("a document is formatted with the settings, not with a guess", () => {
   editor.close(code);
 });
 
-test("Blitz assembly is still checked", () => {
-  const file = path.join(os.tmpdir(), "a.s");
-  const document = editor.open(file, "foo:\nfoo:\n", "blitz-asm");
-  assert.equal(editor.collections["blitz-asm"].get("a.s").length, 1);
+const blitz = (file) =>
+  (editor.collections["blitz-asm"].get(file) ?? []).map((d) => d.message);
+const openBlitz = (name, content, scheme) =>
+  editor.open(path.join(os.tmpdir(), name), content, "blitz-asm", scheme);
+const NOP = "\t.text\n\tnop\n";
+
+test("Blitz files are checked apart, each after a pause in typing", async () => {
+  const [a, b] = [openBlitz("a.s", NOP), openBlitz("b.s", NOP)];
+  await settle();
+  assert.deepEqual([blitz("a.s"), blitz("b.s")], [[], []]);
+
+  editor.edit(a, `${NOP}\tjmp\tfoo\n`);
+  assert.deepEqual(blitz("a.s"), []);
+  // Typing in one does not hold up the other.
+  for (let i = 0; i < 4; i++) {
+    await sleep(100);
+    editor.edit(b, `${NOP}foo:\tjmp\tbar${i}\n`);
+  }
+  assert.match(blitz("a.s")[0], /^'foo' is not defined/);
+  assert.deepEqual(blitz("b.s"), []);
+  await settle();
+  assert.match(blitz("b.s")[0], /^'bar3' is not defined/);
+
+  const [{ range, severity }] = editor.collections["blitz-asm"].get("a.s");
+  assert.deepEqual(
+    [range.start.line, range.start.character, range.end.character, severity],
+    [2, 5, 8, "Error"]
+  );
+  editor.close(a);
+  assert.equal(blitz("a.s").length, 0);
+  editor.close(b);
+});
+
+test("the errors of a Blitz file go with it, and do not come back", async () => {
+  const document = openBlitz("a.s", "\tnop\n");
+  await settle();
+  assert.equal(blitz("a.s").length, 1);
+  editor.edit(document, "\tnop 1\n");
+  editor.setLanguage(document, "plaintext");
+  assert.deepEqual(blitz("a.s"), []);
+  await settle();
+  assert.deepEqual(blitz("a.s"), []);
+  editor.setLanguage(document, "blitz-asm");
+  await settle();
+  assert.equal(blitz("a.s").length, 1);
+  editor.edit(document, "\tnop 2\n");
   editor.close(document);
+  await settle();
+  assert.deepEqual(blitz("a.s"), []);
+});
+
+test("Blitz text is checked before it is saved, but not in a diff", async () => {
+  const untitled = openBlitz("Untitled-1", "\tnop\n", "untitled");
+  const old = openBlitz("old.s", "\tnop\n", "git");
+  await settle();
+  assert.equal(blitz("Untitled-1").length, 1);
+  assert.deepEqual(blitz("old.s"), []);
+  editor.close(untitled);
+  editor.close(old);
+});
+
+test("a byte order mark in a Blitz file is an error until it is saved", async () => {
+  const { at, write } = onDisk({ "a.s": `\ufeff${NOP}` });
+  const document = editor.open(at("a.s"), NOP, "blitz-asm");
+  await settle();
+  assert.equal(blitz("a.s").length, 1);
+  assert.match(blitz("a.s")[0], /^This file starts with a byte order mark/);
+  write("a.s", NOP);
+  editor.save(document);
+  await settle();
+  assert.deepEqual(blitz("a.s"), []);
+  editor.close(document);
+});
+
+test("a byte order mark that another program adds or removes counts", async () => {
+  const { at, write } = onDisk({ "a.s": `\ufeff${NOP}` });
+  const document = editor.open(at("a.s"), NOP, "blitz-asm");
+  await settle();
+  assert.equal(blitz("a.s").length, 1);
+  write("a.s", `${NOP}\tret\n`);
+  // What is on disk says nothing about unsaved text.
+  editor.edit(document, `${NOP}\tnop\n`);
+  await settle();
+  assert.equal(blitz("a.s").length, 1);
+  document.isDirty = false;
+  editor.reload(document, `${NOP}\tret\n`);
+  await settle();
+  assert.deepEqual(blitz("a.s"), []);
+  editor.close(document);
+});
+
+test("a line break that saving adds is only missing once it did not", async () => {
+  editor.configure("files.insertFinalNewline", true);
+  const document = openBlitz("a.s", NOP);
+  editor.edit(document, `${NOP}\tret`);
+  await settle();
+  assert.deepEqual(blitz("a.s"), []);
+  // Saved without it: neither the text nor the version changes.
+  editor.save(document);
+  await settle();
+  assert.match(blitz("a.s")[0], /^Expected a line break/);
+  editor.edit(document, `${NOP}\tjmp x\n\tret`);
+  await settle();
+  assert.deepEqual(
+    blitz("a.s").map((message) => message.split("\n")[0]),
+    ["'x' is not defined"]
+  );
+  editor.configure("files.insertFinalNewline", false);
+  editor.edit(document, `${NOP}\tret`);
+  await settle();
+  assert.match(blitz("a.s")[0], /^Expected a line break/);
+  editor.close(document);
+});
+
+test("the text of a hover is shown as it is, and can wrap", () => {
+  const hover = (language, document, needle) => {
+    const at = document.positionAt(document.text.indexOf(needle));
+    return editor.providers[`${language} hover`].provideHover(document, at)
+      .contents.value;
+  };
+  const comment = [
+    ...["Not *bold*,   [r1]", " \tme@a.b", "2. <b>"],
+    ...["(http://a.b/x_(y)?a&b-c).", "www.a.b/x-y"],
+  ];
+  const lines = (mark) => comment.map((line) => `${mark} ${line}\n`).join("");
+  const a = openBlitz("a.s", `${lines("!")}x = 1\n`);
+  const address = "http://a.b/x\\_\\(y\\)?a\\&b\\-c";
+  const shown = [
+    "Not \\*bold\\*,&nbsp;&nbsp; \\[r1\\]",
+    ...["&nbsp;&nbsp;me\\@a.b", "2\\. \\<b\\>"],
+    // In a plain address, the editor would show the escapes.
+    `\\([${address}](<${address}>)\\).`,
+    "[www.a.b/x\\-y](<http://www.a.b/x\\-y>)",
+  ].join("\n\n");
+  assert.ok(hover("blitz-asm", a, "x =").endsWith(shown));
+  editor.close(a);
+  const code = text("Zoo.k").replace(
+    "function main",
+    `${lines("--")}  function main`
+  );
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), code);
+  assert.ok(hover("kpl", zoo, "main").endsWith(shown));
+  editor.close(zoo);
+});
+
+test("the answers for a Blitz file are from that file, as it is now", () => {
+  const a = openBlitz("a.s", NOP);
+  const b = openBlitz("b.s", "main\t=\t5\n");
+  editor.edit(a, "\t.text\n\tnop\nmain:\tjmp\tmain\n\t.wo\n");
+  const ask = (kind, line, character) => {
+    const provider = editor.providers[`blitz-asm ${kind}`];
+    const method = Object.getOwnPropertyNames(
+      Object.getPrototypeOf(provider)
+    ).find((name) => name.startsWith("provide"));
+    return provider[method](a, { line, character });
+  };
+  assert.match(
+    ask("hover", 2, 10).contents.value,
+    /main:\n```\n\*label in \.text, line 3\*/
+  );
+  const { uri, range } = ask("definition", 2, 10);
+  assert.equal(uri, a.uri);
+  assert.deepEqual([range.start.line, range.start.character], [2, 0]);
+  assert.deepEqual(
+    ask("symbols").map(({ name }) => name),
+    ["main"]
+  );
+  const labels = ask("completion", 3, 4).map(({ label }) => label);
+  assert.ok(labels.includes(".word"));
+  editor.close(a);
+  editor.close(b);
 });

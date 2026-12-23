@@ -1,3 +1,4 @@
+import { quoted } from "../shared/wording";
 import { Token } from "./compiler/lexer";
 import { inFirstExpr, inFirstType } from "./compiler/parser";
 import type { Report } from "./compiler/reporting";
@@ -126,12 +127,6 @@ class Place {
       this.isSameLine(this.i + 1)
     );
   }
-}
-
-/** A string can be long, or go on for many lines if its end is missing. */
-function quoted(text: string): string {
-  const short = text.split("\n")[0].slice(0, 30);
-  return short === text ? `'${text}'` : `'${short}...'`;
 }
 
 const notExpected = (p: Place) => `${capitalize(p.found)} is not expected here`;

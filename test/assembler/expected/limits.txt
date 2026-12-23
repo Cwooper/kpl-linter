@@ -1,0 +1,31 @@
+Warning on line 38: In SETHI, the data appears to be in the form 0x1234 instead of 0x12340000 as expected
+Warning on line 41: In SETLO, the data exceeds 16 bits in length
+Warning on line 46: Instruction not on aligned address
+Warning on line 7: Relative branch offset (ff67697c) exceeds 24-bit limit.
+Warning on line 13: Immediate value (0x00008000) exceeds 16-bit limit.
+Warning on line 15: Immediate value (0xffff7fff) exceeds 16-bit limit.
+Warning on line 17: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 18: Immediate value (0x000f4240) exceeds 16-bit limit.
+Warning on line 20: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 21: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 22: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 23: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 24: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 26: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 27: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 28: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 29: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 30: Immediate value (0x61626364) exceeds 16-bit limit.
+Warning on line 31: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 32: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 33: Immediate value (0x00009c40) exceeds 16-bit limit.
+Warning on line 49: Relative branch offset (ff7fff74) exceeds 24-bit limit.
+Warning on line 50: Relative branch offset (00800010) exceeds 24-bit limit.
+Warning on line 51: Relative branch offset (ff7fff6c) exceeds 24-bit limit.
+_entry = .text + 0
+end = .text + 16777376
+far = .data + 0
+large = .absolute + 40000
+near = .data + 10000000
+small = .absolute + 1000
+start = .text + 0

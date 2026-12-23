@@ -9,6 +9,7 @@ import {
   OutlineItem,
   outlineOf,
 } from "../parsers/kpl/features";
+import { asMarkdown } from "./hoverText";
 import { KplLanguageService, rangeOf } from "./kplLanguageService";
 
 const SYMBOL_KINDS = new Map<Op, vscode.SymbolKind>([
@@ -49,8 +50,7 @@ export class KplHoverProvider implements vscode.HoverProvider {
       : "";
     content.appendMarkdown(`*${info.kind}${where}*`);
     if (info.comment) {
-      content.appendMarkdown("\n\n");
-      content.appendText(info.comment);
+      content.appendMarkdown(`\n\n${asMarkdown(info.comment)}`);
     }
     return new vscode.Hover(content, rangeOf(analysis, info.span));
   }

@@ -78,7 +78,8 @@
     },
     "configurationDefaults": {
       "[blitz-asm]": {
-        "editor.tabSize": 8
+        "editor.tabSize": 8,
+        "files.insertFinalNewline": true
       },
       "[kpl]": {
         "editor.tabSize": 2,
@@ -101,7 +102,7 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
-    "test": "node --test test/*.test.js test/compiler/*.test.js",
+    "test": "node --test test/*.test.js test/compiler/*.test.js test/assembler/*.test.js",
     "lint": "oxlint --max-warnings 0 src test",
     "package": "vsce package",
     "publish": "vsce publish"
