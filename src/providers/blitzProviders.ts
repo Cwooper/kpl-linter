@@ -5,6 +5,7 @@ import {
   completionsAt,
   definitionAt,
   hoverAt,
+  linkedNameAt,
   OutlineItem,
   outlineOf,
   signatureAt,
@@ -13,6 +14,7 @@ import { BlitzLanguageService, rangeOf } from "./blitzLanguageService";
 import { asMarkdown } from "./hoverText";
 import { toSignatureHelp } from "./signatureHelp";
 import { encodeNames } from "./semanticTokens";
+import type { LinkService } from "./linkService";
 
 const COMPLETION_KINDS: Record<Completion["kind"], vscode.CompletionItemKind> =
   {
@@ -53,16 +55,31 @@ export class BlitzHoverProvider implements vscode.HoverProvider {
 }
 
 export class BlitzDefinitionProvider implements vscode.DefinitionProvider {
-  constructor(private readonly service: BlitzLanguageService) {}
+  constructor(
+    private readonly service: BlitzLanguageService,
+    private readonly links: LinkService
+  ) {}
 
+  /** From the label of a routine that KPL uses, it is where KPL declares it. */
   provideDefinition(
     document: vscode.TextDocument,
     position: vscode.Position
-  ): vscode.Location | undefined {
+  ): vscode.Location[] {
     const analysis = this.service.analysisOf(document);
-    const span =
-      analysis && definitionAt(analysis, document.offsetAt(position));
-    return span && new vscode.Location(document.uri, rangeOf(document, span));
+    if (!analysis) {
+      return [];
+    }
+    const offset = document.offsetAt(position);
+    const linked = linkedNameAt(analysis, offset);
+    const elsewhere = linked?.isImported
+      ? this.links.definitionsOf(document, linked.name)
+      : linked?.isLabel
+      ? this.links.declarationsOf(document, linked.name)
+      : [];
+    const span = definitionAt(analysis, offset);
+    return elsewhere.length || !span
+      ? elsewhere
+      : [new vscode.Location(document.uri, rangeOf(document, span))];
   }
 }
 

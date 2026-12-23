@@ -24,7 +24,9 @@ export class ProgramRunner implements vscode.Disposable {
 
   constructor(private readonly storage: vscode.Memento) {
     const { commands, window, workspace } = vscode;
-    const watcher = workspace.createFileSystemWatcher("**/{makefile,Makefile,GNUmakefile}");
+    const watcher = workspace.createFileSystemWatcher(
+      "**/{makefile,Makefile,GNUmakefile}"
+    );
     const update = () => this.updateButton();
     this.disposables = [
       commands.registerCommand("kpl-linter.run", (uri) => this.run(uri)),

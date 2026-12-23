@@ -115,7 +115,7 @@ test("the answers are for the text as it is, without waiting", () => {
     /function countLegs \(first: ptr to Animal\)/
   );
   assert.match(hover.contents.value, /\*function, Zoo.h:\d+\*/);
-  const { uri } = editor.providers["kpl definition"].provideDefinition(
+  const [{ uri }] = editor.providers["kpl definition"].provideDefinition(
     document,
     place
   );
@@ -788,7 +788,7 @@ test("the answers for a Blitz file are from that file, as it is now", () => {
     ask("hover", 2, 10).contents.value,
     /main:\n```\n\*label in \.text, line 3\*/
   );
-  const { uri, range } = ask("definition", 2, 10);
+  const [{ uri, range }] = ask("definition", 2, 10);
   assert.equal(uri, a.uri);
   assert.deepEqual([range.start.line, range.start.character], [2, 0]);
   assert.deepEqual(

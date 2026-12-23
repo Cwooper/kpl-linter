@@ -1,0 +1,220 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const test = require("node:test");
+const { setTimeout: sleep } = require("node:timers/promises");
+const { createStub } = require("./vscodeStub");
+
+const editor = createStub();
+const { activate } = require("../out/extension");
+
+const subscriptions = [];
+const workspaceState = { get: (_, fallback) => fallback, async update() {} };
+activate({ subscriptions, workspaceState });
+test.after(() => subscriptions.forEach((s) => s?.dispose()));
+
+const FILES = {
+  makefile: `os: Runtime.o Main.o List.o
+	lddd Runtime.o Main.o List.o -o os
+Main.s: Main.k
+	kpl Main
+List.s: List.k
+	kpl List
+`,
+  "Runtime.s": `	.text
+	.import	_mainEntry
+	.import	_P_List_Add
+	.export	Halt
+_entry:	call	_mainEntry
+	call	_P_List_Add
+Halt:	debug
+Spin:	jmp	Spin
+`,
+  "Main.h": `header Main
+  uses List
+  functions
+    main ()
+endHeader
+`,
+  "Main.k": `code Main
+  function main ()
+      Halt ()
+      Add (1)
+    endFunction
+endCode
+`,
+  "List.h": `header List
+  functions
+    external Halt ()
+    Add (i: int)
+endHeader
+`,
+  "List.k": `code List
+  function Hidden ()
+    endFunction
+  function Add (i: int)
+      Hidden ()
+    endFunction
+endCode
+`,
+};
+
+/** Opens a file of the program, with changes to some; undefined removes one. */
+async function openIn(changes, name = "Main.k") {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "kpl-link-test-"));
+  test.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries({ ...FILES, ...changes })) {
+    if (text !== undefined) {
+      fs.writeFileSync(path.join(directory, file), text);
+    }
+  }
+  const file = path.join(directory, name);
+  const language = name.endsWith(".s") ? "blitz-asm" : "kpl";
+  return editor.open(file, fs.readFileSync(file, "utf8"), language);
+}
+
+/** Each as "file:line: message", without the hint, or with it. */
+async function problems(changes, withHint = false) {
+  const document = await openIn(changes);
+  await sleep(600);
+  const found = [...editor.collections["blitz-link"]].flatMap(([file, list]) =>
+    list.map(({ range, message }) => {
+      const [first, hint = ""] = message.split("\n");
+      const text = withHint ? hint : first;
+      return `${file}:${range.start.line + 1}: ${text}`;
+    })
+  );
+  editor.close(document);
+  await sleep(600);
+  assert.equal(editor.collections["blitz-link"].size, 0);
+  return found;
+}
+
+const changed = (file, from, to) => {
+  assert.ok(FILES[file].includes(from));
+  return { [file]: FILES[file].replace(from, to) };
+};
+
+test("what the linker would not find is a warning", async () => {
+  assert.deepEqual(await problems({}), []);
+  const notExported = changed("Runtime.s", "\t.export\tHalt\n", "");
+  const message = "No file that is linked into 'os' exports";
+  assert.deepEqual(await problems(notExported), [
+    `List.h:3: ${message} 'Halt'`,
+  ]);
+  assert.deepEqual(await problems(notExported, true), [
+    "List.h:3: Runtime.s defines it, but does not have '.export Halt'",
+  ]);
+  const renamed = changed("List.h", "    Add (i", "    AddTo (i");
+  assert.deepEqual(await problems(renamed), [
+    `Runtime.s:3: ${message} '_P_List_Add'`,
+  ]);
+  const plain = {
+    "Runtime.s": FILES["Runtime.s"].replaceAll("_P_List_Add", "Add"),
+  };
+  assert.deepEqual(await problems(plain, true), [
+    "Runtime.s:3: In assembly, the name of what KPL declares is '_P_List_Add'",
+  ]);
+});
+
+test("a package that is used has to be linked", async () => {
+  const makefile = FILES.makefile.replaceAll(" List.o", "");
+  const text = FILES["Runtime.s"].replaceAll("_P_List_Add", "_mainEntry");
+  assert.deepEqual(await problems({ makefile, "Runtime.s": text }), [
+    "Main.h:2: Package 'List' is not linked into 'os'",
+  ]);
+});
+
+test("a name is only exported once", async () => {
+  const makefile = FILES.makefile.replaceAll(" List.o", " List.o More.o");
+  const more = "\t.text\n\t.export\tHalt\nHalt:\tret\n";
+  assert.deepEqual(await problems({ makefile, "More.s": more }), [
+    "More.s:3: 'Halt' is also exported by Runtime.s, and both are linked into 'os'",
+  ]);
+});
+
+test("there is no warning if it is not certain", async () => {
+  const notExported = changed("Runtime.s", "\t.export\tHalt\n", "");
+  const withMakefile = (makefile) => problems({ ...notExported, makefile });
+  assert.deepEqual(await withMakefile(undefined), []);
+  // Something that has no source here.
+  const more = FILES.makefile.replaceAll(" List.o", " List.o More.o");
+  assert.deepEqual(await withMakefile(more), []);
+  const byHand = FILES.makefile.replaceAll("List.s: List.k\n\tkpl List\n", "");
+  assert.equal((await withMakefile(byHand)).length, 1);
+  assert.deepEqual(await withMakefile(`${byHand}List.s:\n\tcp x List.s\n`), []);
+  // The line that exports it is not finished.
+  const typing = changed("Runtime.s", ".export\tHalt", ".exprt\tHalt");
+  assert.deepEqual(await problems(typing), []);
+  const header = changed("List.h", "    Add (i:", "    Add i:");
+  assert.deepEqual(await problems(header), []);
+});
+
+/** Where "Go to Definition" leads from a piece of a file, as "file:line". */
+async function definitions(name, piece, changes) {
+  const document = await openIn(changes, name);
+  const kind = name.endsWith(".s") ? "blitz-asm" : "kpl";
+  const position = document.positionAt(document.text.indexOf(piece) + 1);
+  const found = editor.providers[`${kind} definition`].provideDefinition(
+    document,
+    position
+  );
+  editor.close(document);
+  return found.map(
+    ({ uri, range }) => `${path.basename(uri.fsPath)}:${range.start.line + 1}`
+  );
+}
+
+test("definitions are found across KPL and assembly", async () => {
+  for (const changes of [{}, { makefile: undefined }]) {
+    const at = (name, piece) => definitions(name, piece, changes);
+    assert.deepEqual(await at("Runtime.s", "_P_List_Add"), ["List.k:4"]);
+    assert.deepEqual(await at("Runtime.s", "_mainEntry"), ["Main.k:2"]);
+    assert.deepEqual(await at("Main.k", "Halt"), ["Runtime.s:7"]);
+    assert.deepEqual(await at("List.h", "Halt"), ["Runtime.s:7"]);
+    assert.deepEqual(await at("Runtime.s", "Halt:"), ["List.h:3"]);
+    // Within a file it is as before.
+    assert.deepEqual(await at("Runtime.s", "Halt\n"), ["Runtime.s:7"]);
+    assert.deepEqual(await at("Runtime.s", "Spin:"), ["Runtime.s:8"]);
+    assert.deepEqual(await at("Main.k", "Add"), ["List.h:4"]);
+  }
+});
+
+test("the errors of the assembler and the linker are links", async () => {
+  const provider = editor.providers["terminal links"];
+  const document = await openIn(changed("Runtime.s", "debug", "debugg"));
+  const follow = async (line) => {
+    const terminal = { creationOptions: {} };
+    const [link] = provider.provideTerminalLinks({ line, terminal });
+    editor.shown.length = 0;
+    await provider.handleTerminalLink(link);
+    const text = line.slice(link.startIndex, link.startIndex + link.length);
+    return [text, ...editor.shown];
+  };
+  assert.deepEqual(
+    await follow("Error on line 7: Invalid or missing op-code"),
+    ["Error on line 7", "Runtime.s:7"]
+  );
+  const [, gone] = await follow("Error on line 6: Expecting comma");
+  assert.match(gone, /^Could not find/);
+  const imported = (name, file) =>
+    follow(
+      `BLITZ Linker Error: The symbol "${name}" is imported in file ` +
+        `"${file}.o", but is not exported from any file.`
+    );
+  assert.deepEqual((await imported("Halt", "Main"))[1], "List.h:3");
+  assert.deepEqual(
+    (await imported("_P_List_Add", "Runtime"))[1],
+    "Runtime.s:3"
+  );
+  assert.deepEqual((await imported("_P_List_Add", "Main"))[1], "Main.h:2");
+  assert.deepEqual(
+    await follow("     (File = Runtime.o, source line number = 6)"),
+    ["(File = Runtime.o, source line number = 6)", "Runtime.s:6"]
+  );
+  const terminal = { creationOptions: {} };
+  const line = "make: *** [os] Error 1";
+  assert.deepEqual(provider.provideTerminalLinks({ line, terminal }), []);
+  editor.close(document);
+});

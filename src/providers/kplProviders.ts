@@ -5,6 +5,7 @@ import { blockPartsAt } from "../parsers/kpl/blockParts";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import {
   definitionAt,
+  externalAt,
   hoverAt,
   OutlineItem,
   outlineOf,
@@ -19,6 +20,7 @@ import {
   classifyNames,
 } from "../parsers/kpl/semanticTokens";
 import { encodeNames } from "./semanticTokens";
+import type { LinkService } from "./linkService";
 
 const SYMBOL_KINDS = new Map<Op, vscode.SymbolKind>([
   [Op.CLASS_DEF, vscode.SymbolKind.Class],
@@ -65,22 +67,34 @@ export class KplHoverProvider implements vscode.HoverProvider {
 }
 
 export class KplDefinitionProvider implements vscode.DefinitionProvider {
-  constructor(private readonly service: KplLanguageService) {}
+  constructor(
+    private readonly service: KplLanguageService,
+    private readonly links: LinkService
+  ) {}
 
   provideDefinition(
     document: vscode.TextDocument,
     position: vscode.Position
-  ): vscode.Location | undefined {
+  ): vscode.Location[] {
     const analysis = this.service.analysisOf(document);
+    if (!analysis) {
+      return [];
+    }
     const file = path.basename(document.uri.fsPath);
-    const span =
-      analysis && definitionAt(analysis, file, document.offsetAt(position));
-    return analysis && span
-      ? new vscode.Location(
-          this.service.uriOf(document, span.file),
-          rangeOf(analysis, span)
-        )
-      : undefined;
+    const offset = document.offsetAt(position);
+    const external = externalAt(analysis, file, offset);
+    const routines = external
+      ? this.links.definitionsOf(document, external)
+      : [];
+    const span = definitionAt(analysis, file, offset);
+    return routines.length || !span
+      ? routines
+      : [
+          new vscode.Location(
+            this.service.uriOf(document, span.file),
+            rangeOf(analysis, span)
+          ),
+        ];
   }
 }
 

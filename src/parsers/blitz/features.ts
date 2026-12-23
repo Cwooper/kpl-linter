@@ -282,6 +282,24 @@ function definitionOf({ definition, references }: AsmSymbol) {
   );
 }
 
+/** The name at an offset, if the linker sees it in other files as well. */
+export function linkedNameAt(
+  analysis: Analysis,
+  offset: number
+): { name: string; isImported: boolean; isLabel: boolean } | undefined {
+  const word = wordAt(analysis, offset);
+  const symbol =
+    word?.kind === "name"
+      ? analysis.assembly.symbols.get(word.text)
+      : undefined;
+  if (!symbol?.imported && !symbol?.exported) {
+    return undefined;
+  }
+  const { name, imported, definition } = symbol;
+  const isLabel = definition?.token.start === word?.start;
+  return { name, isImported: imported, isLabel };
+}
+
 /** Of a name from another file it is the ".import". */
 export function definitionAt(
   analysis: Analysis,

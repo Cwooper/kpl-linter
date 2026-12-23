@@ -24,18 +24,23 @@ import {
   KplSignatureProvider,
   KplSemanticTokensProvider,
 } from "./providers/kplProviders";
+import { LinkService } from "./providers/linkService";
 import { ProgramRunner } from "./providers/programRunner";
 import { LEGEND } from "./providers/semanticTokens";
+import { ErrorLinkProvider } from "./providers/terminalLinks";
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
   const blitz = new BlitzLanguageService();
   const inlayHints = new KplInlayHintsProvider(kpl);
+  const links = new LinkService(kpl, blitz);
   context.subscriptions.push(
     kpl,
+    links,
     new ProgramRunner(context.workspaceState),
     inlayHints,
     vscode.languages.registerInlayHintsProvider("kpl", inlayHints),
+    vscode.window.registerTerminalLinkProvider(new ErrorLinkProvider(links)),
     vscode.languages.registerCompletionItemProvider(
       "kpl",
       new KPLCompletionProvider(kpl),
@@ -49,7 +54,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerHoverProvider("kpl", new KplHoverProvider(kpl)),
     vscode.languages.registerDefinitionProvider(
       "kpl",
-      new KplDefinitionProvider(kpl)
+      new KplDefinitionProvider(kpl, links)
     ),
     vscode.languages.registerDocumentSymbolProvider(
       "kpl",
@@ -90,7 +95,7 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     vscode.languages.registerDefinitionProvider(
       "blitz-asm",
-      new BlitzDefinitionProvider(blitz)
+      new BlitzDefinitionProvider(blitz, links)
     ),
     vscode.languages.registerDocumentSymbolProvider(
       "blitz-asm",

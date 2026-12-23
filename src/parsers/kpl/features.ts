@@ -11,8 +11,10 @@ import {
   AstNode,
   CharConst,
   ConstDecl,
+  FunctionProto,
   IntConst,
   NamedType,
+  SendExpr,
   VarDecl,
 } from "./compiler/ast";
 import { Op } from "./compiler/symbols";
@@ -215,6 +217,20 @@ export function definitionAt(
   const isBody =
     other && other.file === file && other.start === name.span.start;
   return (isBody ? own : other) ?? own;
+}
+
+/** The name of a routine at an offset that is written in assembly. */
+export function externalAt(
+  analysis: Analysis,
+  file: string,
+  offset: number
+): string | undefined {
+  const name = analysis.nameAt(file, offset);
+  const declaration = name && declarationOf(name.node, analysis.state);
+  return declaration?.op === Op.FUNCTION_PROTO &&
+    (declaration as FunctionProto).isExternal
+    ? nameOf(declaration)
+    : undefined;
 }
 
 export interface OutlineItem {
