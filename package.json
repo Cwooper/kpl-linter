@@ -2,7 +2,7 @@
   "name": "kpl-linter",
   "displayName": "KPL and Blitz Assembly",
   "description": "Errors in plain words, completion, and formatting for KPL and Blitz assembly, the languages of the Blitz operating system project",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": "Cwooper",
   "publisher": "CwooperDev",
   "license": "MIT",
