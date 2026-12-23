@@ -241,6 +241,7 @@ function createStub() {
     window: {
       visibleTextEditors: [],
       onDidChangeVisibleTextEditors: noEvent,
+      onDidChangeTextEditorSelection: noEvent,
       registerTerminalLinkProvider(provider) {
         providers["terminal links"] = provider;
         return { dispose() {} };

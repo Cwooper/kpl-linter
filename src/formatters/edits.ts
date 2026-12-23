@@ -1,3 +1,5 @@
+import type { FormatOptions } from "./kplLayout";
+
 export interface Span {
   readonly start: number;
   readonly end: number;
@@ -16,6 +18,11 @@ export class EditList {
   readonly edits: Edit[] = [];
 
   constructor(private readonly text: string) {}
+
+  /** For a cursor that has to end up behind all of the new text. */
+  replaceAll(start: number, end: number, text: string): void {
+    this.edits.push({ start, end, text });
+  }
 
   /** Leaves out what stays the same, so that the cursor does not move. */
   replace(start: number, end: number, by: string): void {
@@ -51,4 +58,16 @@ export function applyEdits(text: string, edits: readonly Edit[]): string {
     at = edit.end;
   }
   return result + text.slice(at);
+}
+
+/** The tabs and spaces up to a column, from the start of the line if not told. */
+export function blanks(
+  column: number,
+  { tabSize, insertSpaces }: FormatOptions,
+  from = 0
+): string {
+  const stops = (end: number) => Math.floor(end / tabSize);
+  const tabs = insertSpaces ? 0 : stops(column) - stops(from);
+  const spaces = column - (tabs ? stops(column) * tabSize : from);
+  return "\t".repeat(tabs) + " ".repeat(spaces);
 }

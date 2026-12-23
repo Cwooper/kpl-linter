@@ -23,11 +23,21 @@ export interface FormatOptions {
   readonly insertSpaces: boolean;
 }
 
+/** What can be special about a layout. */
+export interface LayoutRequest {
+  /** Lines with anything outside of this stay as they are.  All move if none. */
+  readonly isSelected?: IsSelected;
+  /** Whether only the start of a line changes, and not the spaces in it. */
+  readonly keepsSpaces?: boolean;
+  /** Where lines start that are new, in the order of the text. */
+  readonly newLines?: readonly number[];
+}
+
 /** How much further in the rest of a statement goes, in levels. */
 const CONTINUATION = 2;
 
 /** The KPL sources that have tabs were written with tabs of this width. */
-const OLD_TAB_WIDTH = 8;
+export const OLD_TAB_WIDTH = 8;
 
 /** The lists of declarations, which have no end of their own. */
 const SECTIONS = new Set([
@@ -42,9 +52,12 @@ const DECLARATIONS = new Set([
 ]);
 
 /** Blocks that hold declarations; the others hold statements. */
-const HOLDS_DECLARATIONS = new Set([
+export const HOLDS_DECLARATIONS = new Set([
   ...[Op.RECORD, Op.CLASS, Op.INTERFACE, Op.BEHAVIOR],
 ]);
+
+/** Statements that nothing in the same "case" can follow. */
+const EXITS = new Set([Op.BREAK, Op.CONTINUE, Op.RETURN, Op.THROW]);
 
 /** The parts of a block that line up with its start, besides its end. */
 const LEVEL_WITH_BLOCK = new Set([Op.ELSE, Op.ELSE_IF, Op.CATCH]);
@@ -130,6 +143,8 @@ export interface Line {
   readonly breaks: number;
   /** The line that the statement or declaration on this line starts on. */
   statement: Line;
+  /** Whether it is a later line of a statement or declaration. */
+  isRest?: boolean;
   place: Place;
   /** The pieces by where they start, up to one that spans lines. */
   byColumn?: ReadonlyMap<number, Piece>;
@@ -183,17 +198,19 @@ export class Layout {
   private readonly placeComments: (() => void)[] = [];
   /** Lines that cannot move, by what they are like and also by their block. */
   private examples: ReadonlyMap<string, readonly Line[]> | undefined;
+  /** By where the new lines start. */
+  private readonly newLines = new Map<number, Line>();
 
   constructor(
     private readonly program: Program,
     private readonly options: FormatOptions,
-    isSelected?: IsSelected
+    private readonly request: LayoutRequest = {}
   ) {
     this.source = program.source;
     this.tabWidth = options.insertSpaces ? OLD_TAB_WIDTH : options.tabSize;
     this.findLines();
-    if (isSelected) {
-      this.fixLines(isSelected);
+    if (request.isSelected) {
+      this.fixLines(request.isSelected);
     }
     this.placeLines();
     this.findGroups();
@@ -213,6 +230,28 @@ export class Layout {
       }
     }
     return column;
+  }
+
+  /** The line that a token is on; undefined for the end of the file. */
+  lineOf(token: number): Line | undefined {
+    return this.pieceOf[token]?.line;
+  }
+
+  /** Where code on one of the new lines would start. */
+  columnOfNewLine(start: number): number {
+    const line = this.newLines.get(start);
+    return line ? this.resolve(line.place, line) : 0;
+  }
+
+  /** Whether a statement or declaration goes on there. */
+  isRest(newLine: number): boolean {
+    return !!this.newLines.get(newLine)?.isRest;
+  }
+
+  /** Where a line would start that ends a block. */
+  columnOfEnd(block: Block): number {
+    const { line } = this.pieceOf[block.at];
+    return this.resolve(this.inside(block, 0, "end"), line);
   }
 
   /** The number of spaces between a piece and the one before it. */
@@ -261,6 +300,8 @@ export class Layout {
     const { line, previous, group } = piece;
     if (!previous) {
       return this.resolve(line.place, line);
+    } else if (this.request.keepsSpaces) {
+      return this.endOfPrevious(piece) + gapOf(piece);
     } else if (!group) {
       return this.endOfPrevious(piece) + this.usualGap(piece);
     }
@@ -555,8 +596,15 @@ export class Layout {
   }
 
   private placeLines(): void {
+    const newLines = [...(this.request.newLines ?? [])];
     let comments: Line[] = [];
     let at = 0;
+    const placeNewLines = (end: number, next: number) => {
+      while (newLines.length && newLines[0] <= end) {
+        const start = newLines.shift() as number;
+        this.newLines.set(start, this.newLine(start, next));
+      }
+    };
     for (const line of this.lines) {
       const first = line.pieces.find(({ token }) => token !== undefined)?.token;
       if (first === undefined) {
@@ -566,6 +614,7 @@ export class Layout {
       for (; at < first; at++) {
         this.pass(at);
       }
+      placeNewLines(line.pieces[0].start, first);
       const intro = this.placeOfIntro(first);
       const placeOf = this.placeOfComments(first, line, intro);
       line.statement = this.openerOf(first)?.line.statement ?? line;
@@ -587,6 +636,62 @@ export class Layout {
     comments.forEach((comment) => {
       comment.place = this.placeUnderComment(comment) ?? OUTERMOST;
     });
+    if (newLines.length) {
+      for (; at < this.source.tokens.length; at++) {
+        this.pass(at);
+      }
+      placeNewLines(Infinity, at);
+    }
+  }
+
+  /** A line without anything on it, in front of a token. */
+  private newLine(start: number, next: number): Line {
+    const { source } = this;
+    const above = this.pieceOf[next - 1]?.line;
+    const [blanks] = /^[ \t]*/.exec(source.text.slice(start)) as RegExpExecArray;
+    const line = {
+      ...{ pieces: [], above, place: OUTERMOST, isFixed: false },
+      index: (above?.index ?? -1) + 1,
+    } as unknown as Line;
+    line.pieces.push({
+      column: this.advance(0, start, start + blanks.length),
+    } as Piece);
+    line.statement = line;
+    line.place = this.placeOfNew(line, start, next);
+    return line;
+  }
+
+  private placeOfNew(line: Line, start: number, next: number): Place {
+    const { source } = this;
+    const last = source.type(next - 1);
+    const block = source.innermostBlock(next);
+    const bracket = this.brackets[this.brackets.length - 1] ?? -1;
+    if (!next || FILE_ENDS.has(last)) {
+      return OUTERMOST;
+    } else if (bracket > (block?.at ?? -1)) {
+      return this.placeOfRest(line, next, bracket);
+    } else if (UNFINISHED.has(last) && next - 1 !== this.lastLabel) {
+      return this.placeOfRest(line, next);
+    }
+    const above = this.pieceOf[next - 1].line.statement;
+    const isIn = (place: number) => this.pieceOf[place]?.line === above;
+    if (block?.token.type === Op.SWITCH) {
+      const word = above.pieces.find(({ token }) => token !== undefined);
+      if (isIn(block.at) || EXITS.has(source.type(word?.token ?? -1))) {
+        return this.inside(block, 1, "case");
+      }
+    }
+    const section = this.sections.get(block?.at ?? -1) ?? -1;
+    const isRoutine = block && KINDS.get(block.token.type) === "routine";
+    const isBelowBlank = /\n[ \t]*\n$/.test(source.text.slice(0, start));
+    const isDone =
+      // More of these would be behind a comma.
+      [Op.USES, Op.ENUM].includes(source.type(section)) ||
+      // Most routines have one line of variables if that is behind the "var".
+      (isIn(section) && (isRoutine || isBelowBlank));
+    return isDone && section !== next - 1
+      ? this.inside(block, 1, "body")
+      : this.placeOfNext(block);
   }
 
   /** The start of the block that a token such as "endRecord" ends. */
@@ -743,6 +848,7 @@ export class Layout {
     const { source } = this;
     const { statement } = this.pieceOf[bracket ?? i - 1].line;
     line.statement = statement;
+    line.isRest = true;
     if (source.type(i - 1) === Op.COMMA && bracket === undefined) {
       const first = this.firstOfList(statement, i);
       if (first) {
@@ -773,11 +879,12 @@ export class Layout {
         (p.token === undefined || !isOperator(p.token) || isOperator(i))
     );
     const by = column - statement.pieces[0].column;
+    const isNew = line.pieces[0].line !== line;
     if (under) {
       return { under, by: 0 };
     } else if (by > 0) {
       return { from: statement, by };
-    } else if (CLOSING.has(source.type(i))) {
+    } else if (CLOSING.has(source.type(i)) && !isNew) {
       return { from: statement, by: 0 };
     } else if (inBracket?.line === statement && !inBracket.isAfterBreak) {
       return { under: inBracket, by: 0 };

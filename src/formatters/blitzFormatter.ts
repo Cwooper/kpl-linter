@@ -71,6 +71,18 @@ export function formatBlitz(
     : edits;
 }
 
+/** Where the last part of a line belongs, if the other lines stay. */
+export function lastColumn(
+  text: string,
+  line: number,
+  options: FormatOptions
+): number | undefined {
+  const { bytes, lines } = readLines(new SourceText(text).forCompiler);
+  const layout = new BlitzLayout(bytes, lines, options, (i) => i === line);
+  const pieces = layout.placed()[line];
+  return pieces?.[pieces.length - 1]?.column;
+}
+
 interface Lines {
   /** The text with one character for each byte. */
   readonly bytes: string;

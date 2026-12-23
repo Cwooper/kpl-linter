@@ -55,6 +55,8 @@ export interface Block {
   readonly at: number;
   /** The block around it. */
   readonly outer: Block | undefined;
+  /** The place of the token that ends it, if there is one. */
+  end?: number;
 }
 
 /** A function or method, but not a closure. */
@@ -96,8 +98,9 @@ export class SourceTokens {
 
   /** The place in "tokens" of a token of the compiler; EOF is past the end. */
   indexOf(token: Token): number {
-    const i = this.tokens.findIndex((t) => t.start >= token.start);
-    return i < 0 || token.type === Op.EOF ? this.tokens.length : i;
+    return token.type === Op.EOF
+      ? this.tokens.length
+      : this.firstFrom(token.start);
   }
 
   /**
@@ -111,6 +114,21 @@ export class SourceTokens {
       inside: this.tokens[next]?.start <= offset ? next : -1,
       before: this.tokens[next - 1]?.end === offset ? next - 1 : -1,
     };
+  }
+
+  /** The first token at or after an offset. */
+  firstFrom(offset: number): number {
+    let low = 0;
+    let high = this.tokens.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (this.tokens[middle].start < offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
   }
 
   type(i: number): Op {
@@ -196,6 +214,9 @@ export class SourceTokens {
         let ended: Op | undefined;
         while (open && ended !== type) {
           ended = count(open, -1);
+          if (ended === type) {
+            open.end = at;
+          }
           open = open.outer;
         }
       }

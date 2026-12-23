@@ -410,8 +410,8 @@ function hasKplMode({ languageId, uri }: vscode.TextDocument): boolean {
   );
 }
 
-/** ".h" files are claimed for KPL, but a C header is none of our business. */
-function isKpl(document: vscode.TextDocument): boolean {
+/** With "files.associations", a C header can have our language as well. */
+export function isKpl(document: vscode.TextDocument): boolean {
   if (!hasKplMode(document)) {
     return false;
   }

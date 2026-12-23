@@ -133,6 +133,12 @@
           "type": "boolean",
           "default": true,
           "description": "Warn about code that compiles but may fail when it runs, such as a mutex that stays locked or an object that is never created."
+        },
+        "kpl-linter.autoCloseBlocks": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "Insert the end of a block, such as endIf, when you press Enter after its first line."
         }
       }
     },
