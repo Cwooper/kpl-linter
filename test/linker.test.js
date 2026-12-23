@@ -134,6 +134,33 @@ test("a name is only exported once", async () => {
   ]);
 });
 
+test("an assembly file is told of a name of KPL, whichever is linked first", async () => {
+  const more = "\t.text\n\t.export\t_P_List_Add\n_P_List_Add:\tret\n";
+  const runtime = changed("Runtime.s", "\t.import\t_P_List_Add\n", "");
+  for (const makefile of [
+    FILES.makefile.replaceAll(" List.o", " List.o More.o"),
+    FILES.makefile.replaceAll(" List.o", " More.o List.o"),
+  ]) {
+    assert.deepEqual(await problems({ ...runtime, makefile, "More.s": more }), [
+      "More.s:3: '_P_List_Add' is also exported by List.h, and both are linked into 'os'",
+    ]);
+  }
+});
+
+test("text that keeps coming in a log does not put the check off", async () => {
+  const runtime = changed("Runtime.s", "\t.export\tHalt\n", "");
+  const document = await openIn(runtime);
+  const log = editor.open("log", "", "log", "output");
+  for (let i = 0; i < 4; i++) {
+    await sleep(300);
+    editor.edit(log, `${i}`);
+  }
+  assert.equal(editor.collections["blitz-link"].size, 1);
+  editor.close(log);
+  editor.close(document);
+  await sleep(600);
+});
+
 test("there is no warning if it is not certain", async () => {
   const notExported = changed("Runtime.s", "\t.export\tHalt\n", "");
   const withMakefile = (makefile) => problems({ ...notExported, makefile });

@@ -78,7 +78,7 @@ function hintFor(
   return close ? `Did you mean '${close}'?` : "";
 }
 
-/** Only for assembly: in KPL, each package has its own names. */
+/** Shown in assembly: in KPL, each package has its own names. */
 function exportedTwice(
   into: string,
   units: readonly LinkedUnit[]
@@ -90,10 +90,11 @@ function exportedTwice(
       const other = first.get(name);
       if (!other) {
         first.set(name, unit);
-      } else if (other !== unit && !unit.packageName) {
-        const file = path.basename(other.file);
+      } else if (other !== unit && !(unit.packageName && other.packageName)) {
+        const isHere = !unit.packageName;
+        const file = path.basename((isHere ? other : unit).file);
         problems.push({
-          place,
+          place: isHere ? place : other.exports.get(name)!,
           message: `'${name}' is also exported by ${file}, and both are ${into}`,
         });
       }
