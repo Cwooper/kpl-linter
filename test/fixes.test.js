@@ -200,6 +200,30 @@ test("there is no sure fix in Blitz assembly if more than one may be meant", () 
   ]);
 });
 
+test("an export and its label can both be what is misspelled", () => {
+  for (const [name, label, more, ...wanted] of [
+    [
+      ...["Swich", "Switch", ""],
+      ...["Change to 'Switch'?", "Change 'Switch' to 'Swich'?"],
+    ],
+    // The name that is there more often comes first.
+    [
+      ...["Switch", "Sitch", "\tjmp\tSwitch\n"],
+      ...["Change 'Sitch' to 'Switch'?", "Change to 'Sitch' in 2 places?"],
+    ],
+    // Others may need the label by its name.
+    ["Swich", "Switch", "\t.export\tSwitch\n", "Change to 'Switch'?"],
+  ]) {
+    const text = `\t.text\n\t.export\t${name}\n${more}${label}:\tret\n`;
+    const program = blitz(text);
+    const [finding] = program.findings;
+    assert.deepEqual(titles(finding, program), wanted);
+    for (const { edits } of workingFixes(finding, program)) {
+      assert.ok(isAccepted.blitz(withEdits(text, edits)));
+    }
+  }
+});
+
 test("a file without a line break at the end can get one", () => {
   const program = blitz("\t.text\n\tret ! \u00e9");
   const [{ edits }] = workingFixes(program.findings[0], program);

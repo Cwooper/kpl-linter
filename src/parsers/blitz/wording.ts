@@ -1311,9 +1311,20 @@ function notExportable(p: Place): Wording {
     name,
     defined.map((symbol) => symbol.name)
   );
+  const exported = symbols.get(name)!;
+  const [label] = meant.map((other) => symbols.get(other)!);
+  const hint = changedName(exported, meant);
+  const fixes = [...(hint?.fixes ?? [])];
+  if (meant.length === 1 && !label.exported) {
+    const [fix] = changedName(label, [name])!.fixes;
+    const title = fix.title.replace("to", `'${label.name}' to`);
+    // Either can be misspelled, but rather the one that is there less often.
+    const isRather = label.references.length < exported.references.length;
+    fixes.splice(isRather ? 0 : 1, 0, { ...fix, title });
+  }
   return withHint(
     `${quoted(name)} is exported, but this file does not define it`,
-    changedName(symbols.get(name)!, meant)
+    hint && { ...hint, fixes: fixes.map((f) => ({ ...f, isGuess: true })) }
   );
 }
 
