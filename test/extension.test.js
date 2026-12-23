@@ -102,7 +102,7 @@ test("the answers are for the text as it is, without waiting", () => {
   );
   assert.deepEqual(
     items.map((item) => item.label),
-    ["legs", "next", "init", "feed"]
+    ["legs", "next", "init", "feed", "at:put:"]
   );
   assert.equal(items[2].insertText.value, "init ($1)");
   assert.equal(items[3].insertText.value, "feed ()");
@@ -373,6 +373,84 @@ test("arguments are not inserted before those that are there", () => {
   editor.close(zoo);
 });
 
+test("a function that is wanted itself is not called", () => {
+  const header = text("Zoo.h").replace(
+    "main ()",
+    "main ()\n    visit (f: ptr to function (int), n: int)\n    see (n: int)"
+  );
+  const zoo = onDisk({ "Base.h": text("Base.h"), "Zoo.h": header });
+  const code = editor.open(zoo.at("Zoo.k"), "");
+  const insert = (statement) => {
+    const marked = text("Zoo.k").replace("a = a.init (4)", statement);
+    const { insertText, command } = complete(code, marked).get("see");
+    assert.equal(!!command, !!insertText);
+    return insertText?.value ?? "see";
+  };
+  const field = "var f: ptr to function (int) = |\n endFunction";
+  for (const [statement, expected] of [
+    ["visit (|", "see"],
+    ["visit (s|, 1)", "see"],
+    ["visit (see, |", "see ($1)"],
+    ["visit (null, 1 + |", "see ($1)"],
+    ["total = |", "see ($1)"],
+    [`endFunction\n function g ()\n ${field}`, "see"],
+    ["endFunction\n function g (f: ptr to function (int))\n f = |", "see"],
+  ]) {
+    assert.equal(insert(statement), expected, statement);
+  }
+  editor.close(code);
+});
+
+test("a keyword method puts in the words that are not there yet", () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const items = (statement) =>
+    complete(zoo, text("Zoo.k").replace("a = a.init (4)", statement));
+  const inserted = (statement, label) => {
+    const { insertText } = items(statement).get(label);
+    return insertText.value ?? insertText;
+  };
+  const both = "at: ${1:place} put: ${2:food}";
+  assert.equal(inserted("a |", "at:put:"), both);
+  assert.equal(inserted("total = a.next at|", "at:put:"), both);
+  assert.equal(inserted("a at: countLegs (a) |", "put:"), "put: ${1:food}");
+  assert.equal(inserted("a a|t: 1 put: 'x'", "at:put:"), "at");
+  for (const statement of ["a at: 1 put: 'x' |", "total |", "a\n |"]) {
+    const labels = [...items(statement).keys()].filter((l) => /:$/.test(l));
+    assert.deepEqual(labels, [], statement);
+  }
+  // The period has to go.
+  const { insertText, additionalTextEdits } = items("a.a|").get("at:put:");
+  assert.equal(insertText.value, both);
+  const [{ range, newText }] = additionalTextEdits;
+  const line = zoo.lineAt(range.start).text;
+  assert.equal(line.slice(range.start.character, range.end.character), ".");
+  assert.equal(newText, " ");
+  editor.close(zoo);
+});
+
+test("a 'for' is explained only when that is asked for", () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const hint = (statement, context) => {
+    const marked = text("Zoo.k").replace("a = a.init (4)", statement);
+    editor.edit(zoo, marked.replace("|", ""));
+    const at = zoo.positionAt(marked.indexOf("|"));
+    return editor.providers["kpl signature"].provideSignatureHelp(
+      ...[zoo, at, undefined, context]
+    );
+  };
+  const typed = { triggerKind: "ContentChange" };
+  assert.equal(hint("for total = countLegs (a) |", typed), undefined);
+  const asked = hint("for total = |", { triggerKind: "Invoke" });
+  assert.match(asked.signatures[0].label, /^for variable/);
+  assert.equal(asked.activeParameter, 1);
+  const next = { ...typed, activeSignatureHelp: asked };
+  assert.equal(hint("for total = 1 to |", next).activeParameter, 2);
+  const call = hint("total = countLegs (a, |", typed);
+  assert.match(call.signatures[0].label, /^countLegs/);
+  assert.ok(call.activeParameter >= call.signatures[0].parameters.length);
+  editor.close(zoo);
+});
+
 test("a statement can start with any keyword, each offered once", () => {
   const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
   const marked = text("Zoo.k").replace("return sum", "| return sum");
@@ -448,7 +526,10 @@ test("Blitz assembly is formatted with the settings as well", () => {
   );
   const edits = () =>
     editor.providers["blitz-asm format"]
-      .provideDocumentFormattingEdits(source, { tabSize: 6, insertSpaces: true })
+      .provideDocumentFormattingEdits(source, {
+        tabSize: 6,
+        insertSpaces: true,
+      })
       .map(({ range: { start, end }, newText }) => [
         ...[start.line, start.character, end.line, end.character, newText],
       ]);

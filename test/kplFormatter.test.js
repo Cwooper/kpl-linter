@@ -753,7 +753,6 @@ test("the snippets are laid out in the same way", () => {
   const fill = (snippet) =>
     snippet
       .replace(/\t/g, "  ")
-      .replace("${1:initialization}", "x = 1 to 2")
       .replace("function ${1:name} ($2) $3", "function f ()")
       .replace("method ${1:name} ($2) $3", "method m ()")
       .replace("${1:name} ($2) $0", "m ()")

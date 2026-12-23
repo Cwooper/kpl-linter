@@ -17,6 +17,7 @@ import {
   KplDefinitionProvider,
   KplHoverProvider,
   KplOutlineProvider,
+  KplSignatureProvider,
 } from "./providers/kplProviders";
 
 export function activate(context: vscode.ExtensionContext) {
@@ -27,6 +28,11 @@ export function activate(context: vscode.ExtensionContext) {
       "kpl",
       new KPLCompletionProvider(kpl),
       "."
+    ),
+    vscode.languages.registerSignatureHelpProvider(
+      "kpl",
+      new KplSignatureProvider(kpl),
+      ...["(", ",", ":", "{"]
     ),
     vscode.languages.registerHoverProvider("kpl", new KplHoverProvider(kpl)),
     vscode.languages.registerDefinitionProvider(

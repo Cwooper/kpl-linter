@@ -59,7 +59,7 @@ export const BLOCK_STATEMENTS: BlockStatement[] = [
     {
         start: 'for',
         end: 'endFor',
-        snippet: 'for ${1:initialization}\n\t$0\nendFor'
+        snippet: 'for ${1:i} = ${2:0} to ${3:last}\n\t$0\nendFor'
     },
     {
         start: 'switch',

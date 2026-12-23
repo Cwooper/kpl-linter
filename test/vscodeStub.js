@@ -46,7 +46,9 @@ function record(...fields) {
 }
 
 class MarkdownString {
-  value = "";
+  constructor(value = "") {
+    this.value = value;
+  }
   appendCodeblock(code, language) {
     this.value += `\n\`\`\`${language}\n${code}\n\`\`\`\n`;
   }
@@ -102,9 +104,12 @@ function createStub() {
     DiagnosticRelatedInformation: record("location", "message"),
     Hover: record("contents", "range"),
     CompletionItem: record("label", "kind"),
+    SignatureHelp: record(),
+    SignatureInformation: record("label", "documentation"),
+    ParameterInformation: record("label", "documentation"),
     DocumentSymbol: record("name", "detail", "kind", "range", "selectionRange"),
     ...{ DiagnosticSeverity: names, DiagnosticTag: names, SymbolKind: names },
-    CompletionItemKind: names,
+    ...{ CompletionItemKind: names, SignatureHelpTriggerKind: names },
     languages: {
       createDiagnosticCollection(name) {
         const collection = new Map();
@@ -127,6 +132,7 @@ function createStub() {
       },
       registerCompletionItemProvider: register("completion"),
       registerHoverProvider: register("hover"),
+      registerSignatureHelpProvider: register("signature"),
       registerDefinitionProvider: register("definition"),
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),

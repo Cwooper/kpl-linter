@@ -7,8 +7,10 @@ import {
   OutlineItem,
   outlineOf,
 } from "../parsers/kpl/features";
+import { signatureAt } from "../parsers/kpl/signature";
 import { asMarkdown } from "./hoverText";
 import { KplLanguageService, rangeOf } from "./kplLanguageService";
+import { toSignatureHelp } from "./signatureHelp";
 
 const SYMBOL_KINDS = new Map<Op, vscode.SymbolKind>([
   [Op.CLASS_DEF, vscode.SymbolKind.Class],
@@ -100,5 +102,31 @@ export class KplOutlineProvider implements vscode.DocumentSymbolProvider {
     };
     const file = path.basename(document.uri.fsPath);
     return outlineOf(analysis, file).map(toSymbol);
+  }
+}
+
+export class KplSignatureProvider implements vscode.SignatureHelpProvider {
+  constructor(private readonly service: KplLanguageService) {}
+
+  provideSignatureHelp(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    _token: vscode.CancellationToken,
+    context: vscode.SignatureHelpContext
+  ): vscode.SignatureHelp | undefined {
+    const analysis = this.service.analysisOf(document);
+    const file = path.basename(document.uri.fsPath);
+    const offset = document.offsetAt(position);
+    const help = analysis && signatureAt(analysis, file, offset);
+    // Do not explain a "for" at the end of each call in it, only when asked to
+    // or after "for (", and then as long as it is open.
+    const { triggerKind, triggerCharacter, activeSignatureHelp } = context;
+    const isShown =
+      activeSignatureHelp?.signatures[0]?.label === help?.signatures[0]?.label;
+    const isWanted =
+      isShown ||
+      triggerKind === vscode.SignatureHelpTriggerKind.Invoke ||
+      triggerCharacter === "(";
+    return help?.isStatement && !isWanted ? undefined : toSignatureHelp(help);
   }
 }

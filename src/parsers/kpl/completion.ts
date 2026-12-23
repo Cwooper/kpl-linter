@@ -1,12 +1,6 @@
-import { Analysis, AnalysisOptions } from "./analysis";
-import {
-  AstNode,
-  ClassDef,
-  Interface,
-  Method,
-  MethOrFunction,
-  SendExpr,
-} from "./compiler/ast";
+import type { Analysis } from "./analysis";
+import { endsExpression, levelsAt } from "./calls";
+import { AstNode, ClassDef, Interface, MethodProto } from "./compiler/ast";
 import {
   extractFileIndex,
   extractLineNumber,
@@ -15,26 +9,47 @@ import {
 } from "./compiler/lexer";
 import { CompilerState, g } from "./compiler/state";
 import { Op } from "./compiler/symbols";
+import { MissingRoutine, missingRoutines } from "./missing";
 import {
   errorNames,
-  expressionType,
+  fieldsOf,
   isTypeName,
   localNames,
-  membersOf,
   Named,
   packageNames,
-  routineAt,
   typeParmsOf,
 } from "./program";
+import {
+  receiverAt,
+  startOfOperand,
+  withAllNames,
+  withRoutineAt,
+} from "./receivers";
+import { selectorOf, takesFunction } from "./signature";
 import { sourceTokens } from "./sourceTokens";
 
 export interface Completion {
   /** What belongs here; the editor adds keywords to "any" and "type". */
   readonly context: "member" | "type" | "error" | "package" | "any" | "none";
   readonly names: readonly Named[];
+  /** The keyword methods of what is before the cursor. */
+  readonly messages: readonly Message[];
+  /** What is declared but not there yet, if this is where it goes. */
+  readonly missing: readonly MissingRoutine[];
+  /** Whether a function is wanted here itself, and not what it returns. */
+  readonly takesFunction: boolean;
 }
 
-const NONE: Completion = { context: "none", names: [] };
+/** A method such as "at:put:", or what is still to be written of it. */
+export interface Message {
+  readonly node: MethodProto;
+  readonly parts: readonly { word: string; parameter: string }[];
+}
+
+const NONE: Completion = {
+  ...{ context: "none", names: [], messages: [], missing: [] },
+  takesFunction: false,
+};
 
 /** Tokens that are followed by a type. */
 const BEFORE_TYPE = new Set<Op>([
@@ -69,17 +84,17 @@ const BEFORE_NEW_NAME = new Set<Op>([
 
 /** What can be typed at an offset in a file of the analyzed package. */
 export function completionsAt(
-  analysis: Analysis,
+  given: Analysis,
   file: string,
   offset: number
 ): Completion {
-  const source = analysis.source(file);
+  const source = given.source(file);
   if (!source) {
     return NONE;
   }
   // From here on every offset is in bytes, as in the compiler's tokens, and the
   // text has one character per byte.
-  const { text } = sourceTokens(analysis, file);
+  const { text } = sourceTokens(given, file);
   const cursor = source.byteOffsetOf(offset);
   const before = tokenize(file, text.slice(0, cursor));
   if (g.reports.some((r) => /End-of-file encountered/.test(r.message))) {
@@ -90,35 +105,116 @@ export function completionsAt(
     before.pop();
   }
 
+  const { analysis, count } = withRoutineAt(given, file, cursor, before.length);
+  const { state } = analysis;
   const last = before[before.length - 1];
   if (last?.type === Op.PERIOD) {
-    const names = membersBeforePeriod(analysis, file, text, cursor, before);
-    return { context: "member", names };
-  } else if (last && BEFORE_NEW_NAME.has(last.type)) {
-    return NONE;
+    const first = startOfOperand(before, before.length - 2);
+    const receiver = { start: before[first].start, end: last.start };
+    const found =
+      before[first] !== last
+        ? receiverAt(analysis, file, receiver, cursor, count)
+        : undefined;
+    const members = found?.members ?? [];
+    return {
+      ...NONE,
+      context: "member",
+      names: members.filter(isAfterPeriod),
+      messages: messagesIn(members, 0, ""),
+    };
+  }
+  const missing = missingRoutines(given, file, cursor, before.length);
+  if (last && BEFORE_NEW_NAME.has(last.type)) {
+    return { ...NONE, missing };
   } else if (isInUses(before)) {
-    return { context: "package", names: [] };
+    return { ...NONE, context: "package" };
   } else if (last?.type === Op.THROW || last?.type === Op.CATCH) {
-    return { context: "error", names: errorNames(analysis.state) };
+    return { ...NONE, context: "error", names: errorNames(state) };
   }
 
-  const names = packageNames(analysis.state);
-  const locals = localNames(
-    analysis.state,
-    fileIndexOf(analysis.state, file),
-    cursor
-  );
+  const names = packageNames(withAllNames(given, file).state);
+  const locals = localNames(state, fileIndexOf(state, file), cursor);
   if (isBeforeType(before)) {
     const parameters = [
       ...locals.filter(({ node }) => node.op === Op.TYPE_PARM),
-      ...declaredTypeParms(analysis.state, file, before),
+      ...declaredTypeParms(state, file, before),
     ];
     return {
+      ...NONE,
       context: "type",
       names: [...parameters, ...names.filter(isTypeName)],
     };
   }
-  return { context: "any", names: [...locals, ...names] };
+  return {
+    context: "any",
+    names: [...locals, ...names],
+    messages: messagesAt(analysis, file, cursor, count),
+    missing,
+    takesFunction: takesFunction(analysis, file, cursor, count),
+  };
+}
+
+/** The keyword methods that can go on from an expression before the cursor. */
+function messagesAt(
+  analysis: Analysis,
+  file: string,
+  cursor: number,
+  count: number
+): Message[] {
+  const source = sourceTokens(analysis, file);
+  const last = source.tokens[count - 1];
+  const isPossible =
+    endsExpression(last?.type) &&
+    !source.text.slice(last.end, cursor).includes("\n") &&
+    analysis.state.parsedNodes.some(isKeywordMethod);
+  const level = isPossible ? levelsAt(source, count)?.pop() : undefined;
+  if (!level || level.inVariables || level.start >= count) {
+    return [];
+  }
+  const { start, words } = level;
+  const receiver = {
+    start: source.tokens[start].start,
+    end: source.tokens[(words[0] ?? count) - 1].end,
+  };
+  const found = receiverAt(analysis, file, receiver, cursor, count);
+  const written = selectorOf(source, words);
+  return messagesIn(found?.members ?? [], words.length, written);
+}
+
+/** With what comes after the words that are there already. */
+function messagesIn(
+  members: readonly Named[],
+  skipped: number,
+  written: string
+): Message[] {
+  return members
+    .map(({ node }) => node)
+    .filter(isKeywordMethod)
+    .filter(
+      ({ selector }) => selector.startsWith(written) && selector !== written
+    )
+    .map((node) => {
+      const parameters = fieldsOf(node.parmList);
+      const words = node.selector.split(":").slice(0, -1);
+      const parts = words.map((word, i) => ({
+        word,
+        parameter: parameters[i]?.name ?? "",
+      }));
+      return { node, parts: parts.slice(skipped) };
+    });
+}
+
+function isKeywordMethod(node: AstNode): node is MethodProto {
+  return (
+    node.op === Op.METHOD_PROTO && (node as MethodProto).kind === Op.KEYWORD
+  );
+}
+
+/** Not an operator either. */
+function isAfterPeriod({ node }: Named): boolean {
+  return (
+    node.op !== Op.METHOD_PROTO || (node as MethodProto).kind === Op.NORMAL
+  );
 }
 
 function fileIndexOf(state: CompilerState, file: string): number {
@@ -192,164 +288,4 @@ function isDeclaredBefore(before: readonly Token[]): boolean {
     previous.type === Op.COMMA ||
     extractLineNumber(previous) !== extractLineNumber(before[i])
   );
-}
-
-/** A message that no class has. */
-const PLACEHOLDER = "kplCompletion__";
-
-/**
- * The members of the expression that ends at the cursor.  "p." is a syntax
- * error and the program around it may have others, so this compiles the file
- * again with a message send in its place.
- */
-function membersBeforePeriod(
-  analysis: Analysis,
-  file: string,
-  text: string,
-  cursor: number,
-  before: readonly Token[]
-): Named[] {
-  const from = startOfOperand(before, before.length - 2);
-  const start = before[from]?.start;
-  if (start === undefined) {
-    return [];
-  }
-  const period = before[before.length - 1];
-  const send = `${text.slice(start, period.start)}.${PLACEHOLDER} ()`;
-
-  // In place, which keeps the names of an enclosing catch or closure.
-  const inPlace = text.slice(0, start) + send + " " + text.slice(cursor);
-  const members = membersOfReceiver(analysis.options, file, inPlace);
-  if (members) {
-    return members;
-  }
-
-  // That fails when the rest of the function is half finished, so make the
-  // send the only statement in it.
-  const routine = enclosingRoutine(analysis, file, before);
-  if (!routine) {
-    return [];
-  }
-  const alone = `${text.slice(0, routine.bodyStart)} ${send} ${
-    routine.end
-  } ${text.slice(routine.after)}`;
-  return membersOfReceiver(analysis.options, file, alone) ?? [];
-}
-
-/** Undefined if the type of the receiver is not known. */
-function membersOfReceiver(
-  options: AnalysisOptions,
-  file: string,
-  text: string
-): Named[] | undefined {
-  const { state } = new Analysis({
-    ...options,
-    readFile: (name) => (name === file ? text : options.readFile(name)),
-  });
-  const send = state.parsedNodes.find(
-    (node) =>
-      node.op === Op.SEND_EXPR && (node as SendExpr).selector === PLACEHOLDER
-  ) as SendExpr | undefined;
-  // By token, since checking wraps the receiver in a dereference.
-  if (send?.receiver?.tokn.type === Op.SUPER) {
-    return overriddenMethods(state, fileIndexOf(state, file), send.tokn.start);
-  }
-  const type = send && expressionType(send.receiver);
-  return type && membersOf(type);
-}
-
-/** What "super" can be sent: only a method that the class overrides. */
-function overriddenMethods(
-  state: CompilerState,
-  file: number,
-  offset: number
-): Named[] | undefined {
-  const routine = routineAt(state, file, offset);
-  const cl = routine?.op === Op.METHOD ? (routine as Method).myClass : null;
-  return cl
-    ? membersOf(cl.superclass).filter(({ name }) =>
-        cl.localMethodMapping?.find(name)
-      )
-    : undefined;
-}
-
-/** The index of the first token of an operand such as "a.b (x) [i]". */
-function startOfOperand(tokens: readonly Token[], last: number): number {
-  let i = last;
-  for (;;) {
-    while (tokens[i]?.type === Op.R_PAREN || tokens[i]?.type === Op.R_BRACK) {
-      const open = matchingOpen(tokens, i);
-      // "f (x)" is a call only if it is all on one line.
-      const isCall =
-        tokens[open - 1]?.type === Op.ID &&
-        extractLineNumber(tokens[open - 1]) === extractLineNumber(tokens[open]);
-      if (tokens[open]?.type === Op.L_PAREN && !isCall) {
-        return open;
-      }
-      i = open - 1;
-    }
-    if (![Op.ID, Op.SELF, Op.SUPER].includes(tokens[i]?.type)) {
-      return i + 1;
-    }
-    if (tokens[i - 1]?.type !== Op.PERIOD) {
-      return i;
-    }
-    i -= 2;
-  }
-}
-
-function matchingOpen(tokens: readonly Token[], close: number): number {
-  let depth = 0;
-  for (let i = close; i >= 0; i--) {
-    const { type } = tokens[i];
-    if (type === Op.R_PAREN || type === Op.R_BRACK) {
-      depth++;
-    } else if (type === Op.L_PAREN || type === Op.L_BRACK) {
-      depth--;
-      if (depth === 0) {
-        return i;
-      }
-    }
-  }
-  return 0;
-}
-
-interface Limits {
-  readonly bodyStart: number;
-  /** The keyword that ends it. */
-  readonly end: string;
-  /** Where the text after the routine starts. */
-  readonly after: number;
-}
-
-/**
- * The function or method around the cursor.  Its limits come from the tokens
- * because the parser may have lost track of them.
- */
-function enclosingRoutine(
-  analysis: Analysis,
-  file: string,
-  before: readonly Token[]
-): Limits | undefined {
-  const source = sourceTokens(analysis, file);
-  const routine = source.routineAt(before.length - 1);
-  if (!routine) {
-    return undefined;
-  }
-  const parsed = analysis.state.parsedNodes.find(
-    (node: AstNode) =>
-      (node.op === Op.FUNCTION || node.op === Op.METHOD) &&
-      analysis.state.files[extractFileIndex(node.tokn)]?.name === file &&
-      node.tokn.start > source.tokens[routine.start].start
-  ) as MethOrFunction | undefined;
-  if (!parsed?.bodyTokn) {
-    return undefined;
-  }
-  const last = source.tokens[routine.end];
-  const isEnd = [Op.END_METHOD, Op.END_FUNCTION].includes(last?.type);
-  return {
-    bodyStart: parsed.bodyTokn.start,
-    end: source.type(routine.start) === Op.METHOD ? "endMethod" : "endFunction",
-    after: (isEnd ? last.end : last?.start) ?? source.text.length,
-  };
 }

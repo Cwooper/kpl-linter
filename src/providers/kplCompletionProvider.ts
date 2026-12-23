@@ -7,10 +7,12 @@ import {
   PRIMITIVE_TYPES,
   SPECIAL_TYPES,
 } from "../constants/kplStatements";
+import { BUILT_IN_FUNCTIONS, builtInSignature } from "../parsers/kpl/builtIns";
 import { FunctionProto } from "../parsers/kpl/compiler/ast";
 import { keywords } from "../parsers/kpl/compiler/lexer";
 import { Op } from "../parsers/kpl/compiler/symbols";
-import { completionsAt } from "../parsers/kpl/completion";
+import { completionsAt, Message } from "../parsers/kpl/completion";
+import type { MissingRoutine } from "../parsers/kpl/missing";
 import { Named, signatureOf } from "../parsers/kpl/program";
 import { KplLanguageService } from "./kplLanguageService";
 
@@ -29,6 +31,17 @@ const COMPLETION_KINDS = new Map<Op, vscode.CompletionItemKind>([
 
 /** What a type can start with, besides a name. */
 const TYPE_KEYWORDS = ["ptr", "array", "record", "function"];
+
+/** Inserts a snippet, and shows the parameter hints if it has arguments. */
+function addArguments(item: vscode.CompletionItem, snippet: string): void {
+  item.insertText = new vscode.SnippetString(snippet);
+  if (snippet.includes("$")) {
+    item.command = {
+      title: "Show the parameters",
+      command: "editor.action.triggerParameterHints",
+    };
+  }
+}
 
 export class KPLCompletionProvider implements vscode.CompletionItemProvider {
   constructor(private readonly service: KplLanguageService) {}
@@ -55,7 +68,7 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     }
 
     const file = path.basename(document.uri.fsPath);
-    const { context, names } = completionsAt(
+    const { context, names, messages, missing, takesFunction } = completionsAt(
       analysis,
       file,
       document.offsetAt(position)
@@ -63,10 +76,22 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     if (isAfterPeriod && context !== "member") {
       return items;
     }
-    const rest = document.lineAt(position).text.slice(position.character);
-    const hasArguments = /^\w*\s*\(/.test(rest);
+    const { line, character } = position;
+    const { text } = document.lineAt(position);
+    const rest = text.slice(character);
+    const isCalled = !takesFunction && !/^\w*\s*\(/.test(rest);
+    // "x.at: i" is not KPL, but the period is where people look for methods.
+    const period = text.slice(0, character).search(/\.\s*\w*$/);
+    const replaced =
+      context === "member" && period >= 0
+        ? new vscode.Range(line, period, line, period + 1)
+        : undefined;
     items.push(
-      ...names.map((named) => this.nameCompletion(named, hasArguments))
+      ...missing.map((routine) => this.missingCompletion(routine)),
+      ...names.map((named) => this.nameCompletion(named, isCalled)),
+      ...messages.map((message) =>
+        this.messageCompletion(message, /^\w*\s*:/.test(rest), replaced)
+      )
     );
     if (context === "package") {
       for (const name of this.service.packagesNextTo(document)) {
@@ -78,6 +103,9 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       this.addTypeCompletions(items, true);
       this.addOtherKeywords(items, TYPE_KEYWORDS);
     } else if (context === "any") {
+      if (isCalled) {
+        this.addBuiltInFunctions(items);
+      }
       this.addBlockCompletions(items);
       this.addTypeCompletions(items, false);
       this.addSpecialStatementCompletions(items);
@@ -88,7 +116,7 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
 
   private nameCompletion(
     { name, node }: Named,
-    hasArguments: boolean
+    isCalled: boolean
   ): vscode.CompletionItem {
     const item = new vscode.CompletionItem(
       name,
@@ -97,16 +125,74 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     item.detail = signatureOf(node);
     // Names from the program come before keywords and snippets.
     item.sortText = `0-${name}`;
-    const { parmList } = node as FunctionProto;
     if (
-      !hasArguments &&
+      isCalled &&
       [Op.FUNCTION_PROTO, Op.METHOD_PROTO, Op.ERROR_DECL].includes(node.op)
     ) {
-      item.insertText = new vscode.SnippetString(
-        parmList ? `${name} ($1)` : `${name} ()`
-      );
+      const { parmList } = node as FunctionProto;
+      addArguments(item, parmList ? `${name} ($1)` : `${name} ()`);
     }
     return item;
+  }
+
+  private messageCompletion(
+    { node, parts }: Message,
+    hasArguments: boolean,
+    period: vscode.Range | undefined
+  ): vscode.CompletionItem {
+    const label = parts.map(({ word }) => `${word}:`).join("");
+    const item = new vscode.CompletionItem(
+      label,
+      vscode.CompletionItemKind.Method
+    );
+    item.detail = signatureOf(node);
+    item.sortText = `0-${label}`;
+    if (period) {
+      item.additionalTextEdits = [vscode.TextEdit.replace(period, " ")];
+    }
+    if (hasArguments) {
+      item.insertText = parts[0].word;
+    } else {
+      const words = parts.map(
+        ({ word, parameter }, i) => `${word}: \${${i + 1}:${parameter}}`
+      );
+      addArguments(item, words.join(" "));
+    }
+    return item;
+  }
+
+  /** The whole head of a function or method, and its end. */
+  private missingCompletion({
+    node,
+    keyword,
+    head,
+    end,
+  }: MissingRoutine): vscode.CompletionItem {
+    const item = new vscode.CompletionItem(
+      keyword + head,
+      COMPLETION_KINDS.get(node.op)
+    );
+    item.detail = end ? "Declared, but not written yet" : "Not declared yet";
+    item.sortText = `0- ${head}`;
+    const text = (keyword + head).replace(/[\\$}]/g, "\\$&");
+    item.insertText = new vscode.SnippetString(
+      end ? `${text}\n\t$0\n${end}` : text
+    );
+    return item;
+  }
+
+  private addBuiltInFunctions(items: vscode.CompletionItem[]): void {
+    for (const [name, { parameter, text }] of BUILT_IN_FUNCTIONS) {
+      const item = new vscode.CompletionItem(
+        name,
+        vscode.CompletionItemKind.Function
+      );
+      item.detail = builtInSignature(name);
+      item.documentation = text;
+      item.sortText = `2-${name}`;
+      addArguments(item, parameter ? `${name} ($1)` : `${name} ()`);
+      items.push(item);
+    }
   }
 
   private addBlockCompletions(items: vscode.CompletionItem[]): void {

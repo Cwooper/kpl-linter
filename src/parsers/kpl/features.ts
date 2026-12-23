@@ -41,10 +41,7 @@ export function hoverAt(
   const signature = isDeclaration(declaration)
     ? withTypeDef(declaration)
     : signatureOf(declaration);
-  const counterpart = counterpartOf(declaration);
-  const comment =
-    commentOf(declaration, analysis) ||
-    (counterpart ? commentOf(counterpart, analysis) : "");
+  const comment = commentAt(declaration, analysis);
   return { span, signature, kind: kindOf(declaration), declaredAt, comment };
 }
 
@@ -74,6 +71,15 @@ function withTypeDef(node: AstNode): string {
   return def?.op === Op.TYPE_DEF && node.op !== Op.TYPE_DEF
     ? `${signatureOf(node)}\n${signatureOf(def)}`
     : signatureOf(node);
+}
+
+/** The comment of a declaration, or else of its body or prototype. */
+export function commentAt(declaration: AstNode, analysis: Analysis): string {
+  const counterpart = counterpartOf(declaration);
+  return (
+    commentOf(declaration, analysis) ||
+    (counterpart ? commentOf(counterpart, analysis) : "")
+  );
 }
 
 /**
