@@ -167,9 +167,30 @@
         "command": "kpl-linter.runOther",
         "title": "Choose Which Program to Run...",
         "category": "KPL"
+      },
+      {
+        "command": "kpl-linter.switchSides",
+        "title": "Switch Between Header and Code",
+        "category": "KPL",
+        "icon": "$(arrow-swap)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "kpl-linter.switchSides",
+        "key": "alt+o",
+        "mac": "alt+cmd+o",
+        "when": "editorTextFocus && resourceScheme == file && editorLangId =~ /^(kpl|blitz-asm)$/"
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "kpl-linter.switchSides",
+          "group": "navigation@1",
+          "when": "resourceScheme == file && resourceLangId == kpl"
+        }
+      ],
       "editor/title/run": [
         {
           "command": "kpl-linter.run",
@@ -189,6 +210,10 @@
         },
         {
           "command": "kpl-linter.runOther",
+          "when": "editorLangId =~ /^(kpl|blitz-asm)$/"
+        },
+        {
+          "command": "kpl-linter.switchSides",
           "when": "editorLangId =~ /^(kpl|blitz-asm)$/"
         }
       ]

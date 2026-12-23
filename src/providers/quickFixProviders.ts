@@ -146,22 +146,30 @@ export class KplQuickFixProvider extends QuickFixProvider<
       messageOf: ({ diagnostic }) => diagnostic.message,
       complete: (finding) =>
         program.withHeaders(finding, () => service.headersNextTo(document)),
-      toWorkspaceEdit: ({ edits, isForLineEnds }: KplFix) => {
-        const result = new vscode.WorkspaceEdit();
-        if (isForLineEnds) {
-          // The editor has no place between the two characters of a CRLF.
-          const { LF } = vscode.EndOfLine;
-          result.set(document.uri, [vscode.TextEdit.setEndOfLine(LF)]);
-          return result;
-        }
-        for (const edit of edits) {
-          const uri = service.uriOf(document, edit.file);
-          result.replace(uri, kplRangeOf(analysis, edit), edit.text);
-        }
-        return result;
-      },
+      toWorkspaceEdit: (fix: KplFix) =>
+        toKplEdit(fix, analysis, document, service),
     };
   }
+}
+
+export function toKplEdit(
+  { edits, isForLineEnds }: KplFix,
+  analysis: KplAnalysis,
+  document: vscode.TextDocument,
+  service: KplLanguageService
+): vscode.WorkspaceEdit {
+  const result = new vscode.WorkspaceEdit();
+  if (isForLineEnds) {
+    // The editor has no place between the two characters of a CRLF.
+    const { LF } = vscode.EndOfLine;
+    result.set(document.uri, [vscode.TextEdit.setEndOfLine(LF)]);
+    return result;
+  }
+  for (const edit of edits) {
+    const uri = service.uriOf(document, edit.file);
+    result.replace(uri, kplRangeOf(analysis, edit), edit.text);
+  }
+  return result;
 }
 
 export class BlitzQuickFixProvider extends QuickFixProvider<

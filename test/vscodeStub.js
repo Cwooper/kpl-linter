@@ -1,6 +1,7 @@
 // As much of the "vscode" module as the extension uses, for running it outside
 // of VS Code.  Install it before requiring the extension.
 
+const fs = require("node:fs");
 const Module = require("node:module");
 const path = require("node:path");
 
@@ -33,6 +34,13 @@ class Selection extends Range {
   constructor(anchor, active) {
     super(anchor, active);
     Object.assign(this, { anchor, active });
+  }
+}
+
+class Selection extends Range {
+  constructor(anchor, active) {
+    super(anchor, active);
+    this.active = active;
   }
 }
 
@@ -218,7 +226,7 @@ function createStub() {
     },
     ...{ DiagnosticSeverity: names, DiagnosticTag: names, SymbolKind: names },
     ...{ CompletionItemKind: names, SignatureHelpTriggerKind: names },
-    InlayHintKind: names,
+    ...{ InlayHintKind: names, TextEditorRevealType: names },
     ...{ CodeActionKind: names, EndOfLine: names },
     languages: {
       createDiagnosticCollection(name) {
@@ -271,9 +279,18 @@ function createStub() {
         return { dispose() {} };
       },
       showErrorMessage: async (message) => void shown.push(message),
-      showInformationMessage: async (message) => void shown.push(message),
-      showTextDocument: async (uri, { selection }) =>
-        shown.push(`${path.basename(uri.fsPath)}:${selection.start.line + 1}`),
+      async showInformationMessage(...texts) {
+        shown.push(texts.join(" | "));
+        return texts.slice(1).find((button) => button === answers[0]);
+      },
+      setStatusBarMessage: (message) => void shown.push(message),
+      async showTextDocument(target, { selection }) {
+        if (selection) {
+          const line = selection.start.line + 1;
+          return shown.push(`${path.basename(target.fsPath)}:${line}`);
+        }
+        return (vscode.window.activeTextEditor = editorOf(target));
+      },
       async showQuickPick(items) {
         shown.push(items.map(({ label }) => label));
         const answer = answers.shift();
@@ -283,6 +300,18 @@ function createStub() {
     workspace: {
       isTrusted: true,
       saveAll: async () => true,
+      openTextDocument: async ({ fsPath }) =>
+        documents.find(({ uri }) => uri.fsPath === fsPath) ??
+        open(fsPath, fs.readFileSync(fsPath, "utf8")),
+      async applyEdit({ edits }) {
+        for (const { uri, range, newText } of edits) {
+          const document = await vscode.workspace.openTextDocument(uri);
+          const { start, end } = range;
+          const [from, to] = [start, end].map((p) => document.offsetAt(p));
+          const { text } = document;
+          edit(document, text.slice(0, from) + newText + text.slice(to));
+        }
+      },
       textDocuments: documents,
       ...{ onDidOpenTextDocument, onDidCloseTextDocument },
       onDidSaveTextDocument,
@@ -310,6 +339,17 @@ function createStub() {
       }),
     },
   };
+
+  /** Like VS Code, it knows where the cursor was the last time. */
+  const editors = new Map();
+  function editorOf(document) {
+    const start = new Position(0, 0);
+    const selection = new Selection(start, start);
+    const known = editors.get(document) ?? { document, selection };
+    editors.set(document, known);
+    known.revealRange = () => {};
+    return known;
+  }
 
   const load = Module._load;
   Module._load = (request, ...rest) =>

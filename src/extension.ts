@@ -36,6 +36,7 @@ import {
   KplQuickFixProvider,
 } from "./providers/quickFixProviders";
 import { LEGEND } from "./providers/semanticTokens";
+import { SideSwitcher } from "./providers/sideSwitcher";
 import { ErrorLinkProvider } from "./providers/terminalLinks";
 import { WorkspaceSymbolProvider } from "./providers/workspaceSymbols";
 
@@ -169,6 +170,7 @@ export function activate(context: vscode.ExtensionContext) {
   const names = new NameProvider(kpl);
   const symbols = new WorkspaceSymbolProvider();
   context.subscriptions.push(
+    new SideSwitcher(kpl, links),
     symbols,
     vscode.languages.registerWorkspaceSymbolProvider(symbols),
     vscode.languages.registerReferenceProvider(both, names),

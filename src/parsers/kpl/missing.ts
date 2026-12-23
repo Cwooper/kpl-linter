@@ -99,19 +99,31 @@ function selectorsIn(
     } else if (type !== keyword || i + 1 === cursor) {
       continue;
     }
-    let at = i + 1;
-    let selector = source.type(at) === Op.PREFIX ? "_prefix_" : "";
-    at += [Op.INFIX, Op.PREFIX].includes(source.type(at)) ? 1 : 0;
-    selector += source.textAt(at);
-    // The other words of "at: (i: int) put: (x: char)".
-    while (source.type(at + 1) === Op.COLON) {
-      at = afterParentheses(source, at + 2, source.tokens.length) ?? at + 2;
-      const isWord = source.type(at + 1) === Op.COLON;
-      selector += `:${isWord ? source.textAt(at) : ""}`;
-    }
-    selectors.add(selector);
+    selectors.add(selectorAt(source, i + 1).selector);
   }
   return selectors;
+}
+
+/**
+ * The name of a routine as the compiler has it, such as "at:put:", and the
+ * places of its first word and of what comes after its last one.
+ */
+export function selectorAt(
+  source: SourceTokens,
+  start: number
+): { selector: string; name: number; end: number } {
+  let selector = source.type(start) === Op.PREFIX ? "_prefix_" : "";
+  const isOperator = [Op.INFIX, Op.PREFIX].includes(source.type(start));
+  const name = isOperator ? start + 1 : start;
+  let at = name;
+  selector += source.textAt(at);
+  // The other words of "at: (i: int) put: (x: char)".
+  while (source.type(at + 1) === Op.COLON) {
+    at = afterParentheses(source, at + 2, source.tokens.length) ?? at + 2;
+    const isWord = source.type(at + 1) === Op.COLON;
+    selector += `:${isWord ? source.textAt(at) : ""}`;
+  }
+  return { selector, name, end: Math.max(at, name + 1) };
 }
 
 /** Whether nothing else is on the line but the token and the word there. */

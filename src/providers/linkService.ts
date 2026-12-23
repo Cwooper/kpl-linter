@@ -138,6 +138,10 @@ export class LinkService implements vscode.Disposable {
       : { units: [], areLinked: false };
   }
 
+  assemblyAt(file: string): LinkedUnit | undefined {
+    return this.files.assemblyAt(file);
+  }
+
   /** With the packages that these use, whether they are linked or not. */
   private withUsed(linked: LinkedUnit[], makefile: string): LinkedUnit[] {
     const units = new Set(linked);
