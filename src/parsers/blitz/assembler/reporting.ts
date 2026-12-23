@@ -173,6 +173,12 @@ class LineReport implements Report {
   }
 }
 
+/** What the lexer needs, which goes over the reports of a number again. */
+export interface ErrorReporter {
+  readonly reports: Mutable<Report>[];
+  error(message: Message, span: Span, inserted?: string): void;
+}
+
 /** Collects the reports, in the order in which the assembler prints them. */
 export class Reporter {
   readonly reports: Mutable<Report>[] = [];

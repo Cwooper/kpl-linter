@@ -5,16 +5,10 @@ import { CompilerStopped } from "../parsers/kpl/compiler/reporting";
 import { g, resetState } from "../parsers/kpl/compiler/state";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { SourceTokens } from "../parsers/kpl/sourceTokens";
+import { applyEdits, Edit, EditList } from "./edits";
 import { FormatOptions, Layout, Program } from "./kplLayout";
 
 const MAX_BLANK_LINES = 1;
-
-/** One replacement of a part of the text. */
-export interface Edit {
-  readonly start: number;
-  readonly end: number;
-  readonly text: string;
-}
 
 /**
  * What to change so that a KPL file looks as it should.  Only the spaces and
@@ -37,16 +31,6 @@ export function formatKpl(text: string, options: FormatOptions): Edit[] {
     return [];
   }
   return edits;
-}
-
-export function applyEdits(text: string, edits: readonly Edit[]): string {
-  let result = "";
-  let at = 0;
-  for (const edit of edits) {
-    result += text.slice(at, edit.start) + edit.text;
-    at = edit.end;
-  }
-  return result + text.slice(at);
 }
 
 /**
@@ -112,23 +96,7 @@ function editsFor(
   layout: Layout,
   { tabSize, insertSpaces }: FormatOptions
 ): Edit[] {
-  const edits: Edit[] = [];
-  /** Leaves out what stays the same, so that the cursor does not move. */
-  const replace = (start: number, end: number, by: string) => {
-    let from = 0;
-    let to = by.length;
-    while (start < end && from < to && text[start] === by[from]) {
-      start++;
-      from++;
-    }
-    while (start < end && from < to && text[end - 1] === by[to - 1]) {
-      end--;
-      to--;
-    }
-    if (start < end || from < to) {
-      edits.push({ start, end, text: by.slice(from, to) });
-    }
-  };
+  const list = new EditList(text);
   const indentation = (columns: number) => {
     const tabs = insertSpaces ? 0 : Math.floor(columns / tabSize);
     return "\t".repeat(tabs) + " ".repeat(columns - tabs * tabSize);
@@ -145,19 +113,19 @@ function editsFor(
         const kept = breaks.slice(0, line.above ? MAX_BLANK_LINES + 1 : 0);
         space = kept.join("") + indentation(layout.columnOf(piece));
       }
-      replace(end, piece.start, space);
+      list.replace(end, piece.start, space);
       const margins = layout.movingLines(piece);
       const shift = margins.length ? layout.shiftOf(piece) : 0;
       if (shift !== 0) {
         margins.forEach(({ start, end, width }) =>
-          replace(start, end, indentation(width + shift))
+          list.replace(start, end, indentation(width + shift))
         );
       }
       end = piece.end;
     }
   }
-  replace(end, text.length, text.includes("\r\n") ? "\r\n" : "\n");
-  return edits;
+  list.replace(end, text.length, text.includes("\r\n") ? "\r\n" : "\n");
+  return list.edits;
 }
 
 /** Whether the parser and the reader see the same things in two texts. */
