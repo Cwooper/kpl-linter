@@ -448,7 +448,7 @@ function createStub() {
   return {
     ...{ vscode, providers, collections, workspaceFolders, extensions },
     ...{ window: vscode.window, workspace: vscode.workspace },
-    ...{ files, commands, shown, ran, answers, exitCodes },
+    ...{ files, commands, shown, ran, answers, exitCodes, watchers },
     ...{ changed, selected },
     ...{
       open,

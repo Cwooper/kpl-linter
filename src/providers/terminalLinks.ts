@@ -124,7 +124,7 @@ async function fileUnknownToEditor(
   try {
     // Only Linux has this, and only while the shell runs.
     const cwd = fs.readlinkSync(`/proc/${await terminal.processId}/cwd`);
-    const isCwd = (d: string) => fs.existsSync(d) && fs.realpathSync(d) === cwd;
+    const isCwd = (d: string) => exists(d) && fs.realpathSync(d) === cwd;
     const { cwd: initial } = terminal.creationOptions as vscode.TerminalOptions;
     const known =
       terminal.shellIntegration?.cwd ??
@@ -158,7 +158,7 @@ function findReport(
   directories: readonly string[]
 ): vscode.Location | undefined {
   for (const directory of directories) {
-    const names = fs.existsSync(directory) ? fs.readdirSync(directory) : [];
+    const names = exists(directory) ? fs.readdirSync(directory) : [];
     for (const name of names.filter((n) => n.endsWith(".s"))) {
       const file = path.join(directory, name);
       const source = new SourceText(readFromDisk(file) ?? "", "asIs");

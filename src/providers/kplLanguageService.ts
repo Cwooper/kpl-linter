@@ -437,9 +437,10 @@ function notLookedFor(
         ...problem,
         severity: "warning",
         message:
-          `The makefile looks for '${name}' in ${path.dirname(place)}, ` +
-          "outside of the folder that is open\nTrust this folder to have the " +
-          "file read there. Until then, this package cannot be checked.",
+          `'${name}' is not read, since it is outside of the folder that is ` +
+          `open\nIt would be looked for in ${path.dirname(place)}. Trust this ` +
+          "folder to have it read there. Until then, this package cannot be " +
+          "checked.",
       }
     : undefined;
 }

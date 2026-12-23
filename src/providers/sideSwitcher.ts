@@ -1,4 +1,3 @@
-import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import type { Analysis } from "../parsers/kpl/analysis";
@@ -16,6 +15,7 @@ import {
   thingWith,
 } from "../project/bothSides";
 import { withoutExtension } from "../project/project";
+import { exists } from "./files";
 import { KplLanguageService, readFile } from "./kplLanguageService";
 import type { LinkService } from "./linkService";
 import { toKplEdit } from "./quickFixProviders";
@@ -136,7 +136,7 @@ export class SideSwitcher implements vscode.Disposable {
       return this.kpl.uriOf(document, `${path.basename(unit)}.h`).fsPath;
     }
     const code = `${unit}.k`;
-    return fsPath.endsWith(".h") || fs.existsSync(code) ? code : undefined;
+    return fsPath.endsWith(".h") || exists(code) ? code : undefined;
   }
 
   /** Leaves the cursor where it was if that is a part of the same thing. */
