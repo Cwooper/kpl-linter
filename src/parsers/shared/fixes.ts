@@ -28,6 +28,7 @@ export interface Finding<E extends Edit = Edit> {
   readonly file?: string;
   readonly start: number;
   readonly end: number;
+  readonly line: number;
   /** Where the places that it links to start. */
   readonly links: readonly number[];
   /** Whether it can keep others from being found. */
@@ -178,7 +179,20 @@ function tryFix<E extends Edit>(
       .flatMap((other) => other.edits)
       .map((edit) => textOf(fileOf(edit)).original(edit));
     if (!more.length || more.includes(undefined)) {
-      return undefined;
+      // A line shows only its first mistake.  With another one behind it, a
+      // better word still helps, but where to add something is not clear.
+      const [{ line, ...target }] = targets;
+      const isOtherWord = fix.edits.every(({ start, end }) => start < end);
+      const isFurtherOn = added.every(
+        (f) =>
+          f.file === target.file &&
+          f.line === line &&
+          f.start > target.start &&
+          !textOf(f.file).isAtNewText(f)
+      );
+      return targets.length === 1 && isOtherWord && isFurtherOn
+        ? { ...fix, edits, isGuess: true }
+        : undefined;
     }
     edits = unique([...edits, ...(more as E[])]);
   }

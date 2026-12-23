@@ -222,6 +222,8 @@ function toDiagnostic(
       severity: "warning",
       unnecessary: false,
       related,
+      fixes: [],
+      hidesOthers: false,
     }
   );
 }

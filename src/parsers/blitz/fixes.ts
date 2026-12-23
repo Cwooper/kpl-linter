@@ -16,7 +16,8 @@ export class FixableBlitz implements Fixable {
       const { span, message, said, related, hidesOthers, fixes } = diagnostic;
       const links = related.map((link) => link.span.start);
       const what = said ?? message;
-      return { what, ...span, links, hidesOthers, fixes, diagnostic };
+      const { line } = analysis.source.positionAt(span.start);
+      return { what, ...span, line, links, hidesOthers, fixes, diagnostic };
     });
   }
 

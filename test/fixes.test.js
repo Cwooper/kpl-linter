@@ -171,6 +171,9 @@ test("there is no sure fix in Blitz assembly if more than one may be meant", () 
     ["y = 8 > 1", "Change to '>>'", "Change to '>>>'"],
     ["jmp nowhere", "Add '.import nowhere'?"],
     ["mov r1,[r2]", "Change to 'store'?"],
+    // The operands are wrong as well.
+    ["laod x,r1", "Change to 'load'?"],
+    ["add R1,r2,x", "Change to 'r1'?"],
     ["y = (1+2*3", "Add ')'?"],
     // An op-code that is not close to any is taken for a label.
     ["\trt", "Add ':'?"],
@@ -180,7 +183,6 @@ test("there is no sure fix in Blitz assembly if more than one may be meant", () 
     // The new error would be another one.
     ["load r1,r2"],
     ["add r1,r2"],
-    ["laod x,r1"],
     ["/* Before */ nop"],
     [".half 5"],
   ]) {

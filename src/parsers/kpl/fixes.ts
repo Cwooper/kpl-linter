@@ -29,6 +29,7 @@ export class FixableKpl implements Fixable<FileEdit> {
       const { hidesOthers, fixes } = diagnostic;
       return {
         ...{ what: said ?? message, ...span, hidesOthers, fixes, diagnostic },
+        line: analysis.source(span.file)?.positionAt(span.start).line ?? 0,
         links: related.map((link) => link.span.start),
         isUnused: unnecessary,
       };
