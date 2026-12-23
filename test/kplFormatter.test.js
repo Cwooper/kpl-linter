@@ -730,21 +730,27 @@ test("a file with a syntax error, or in C, stays as it is", () => {
   }
 });
 
-test("the longest lines, lists, and comments are no problem", () => {
+test("the time to format grows with the length, not with its square", () => {
   const inBody = (body) =>
     `code T\nfunction f ()\n${body}endFunction\nendCode\n`;
-  const line = `${"debug  ".repeat(50000)}-- c\n`;
-  // Not the time on the clock, which other tests at the same time stretch.
-  const start = process.cpuUsage();
-  for (const text of [
-    inBody(line + line),
-    inBody(`x =\n${"    a +\n".repeat(20000)}    a\n`),
-    `code T\n/*\n${"  x\n".repeat(200000)}*/\nendCode\n`,
-  ]) {
-    assert.notEqual(format(text), text);
-  }
-  // Seconds more if the time grows with the square of the length.
-  assert.ok(process.cpuUsage(start).user < 2_500_000);
+  const shapes = [
+    (n) => inBody(`${"debug  ".repeat(n)}-- c\n`.repeat(2)),
+    (n) => inBody(`x =\n${"    a +\n".repeat(n / 2)}    a\n`),
+    (n) => `code T\n/*\n${"  x\n".repeat(4 * n)}*/\nendCode\n`,
+  ];
+  const timeFor = (n) => {
+    const texts = shapes.map((shape) => shape(n));
+    const times = [1, 2, 3].map(() => {
+      const start = performance.now();
+      for (const text of texts) {
+        assert.notEqual(format(text), text);
+      }
+      return performance.now() - start;
+    });
+    return Math.min(...times); // Without what else the machine did.
+  };
+  // About 4 times as long, or 16 times with the square.
+  assert.ok(timeFor(40000) < 10 * timeFor(10000));
 });
 
 test("only what differs is replaced", () => {
