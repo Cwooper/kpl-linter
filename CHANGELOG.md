@@ -1,6 +1,6 @@
 # Change Log
 
-All notable changes to the KPL Language Support extension will be documented in this file.
+All notable changes to the KPL and Blitz Assembly extension will be documented in this file.
 
 ## [2.0.0] 2026-12-22
 
