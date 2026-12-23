@@ -1,6 +1,7 @@
 import { Token } from "../parsers/blitz/assembler/lexer";
 import { Span } from "../parsers/blitz/assembler/reporting";
 import { spacesInOperands } from "./blitzSpacing";
+import { blanks } from "./edits";
 import type { FormatOptions } from "./kplLayout";
 
 /** The BLITZ sources were written with tabs of this width. */
@@ -489,10 +490,7 @@ export class BlitzLayout {
     insertSpaces = this.options.insertSpaces
   ): void {
     const { tabSize } = this.options;
-    const stops = (end: number) => Math.floor(end / tabSize);
-    const tabs = insertSpaces ? 0 : stops(column) - stops(line.end);
-    const spaces = column - (tabs ? stops(column) * tabSize : line.end);
-    this.push(line, span, "\t".repeat(tabs) + " ".repeat(spaces));
+    this.push(line, span, blanks(column, { tabSize, insertSpaces }, line.end));
   }
 
   private addBehind(line: Line, span: Span, spaces: number): void {

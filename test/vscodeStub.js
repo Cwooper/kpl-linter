@@ -132,7 +132,10 @@ function createStub() {
       registerDocumentFormattingEditProvider: register("format"),
       registerDocumentRangeFormattingEditProvider: register("format range"),
     },
-    window: { visibleTextEditors: [] },
+    window: {
+      visibleTextEditors: [],
+      onDidChangeTextEditorSelection: noEvent,
+    },
     workspace: {
       textDocuments: documents,
       ...{ onDidOpenTextDocument, onDidCloseTextDocument },

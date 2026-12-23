@@ -12,12 +12,18 @@ import {
 import { FormattingProvider } from "./providers/formattingProvider";
 import { applyIndentation } from "./providers/indentation";
 import { KPLCompletionProvider } from "./providers/kplCompletionProvider";
-import { KplLanguageService } from "./providers/kplLanguageService";
+import { isKpl, KplLanguageService } from "./providers/kplLanguageService";
+import { TypingAids, TypingLanguage } from "./providers/typingAids";
+import { blitzTyping } from "./typing/blitzTyping";
+import { kplTyping } from "./typing/kplTyping";
 import {
   KplDefinitionProvider,
   KplHoverProvider,
   KplOutlineProvider,
 } from "./providers/kplProviders";
+
+const KPL_INDENTATION = { tabSize: 2, insertSpaces: true };
+const BLITZ_INDENTATION = { tabSize: 8, insertSpaces: false };
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
@@ -39,7 +45,7 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     ...registerFormatter(
       "kpl",
-      new FormattingProvider(formatKpl, { tabSize: 2, insertSpaces: true })
+      new FormattingProvider(formatKpl, KPL_INDENTATION)
     )
   );
 
@@ -67,7 +73,28 @@ export function activate(context: vscode.ExtensionContext) {
     ),
     ...registerFormatter(
       "blitz-asm",
-      new FormattingProvider(formatBlitz, { tabSize: 8, insertSpaces: false })
+      new FormattingProvider(formatBlitz, BLITZ_INDENTATION)
+    ),
+    new TypingAids(
+      new Map<string, TypingLanguage>([
+        [
+          "kpl",
+          {
+            rules: kplTyping,
+            defaults: KPL_INDENTATION,
+            accepts: (document) =>
+              !document.uri.path.endsWith(".h") || isKpl(document),
+          },
+        ],
+        [
+          "blitz-asm",
+          {
+            rules: blitzTyping,
+            defaults: BLITZ_INDENTATION,
+            accepts: () => true,
+          },
+        ],
+      ])
     )
   );
 }

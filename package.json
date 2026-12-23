@@ -78,6 +78,12 @@
           "type": "boolean",
           "default": true,
           "description": "Allow unsafe language constructs, as the compiler's -unsafe option does. Only used if the makefile next to a package does not settle it."
+        },
+        "kpl-linter.autoCloseBlocks": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "Insert the end of a block, such as endIf, when you press Enter after its first line."
         }
       }
     },

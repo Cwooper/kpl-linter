@@ -5,7 +5,7 @@ import { CompilerStopped } from "../parsers/kpl/compiler/reporting";
 import { g, resetState } from "../parsers/kpl/compiler/state";
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { SourceTokens } from "../parsers/kpl/sourceTokens";
-import { applyEdits, Edit, EditList, IsSelected } from "./edits";
+import { applyEdits, blanks, Edit, EditList, IsSelected } from "./edits";
 import { FormatOptions, Layout, Line, Program } from "./kplLayout";
 
 const MAX_BLANK_LINES = 1;
@@ -30,7 +30,7 @@ export function formatKpl(
   if (!program) {
     return [];
   }
-  const layout = new Layout(program, options, isSelected);
+  const layout = new Layout(program, options, { isSelected });
   const edits = editsFor(text, layout, options, isSelected);
   const result = new SourceTokens("", plainText(applyEdits(text, edits)));
   if (g.reports.length || !isSameProgram(program.source, result)) {
@@ -46,7 +46,7 @@ export function formatKpl(
  * comments; between the tokens and in a string they stay errors, but not in a
  * character constant.  The line break is for a comment at the very end.
  */
-function plainText(text: string): string {
+export function plainText(text: string): string {
   return text.replace(/\r\n/g, " \n").replace(/[^\x00-\x7f]/g, "\x7f") + "\n";
 }
 
@@ -101,14 +101,10 @@ function parse(text: string): Program | undefined {
 function editsFor(
   text: string,
   layout: Layout,
-  { tabSize, insertSpaces }: FormatOptions,
+  options: FormatOptions,
   isSelected: IsSelected = () => true
 ): Edit[] {
   const list = new EditList(text);
-  const indentation = (columns: number) => {
-    const tabs = insertSpaces ? 0 : Math.floor(columns / tabSize);
-    return "\t".repeat(tabs) + " ".repeat(columns - tabs * tabSize);
-  };
 
   /**
    * Removes the spaces at the end of a line and the blank lines below that are
@@ -165,13 +161,13 @@ function editsFor(
     for (const piece of isFixed ? [] : line.pieces) {
       const space = piece.previous
         ? " ".repeat(layout.gapBefore(piece))
-        : indentation(layout.columnOf(piece));
+        : blanks(layout.columnOf(piece), options);
       list.replace(end, piece.start, space);
       const margins = layout.movingLines(piece);
       const shift = margins.length ? layout.shiftOf(piece) : 0;
       if (shift !== 0) {
         margins.forEach(({ start, end, width }) =>
-          list.replace(start, end, indentation(width + shift))
+          list.replace(start, end, blanks(width + shift, options))
         );
       }
       end = piece.end;
