@@ -9,6 +9,7 @@ import { Op } from "../parsers/kpl/compiler/symbols";
 import { diagnosticsOf } from "../parsers/kpl/diagnostics";
 
 const TYPING_PAUSE_MS = 250;
+const BUILD_PAUSE_MS = 500;
 const WATCHED = "{*.k,*.h,[mM]akefile}";
 
 /** One package of KPL files that is open in the editor. */
@@ -73,6 +74,11 @@ export class KplLanguageService implements vscode.Disposable {
           this.documentChanged(e.document);
         }
       }),
+      // What a build reports is under the same name as our diagnostics, and
+      // replaces them in files that are not open, a moment after this event.
+      vscode.tasks.onDidEndTask(() =>
+        setTimeout(() => this.show(), BUILD_PAUSE_MS)
+      ),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("kpl-linter")) {
           this.packages.forEach((p) => (p.stale = p.unchecked = true));
@@ -99,6 +105,24 @@ export class KplLanguageService implements vscode.Disposable {
       this.analyze(open);
     }
     return open?.analysis;
+  }
+
+  /** Of a package that may not be open. */
+  analysisOfHeader(file: string): Analysis | undefined {
+    const { dir: directory, name } = path.parse(file);
+    const open = this.packages.get(path.join(directory, name));
+    if (open?.stale) {
+      this.analyze(open);
+    }
+    if (open) {
+      return open.analysis;
+    }
+    const { unsafe, searchPrefix } = this.buildOptions(directory, name);
+    return new Analysis({
+      packageName: name,
+      unsafe,
+      readFile: (used) => readFile(locate(directory, used, searchPrefix)),
+    });
   }
 
   /** The packages next to a document, for a "uses" clause. */
@@ -286,7 +310,10 @@ export class KplLanguageService implements vscode.Disposable {
     paths: ReadonlyMap<string, string>
   ): Map<string, vscode.Diagnostic[]> {
     const uri = (file: string) => vscode.Uri.file(paths.get(file) ?? file);
-    const result = new Map<string, vscode.Diagnostic[]>();
+    // Also those without errors: a build may have shown some that are gone.
+    const result = new Map<string, vscode.Diagnostic[]>(
+      analysis.fileNames.map((file) => [uri(file).toString(), []])
+    );
     for (const found of diagnosticsOf(analysis)) {
       const diagnostic = new vscode.Diagnostic(
         rangeOf(analysis, found.span),
@@ -428,14 +455,14 @@ function isUsedBy(
   );
 }
 
-function openDocument(file: string): vscode.TextDocument | undefined {
+export function openDocument(file: string): vscode.TextDocument | undefined {
   return vscode.workspace.textDocuments.find(
     (d) => d.uri.scheme === "file" && d.uri.fsPath === file
   );
 }
 
 /** The text in the editor if the file is open there, else the one on disk. */
-function readFile(file: string): string | undefined {
+export function readFile(file: string): string | undefined {
   const onDisk = readFromDisk(file);
   const document = openDocument(file);
   if (!document) {

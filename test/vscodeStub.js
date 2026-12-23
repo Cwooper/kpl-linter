@@ -103,6 +103,8 @@ function createStub() {
   const [onDidChangeTextDocument, changed] = event();
   const [onDidSaveTextDocument, saved] = event();
   const [onDidChangeConfiguration, configured] = event();
+  const [onDidEndTask, taskEnded] = event();
+  const [onDidEndTaskProcess, taskProcessEnded] = event();
   const noEvent = event()[0];
   const watchers = new Set();
   const workspaceFolders = [];
@@ -111,6 +113,13 @@ function createStub() {
   const collections = {};
   const documents = [];
   const extensions = { all: [] };
+  const commands = {};
+  /** What the user was told or asked, and the tasks that ran. */
+  const shown = [];
+  const ran = [];
+  /** What the user picks, and how the next tasks end. */
+  const answers = [];
+  const exitCodes = [];
   const register = (kind) => (language, provider) => {
     providers[`${language} ${kind}`] = provider;
     return { dispose() {} };
@@ -140,6 +149,37 @@ function createStub() {
       dispose() {}
     },
     DocumentSymbol: record("name", "detail", "kind", "range", "selectionRange"),
+    Task: record(
+      ...["definition", "scope", "name", "source", "execution"],
+      "problemMatchers"
+    ),
+    ShellExecution: record("command", "args", "options"),
+    ...{ TaskScope: names, TaskGroup: names },
+    commands: {
+      registerCommand(name, run) {
+        commands[name] = run;
+        return { dispose() {} };
+      },
+      async executeCommand() {},
+    },
+    tasks: {
+      ...{ onDidEndTask, onDidEndTaskProcess },
+      registerTaskProvider: register("tasks"),
+      async executeTask(task) {
+        const { command, args, options } = task.execution;
+        ran.push([command, ...args].join(" "));
+        const execution = { options, terminate: () => end(undefined) };
+        const end = (exitCode) => {
+          taskProcessEnded({ execution, exitCode });
+          taskEnded({ execution });
+        };
+        const exitCode = exitCodes.shift();
+        if (exitCode !== "runs on") {
+          setImmediate(() => end(exitCode ?? 0));
+        }
+        return execution;
+      },
+    },
     ...{ DiagnosticSeverity: names, DiagnosticTag: names, SymbolKind: names },
     ...{ CompletionItemKind: names, SignatureHelpTriggerKind: names },
     InlayHintKind: names,
@@ -152,7 +192,7 @@ function createStub() {
             const entries = Array.isArray(first) ? first : [[first, second]];
             for (const [{ fsPath }, list] of entries) {
               const name = path.basename(fsPath);
-              if (list) {
+              if (list?.length) {
                 collection.set(name, list);
               } else {
                 collection.delete(name);
@@ -176,8 +216,26 @@ function createStub() {
       registerDocumentHighlightProvider: register("highlights"),
       registerDocumentSemanticTokensProvider: register("semanticTokens"),
     },
-    window: { visibleTextEditors: [] },
+    window: {
+      visibleTextEditors: [],
+      onDidChangeVisibleTextEditors: noEvent,
+      registerTerminalLinkProvider(provider) {
+        providers["terminal links"] = provider;
+        return { dispose() {} };
+      },
+      showErrorMessage: async (message) => void shown.push(message),
+      showInformationMessage: async (message) => void shown.push(message),
+      showTextDocument: async (uri, { selection }) =>
+        shown.push(`${path.basename(uri.fsPath)}:${selection.start.line + 1}`),
+      async showQuickPick(items) {
+        shown.push(items.map(({ label }) => label));
+        const answer = answers.shift();
+        return items.find(({ label }) => label === answer);
+      },
+    },
     workspace: {
+      isTrusted: true,
+      saveAll: async () => true,
       textDocuments: documents,
       ...{ onDidOpenTextDocument, onDidCloseTextDocument },
       onDidSaveTextDocument,
@@ -193,8 +251,10 @@ function createStub() {
           dispose: () => watchers.delete(watcher),
         };
       },
-      getWorkspaceFolder: ({ fsPath }) =>
-        workspaceFolders.find((folder) => isInside(folder, fsPath)),
+      getWorkspaceFolder({ fsPath }) {
+        const found = workspaceFolders.find((f) => isInside(f, fsPath));
+        return found && { uri: new Uri(found) };
+      },
       getConfiguration: (section) => ({
         get: (name, fallback) => settings[`${section}.${name}`] ?? fallback,
         inspect: (name) => ({ globalValue: settings[`${section}.${name}`] }),
@@ -289,6 +349,8 @@ function createStub() {
 
   return {
     ...{ providers, collections, workspaceFolders, extensions },
+    ...{ window: vscode.window, workspace: vscode.workspace },
+    ...{ commands, shown, ran, answers, exitCodes },
     ...{
       open,
       restore,

@@ -122,6 +122,12 @@
           "type": "boolean",
           "default": false,
           "description": "Show the name of the parameter in front of values such as 0, true, or null in KPL calls."
+        },
+        "kpl-linter.blitzOptions": {
+          "type": "string",
+          "default": "-g",
+          "scope": "resource",
+          "description": "The options that the run button starts the emulator, blitz, with. -g begins to run the program at once, and -wait lets it wait for something to be typed."
         }
       }
     },
@@ -138,7 +144,170 @@
         "editor.insertSpaces": true,
         "editor.semanticHighlighting.enabled": true
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "kpl-linter.run",
+        "title": "Build and Run in Blitz",
+        "category": "KPL",
+        "icon": "$(play)"
+      },
+      {
+        "command": "kpl-linter.runOther",
+        "title": "Choose Which Program to Run...",
+        "category": "KPL"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "kpl-linter.run",
+          "group": "navigation@1",
+          "when": "resourceScheme == file && isWorkspaceTrusted && resourceLangId =~ /^(kpl|blitz-asm)$/ && resourceDirname in kpl-linter.canRun"
+        },
+        {
+          "command": "kpl-linter.runOther",
+          "group": "navigation@2",
+          "when": "resourceScheme == file && isWorkspaceTrusted && resourceLangId =~ /^(kpl|blitz-asm)$/ && resourceDirname in kpl-linter.canRunOther"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kpl-linter.run",
+          "when": "editorLangId =~ /^(kpl|blitz-asm)$/"
+        },
+        {
+          "command": "kpl-linter.runOther",
+          "when": "editorLangId =~ /^(kpl|blitz-asm)$/"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "blitz-make",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The target in the makefile."
+          },
+          "directory": {
+            "type": "string",
+            "description": "Where the makefile is, from the folder that is open. Can be left out if it is right in there."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "kpl",
+        "label": "KPL compiler",
+        "owner": "kpl",
+        "source": "kpl",
+        "fileLocation": [
+          "relative",
+          "${fileDirname}"
+        ],
+        "applyTo": "closedDocuments",
+        "severity": "error",
+        "pattern": {
+          "regexp": "^(.+\\.[kh]):(\\d+): \\*{5}  (?:[A-Z]+ )?ERROR(?: at|:) (.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
+      },
+      {
+        "name": "blitz-asm",
+        "label": "Blitz assembler",
+        "owner": "blitz-asm",
+        "source": "blitz",
+        "fileLocation": [
+          "relative",
+          "${fileDirname}"
+        ],
+        "applyTo": "closedDocuments",
+        "pattern": [
+          {
+            "regexp": "^(?:\\S*/)?asm\\s(?:.*\\s)?(\\S+\\.s)(?:\\s.*)?$",
+            "file": 1
+          },
+          {
+            "regexp": "^(Error|Warning) on line (\\d+): (.*)$",
+            "severity": 1,
+            "line": 2,
+            "message": 3,
+            "loop": true
+          }
+        ]
+      },
+      {
+        "name": "lddd",
+        "label": "Blitz linker",
+        "owner": "blitz-link",
+        "source": "blitz",
+        "fileLocation": [
+          "relative",
+          "${fileDirname}"
+        ],
+        "severity": "error",
+        "pattern": [
+          {
+            "regexp": "^BLITZ Linker Error: (?!The symbol|Symbol)(.*)$",
+            "message": 1
+          },
+          {
+            "regexp": "^\\S*make(?:\\[\\d+\\])?: \\*\\*\\* \\[(?:(.+):(\\d+): )?.*\\] Error \\d+",
+            "file": 1,
+            "line": 2
+          }
+        ]
+      },
+      {
+        "name": "lddd-symbol",
+        "label": "Blitz linker, about a symbol",
+        "owner": "blitz-link",
+        "source": "blitz",
+        "fileLocation": [
+          "relative",
+          "${fileDirname}"
+        ],
+        "severity": "error",
+        "pattern": [
+          {
+            "regexp": "^BLITZ Linker Error: (.* symbol .*)$",
+            "message": 1
+          },
+          {
+            "regexp": "^BLITZ Linker: \\d+ errors were detected!$"
+          },
+          {
+            "regexp": "^\\S*make(?:\\[\\d+\\])?: \\*\\*\\* \\[(?:(.+):(\\d+): )?.*\\] Error \\d+",
+            "file": 1,
+            "line": 2
+          }
+        ]
+      },
+      {
+        "name": "blitz-makefile",
+        "label": "Mistakes in a makefile",
+        "owner": "blitz-makefile",
+        "source": "make",
+        "fileLocation": [
+          "relative",
+          "${fileDirname}"
+        ],
+        "severity": "error",
+        "pattern": {
+          "regexp": "^((?:.*/)?(?:GNU)?[mM]akefile):(\\d+): \\*{3} (.+?)\\.?\\s+Stop\\.$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
+      }
+    ]
   },
   "main": "./out/main.js",
   "files": [

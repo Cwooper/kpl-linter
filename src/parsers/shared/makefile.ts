@@ -45,6 +45,9 @@ export function rulesOf(makefile: string): Rule[] {
   return rules;
 }
 
+/** As make looks for it, in this order. */
+export const MAKEFILES = ["GNUmakefile", "makefile", "Makefile"];
+
 function commandsIn(line: string): string[][] {
   return line
     .replace(/\s#.*/, "")
@@ -56,6 +59,88 @@ function commandsIn(line: string): string[][] {
 function wordsOf(text: string): string[] {
   return text.trim().split(/\s+/).filter(Boolean);
 }
+
+/** What a makefile links with "lddd". */
+export interface Program {
+  /** The target to make for it, which normally is the program itself. */
+  readonly target: string;
+  readonly file: string;
+  /** Such as "Switch.o"; undefined if only make can tell. */
+  readonly objects: readonly string[] | undefined;
+}
+
+export function programsOf(makefile: string): Program[] {
+  const dependsOnMore =
+    /^ *(ifn?eq|ifn?def|[-s]?include|define|override|vpath)\b/m.test(makefile);
+  return rulesOf(makefile).flatMap(({ target, commands }) =>
+    commands
+      .filter(([program]) => program === "lddd")
+      .map(([, ...words]) => {
+        const objects: string[] = [];
+        let file = "a.out";
+        for (let i = 0; i < words.length; i++) {
+          if (words[i] === "-o") {
+            file = words[++i] ?? file;
+          } else if (/^-[pa]$/.test(words[i])) {
+            i++; // The page size, or the address to load it at.
+          } else if (!words[i].startsWith("-")) {
+            objects.push(words[i]);
+          }
+        }
+        const isKnown =
+          !dependsOnMore && objects.every((o) => /^[^$*?[`"'<>]+\.o$/.test(o));
+        return { target, file, objects: isKnown ? objects : undefined };
+      })
+      .filter((program) => !/[$%]/.test(program.target + program.file))
+  );
+}
+
+/**
+ * What an object file is made from, without the ending: "Main" for "Main.o",
+ * and whether that is a KPL package.  Undefined if the makefile makes it in a
+ * way that we do not follow.
+ */
+export function sourceOf(
+  object: string,
+  rules: readonly Rule[]
+): { name: string; isPackage: boolean | undefined } | undefined {
+  const name = object.replace(/\.o$/, "");
+  const commandsFor = (file: string) =>
+    rules.filter(({ target }) => target === file).flatMap((r) => r.commands);
+  const assembles = commandsFor(object);
+  const compiles = commandsFor(`${name}.s`);
+  const isUsual =
+    assembles.every(
+      ([p, ...words]) => p !== "asm" || words.includes(`${name}.s`)
+    ) && compiles.every(([p, ...words]) => p === "kpl" && words.includes(name));
+  return isUsual
+    ? { name, isPackage: compiles.length > 0 || undefined }
+    : undefined;
+}
+
+/**
+ * The programs that the emulator can start.  The others are for the kernel,
+ * which finds them on the simulated disk and offers what UserRuntime.s calls.
+ */
+export function programsToStart(makefile: string): Program[] {
+  const onDisk = new Set(
+    rulesOf(makefile)
+      .filter(({ target }) => target === DISK)
+      .flatMap(({ prerequisites, commands }) => [
+        ...prerequisites,
+        ...commands.flat(),
+      ])
+  );
+  return programsOf(makefile).filter(
+    ({ target, file, objects }) =>
+      !onDisk.has(target) &&
+      !onDisk.has(file) &&
+      !objects?.some((object) => /(^|\/)UserRuntime\.o$/.test(object))
+  );
+}
+
+/** What the emulator takes for its disk. */
+export const DISK = "DISK";
 
 /** Whether a makefile runs the compiler, the assembler, or the linker. */
 export function isForBlitz(makefile: string): boolean {

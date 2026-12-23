@@ -24,13 +24,16 @@ import {
   KplSignatureProvider,
   KplSemanticTokensProvider,
 } from "./providers/kplProviders";
+import { ProgramRunner } from "./providers/programRunner";
 import { LEGEND } from "./providers/semanticTokens";
 
 export function activate(context: vscode.ExtensionContext) {
   const kpl = new KplLanguageService();
+  const blitz = new BlitzLanguageService();
   const inlayHints = new KplInlayHintsProvider(kpl);
   context.subscriptions.push(
     kpl,
+    new ProgramRunner(context.workspaceState),
     inlayHints,
     vscode.languages.registerInlayHintsProvider("kpl", inlayHints),
     vscode.languages.registerCompletionItemProvider(
@@ -69,7 +72,6 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Blitz assembly
   applyIndentation(vscode.window.visibleTextEditors, "blitz-asm");
-  const blitz = new BlitzLanguageService();
   context.subscriptions.push(
     blitz,
     vscode.languages.registerCompletionItemProvider(
