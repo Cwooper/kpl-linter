@@ -198,14 +198,28 @@ function balance(line: string): number {
 
 /**
  * Where a name is declared.  For a function or method that is its body if
- * there is one, and from the body it is the prototype.
+ * there is one, and from the body it is the prototype.  For the name of a
+ * package it is the header, and from there the code.
  */
 export function definitionAt(
   analysis: Analysis,
   file: string,
   offset: number
 ): Span | undefined {
+  const { mainHeader, code } = analysis.state;
+  for (const [from, to] of [
+    [code, mainHeader],
+    [mainHeader, code],
+  ]) {
+    const span = analysis.spanOf(from?.tokn);
+    if (span?.file === file && span.start <= offset && offset <= span.end) {
+      return analysis.spanOf(to?.tokn);
+    }
+  }
   const name = analysis.nameAt(file, offset);
+  if (name?.node.op === Op.USES) {
+    return nameInHeader(analysis, `${nameOf(name.node)}.h`);
+  }
   const declaration = name && declarationOf(name.node, analysis.state);
   if (!name || !declaration) {
     return undefined;
@@ -216,6 +230,19 @@ export function definitionAt(
   const isBody =
     other && other.file === file && other.start === name.span.start;
   return (isBody ? own : other) ?? own;
+}
+
+/** The name after "header", even if there are errors in the file. */
+function nameInHeader(analysis: Analysis, file: string): Span | undefined {
+  const source = analysis.source(file);
+  const { start, end } = sourceTokens(analysis, file).tokens[1] ?? { start: 0, end: 0 };
+  return (
+    source && {
+      file,
+      start: source.offsetOf(start),
+      end: source.offsetOf(end),
+    }
+  );
 }
 
 /** The name of a routine at an offset that is written in assembly. */

@@ -140,7 +140,7 @@ export class Analysis {
   }
 
   /** Where a token is; undefined for the nodes of built-in types. */
-  spanOf(token: Token | null): Span | undefined {
+  spanOf(token: Token | null | undefined): Span | undefined {
     if (!token || token.tokenPos === 0) {
       return undefined;
     }

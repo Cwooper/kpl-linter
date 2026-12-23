@@ -953,6 +953,22 @@ test("definition goes to the body, and from the body to the header", () => {
   assert.equal(target("throw Zoo|Full"), line("Zoo.h", "ZooFull"));
 });
 
+test("the definition of a package is its header, and from there the code", () => {
+  const files = edited("Zoo.h", "uses Base", "uses Base, Broken, Missing");
+  files["Broken.h"] = "header Broken\n  functions\n    = (\nendHeader\n";
+  const target = (file, marked) => {
+    const offset = files[file].indexOf(marked.replace("|", ""));
+    const at = offset + marked.indexOf("|");
+    const span = definitionAt(analyze(files), file, at);
+    return span && [span.file, files[span.file].slice(span.start, span.end)];
+  };
+  assert.deepEqual(target("Zoo.k", "code Zo|o"), ["Zoo.h", "Zoo"]);
+  assert.deepEqual(target("Zoo.h", "header |Zoo"), ["Zoo.k", "Zoo"]);
+  assert.deepEqual(target("Zoo.h", "uses Ba|se"), ["Base.h", "Base"]);
+  assert.deepEqual(target("Zoo.h", "Brok|en"), ["Broken.h", "Broken"]);
+  assert.equal(target("Zoo.h", "Miss|ing"), undefined);
+});
+
 test("the outline nests methods and fields", () => {
   const names = (items) =>
     items.map((i) =>
