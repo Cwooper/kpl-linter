@@ -408,6 +408,24 @@ test("a line that was indented by hand stays there", async () => {
   assert.match(editor.show(), /\n {2}y = 2\n/);
 });
 
+test("a line that was cleared and typed again lines up", async () => {
+  const start = inFunction("    if a", "      |x = 1", "    endIf");
+  const editor = open(start);
+  const at = editor.cursor();
+  for (const _ of "x = 1") {
+    await editor.replace({ start: at, end: at + 1, text: "" });
+  }
+  await editor.type("else");
+  assert.equal(editor.show(), start.replace("  |x = 1", "else|"));
+  // But not one that was indented by hand while it was blank.
+  const moved = open(inFunction("    if a|", "    endIf"));
+  await moved.type("\n  x");
+  const { length } = moved.show().split("|")[0];
+  await moved.replace({ start: length - 1, end: length, text: "" });
+  await moved.type("else");
+  assert.match(moved.show(), /\n {8}else\|\n/);
+});
+
 test("a line that was there before can be indented by hand", async () => {
   const before = ["    if a", "      x = 1", "    endIf"];
   const lineStart = (text, line) =>

@@ -134,6 +134,11 @@ class TypedDocument {
     });
     this.fresh = moved(this.fresh, lineOf);
     this.byHand = moved(this.byHand, lineOf);
+    for (const [line, text] of this.byHand) {
+      if (text.trim() && !this.textAt(line)?.trim()) {
+        this.byHand.delete(line); // What is typed there next is a new line.
+      }
+    }
     this.closers = moved(this.closers, lineOf);
     for (const [line, { text }] of this.closers) {
       if (this.textAt(line)?.trim() !== text) {
