@@ -194,15 +194,21 @@ export class SideSwitcher implements vscode.Disposable {
         : `'${name}' is declared in ${declaring}, but not written in ${missing} yet.`,
       ...(title ? [title] : [])
     );
+    if (!answer) {
+      return;
+    }
     // The files can have changed since.
-    const found = answer && (await this.fixFor(key, header));
-    if (found) {
+    if (!thingWith(this.partsOf(code), key)) {
+      const found = await this.fixFor(key, header);
+      if (!found) {
+        return;
+      }
       const { fix, analysis, document } = found;
       await vscode.workspace.applyEdit(
         toKplEdit(fix, analysis, document, this.kpl)
       );
-      await this.show(code, key, []);
     }
+    await this.show(code, key, []);
   }
 
   /** What a header lists that has to be written; for a class its first method. */

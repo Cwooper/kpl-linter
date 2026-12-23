@@ -935,6 +935,15 @@ test("one quick fix can be for all mistakes like it", () => {
   assert.equal(all.edits.length, 3);
   assert.ok(!all.isPreferred);
   assert.deepEqual(more, []);
+
+  // The text can change while the menu is open.
+  const provider = editor.providers["kpl fixes"];
+  const at = zoo.positionAt(zoo.text.indexOf(";"));
+  const [, action] = provider.provideCodeActions(
+    ...[zoo, { start: at, end: at }, { diagnostics: [] }]
+  );
+  editor.edit(zoo, `-- Above\n${code}`);
+  assert.equal(provider.resolveCodeAction(action).edit, undefined);
   editor.close(zoo);
 });
 

@@ -34,7 +34,11 @@ interface Opened<E extends Edit, F extends Finding<E>> {
 
 /** Its changes take a while to find, so that waits until it is chosen. */
 class FixAllAction extends vscode.CodeAction {
-  constructor(title: string, readonly find: () => vscode.WorkspaceEdit) {
+  constructor(
+    title: string,
+    /** Undefined if a file has changed since. */
+    readonly find: () => vscode.WorkspaceEdit | undefined
+  ) {
     super(title, vscode.CodeActionKind.QuickFix);
   }
 }
@@ -70,7 +74,7 @@ abstract class QuickFixProvider<E extends Edit, F extends Finding<E>>
       .filter(({ start, end }) => start <= to && from <= end)
       .flatMap((finding) => {
         const message = opened!.messageOf(finding);
-        const actions = this.actionsFor(finding, opened!);
+        const actions = this.actionsFor(finding, opened!, document);
         for (const action of actions) {
           action.diagnostics = diagnostics.filter((d) => d.message === message);
         }
@@ -85,7 +89,11 @@ abstract class QuickFixProvider<E extends Edit, F extends Finding<E>>
     return action;
   }
 
-  private actionsFor(finding: F, opened: Opened<E, F>): vscode.CodeAction[] {
+  private actionsFor(
+    finding: F,
+    opened: Opened<E, F>,
+    document: vscode.TextDocument
+  ): vscode.CodeAction[] {
     const { program } = opened;
     const completed = opened.complete(finding);
     const from = JSON.stringify(completed.fixes);
@@ -112,7 +120,10 @@ abstract class QuickFixProvider<E extends Edit, F extends Finding<E>>
             action,
             new FixAllAction(
               `${fix.group ?? fix.title} everywhere in this file`,
-              () => opened.toWorkspaceEdit(fixForAll(fix, file, program))
+              () =>
+                this.open(document)?.program === program
+                  ? opened.toWorkspaceEdit(fixForAll(fix, file, program))
+                  : undefined
             ),
           ];
     });

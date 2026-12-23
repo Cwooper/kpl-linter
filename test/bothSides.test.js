@@ -317,3 +317,27 @@ test("a body that is missing can be added", async () => {
   const [, ...noFix] = await change();
   assert.deepEqual(noFix, [`'text' ${notWritten}`]);
 });
+
+test("a body that is written before the answer is not added again", async (t) => {
+  const { go, change } = open();
+  const { window, workspace } = editor;
+  const old = Object.getOwnPropertyDescriptor(window, "showInformationMessage");
+  t.after(() => Object.defineProperty(window, "showInformationMessage", old));
+  await go("Shop.k", "code");
+  const code = window.activeTextEditor.document;
+  window.showInformationMessage = async (_, button) => {
+    const at = code.positionAt(code.text.indexOf("endCode"));
+    const newText = "  function later (s: String)\n  endFunction\n";
+    const range = { start: at, end: at };
+    await workspace.applyEdit({ edits: [{ uri: code.uri, range, newText }] });
+    return button;
+  };
+  await go("Shop.h", "later");
+  await change();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(code.text.match(/function later/g).length, 1);
+  const { document, selection } = window.activeTextEditor;
+  assert.equal(document, code);
+  const at = document.offsetAt(selection.active);
+  assert.ok(document.text.startsWith("later (s: String)", at));
+});
