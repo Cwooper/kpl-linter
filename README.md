@@ -1,4 +1,4 @@
-# KPL Language Support
+# KPL and Blitz Assembly
 
 [![CI](https://github.com/Cwooper/kpl-linter/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Cwooper/kpl-linter/actions/workflows/ci-cd.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -119,7 +119,7 @@ Medians on a Ryzen 7 9800X3D. The first check after a file is opened takes longe
 
 ## Getting Started
 
-1. **[Install KPL Language Support from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=CwooperDev.kpl-linter)**, or search for "KPL Language Support" in the Extensions view of VS Code.
+1. **[Install KPL and Blitz Assembly from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=CwooperDev.kpl-linter)**, or search for "KPL and Blitz Assembly" in the Extensions view of VS Code.
 2. Open the folder with your code and its `makefile`.
 3. Open a `.k`, `.h`, or `.s` file.
 
