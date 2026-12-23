@@ -8,6 +8,7 @@ const SYNCH = `header Synch
   enum ENABLED, DISABLED
   functions
     SetInterruptsTo (newStatus: int) returns int
+    Sys_Exit (status: int)
     FatalError (message: ptr to array of char)
     StrEqual (a, b: ptr to array of char) returns bool
     Work ()
@@ -27,6 +28,7 @@ const SYNCH = `header Synch
       Init ()
       Wait (mutex: ptr to Mutex)
       Signal (mutex: ptr to Mutex)
+      Broadcast (mutex: ptr to Mutex)
   endClass
   class HoareCondition
     superclass Condition
@@ -110,7 +112,7 @@ endCode
   };
 }
 
-function warnings(texts) {
+function warnings(texts, nextToIt) {
   const analysis = new Analysis({
     packageName: "T",
     unsafe: true,
@@ -121,12 +123,14 @@ function warnings(texts) {
     []
   );
   const textAt = ({ file, start, end }) => texts[file].slice(start, end);
-  return runtimeWarnings(analysis).map(({ span, message, related }) => ({
-    at: textAt(span),
-    message: message.split("\n")[0],
-    more: message.split("\n")[1],
-    links: related.map((r) => `${textAt(r.span)}: ${r.message}`),
-  }));
+  return runtimeWarnings(analysis, nextToIt).map(
+    ({ span, message, related }) => ({
+      at: textAt(span),
+      message: message.split("\n")[0],
+      more: message.split("\n")[1],
+      links: related.map((r) => `${textAt(r.span)}: ${r.message}`),
+    })
+  );
 }
 
 /** The warnings for the body of the method "Take", as "words: message". */
@@ -246,6 +250,13 @@ test("a mutex that a routine is meant to leave locked", () => {
       b.lock.Unlock ()
     endFunction`;
   assert.deepEqual(inTake(keep, "", release), []);
+  // One that counts only locks and unlocks it the first and last time.
+  const again = "if size == 0\n lock.Lock ()\n endIf\n return 1";
+  const letGo = release.replace(/b.lock.*/, "if b.size == 0\n $&\n endIf");
+  assert.deepEqual(inTake(again, "", letGo), []);
+  assert.deepEqual(inTake("return 1", "", letGo), [
+    "b.lock.Unlock: Nothing locks 'b.lock' before it is unlocked here",
+  ]);
   // The other mutex says nothing about this one.
   assert.deepEqual(
     inTake(keep, "", release.replace("lock", "spare")).length,
@@ -359,6 +370,23 @@ test("a call that locks or unlocks a mutex", () => {
       b.lock.Lock ()
     endFunction`;
   assert.deepEqual(inTake(twice("Pause (self)"), "", pause), []);
+  // It may only lock the mutex for those that have not.
+  const inClear = (body) =>
+    warnings(
+      files(
+        "function main ()\n endFunction",
+        `method Take () returns int\n ${twice("self.Clear ()")}\n endMethod`,
+        INIT.replace(/lock.Lock \(\)[^]*lock.Unlock \(\)/, body)
+      )
+    ).map(({ message }) => message);
+  const only = (body) => `if items[0] == 0\n ${body}\n endIf`;
+  assert.deepEqual(inClear("lock.Lock ()\n size = 1\n lock.Unlock ()"), [
+    found,
+  ]);
+  assert.deepEqual(
+    inClear(`${only("lock.Lock ()")}\n size = 1\n ${only("lock.Unlock ()")}`),
+    []
+  );
   // Once it is given to something else, anything can happen to it.
   const unlock = `function Unlock (m: ptr to Mutex)
       m.Unlock ()
@@ -405,6 +433,119 @@ test("waiting for a condition", () => {
   assert.deepEqual(inTake("A (self)\n return 1", "", helpers).length, 1);
 });
 
+test("a method that a subclass or another class has", () => {
+  const code = (sent, body, before = "lock.Lock ()") => `
+    interface Job
+      messages
+        Body ()
+    endInterface
+    class Base
+      implements Job
+      superclass Object
+      fields
+        lock: Mutex
+        cond: Condition
+        size: int
+      methods
+        Run (job: ptr to Job)
+        Body ()
+    endClass
+    class Derived
+      superclass Base
+      methods
+        Body ()
+    endClass
+    behavior Base
+      method Run (job: ptr to Job)
+          lock = new Mutex
+          cond = new Condition
+          ${before}
+          ${sent}.Body ()
+          lock.Unlock ()
+        endMethod
+      method Body ()
+        endMethod
+    endBehavior
+    behavior Derived
+      method Body ()
+          ${body}
+        endMethod
+    endBehavior
+    function main ()
+    endFunction`;
+  const found = (...args) =>
+    warnings(
+      files(code(...args), "method Take () returns int\n return 1\n endMethod")
+    ).map(({ at, message }) => `${at}: ${message}`);
+  const wait = `while size == 0
+      cond.Wait (& lock)
+    endWhile`;
+  const needs =
+    "cond.Wait: 'Wait' needs 'lock' to be locked, but it may not be";
+  assert.deepEqual(found("self", wait), []);
+  assert.deepEqual(found("job", wait), []);
+  const late = "Work ()\n lock.Lock ()\n lock.Unlock ()";
+  assert.deepEqual(found("self", wait, late).slice(0, 1), [
+    "lock.Unlock: 'lock' is already unlocked here",
+  ]);
+  assert.ok(found("self", wait, late).includes(needs));
+  // One of them unlocks the mutex for a while.
+  const pause = "lock.Unlock ()\n Work ()\n lock.Lock ()";
+  assert.deepEqual(found("self", pause), []);
+  assert.deepEqual(found("self", "lock.Unlock ()"), []);
+});
+
+test("a wait that is not in a loop", () => {
+  const early =
+    "full.Wait: This may go on too early, because the 'Wait' is not in a loop";
+  const take = (body) => inTake(`lock.Lock ()\n ${body}\n return 1`);
+  const wait = "full.Wait (& lock)";
+  const cases = [
+    // The last one to arrive wakes the others.
+    `size = size + 1
+    if size == 5
+      full.Broadcast (& lock)
+    else
+      ${wait}
+    endIf
+    lock.Unlock ()`,
+    `size = size + 1
+    if size < 5
+      ${wait}
+    endIf
+    full.Signal (& lock)
+    size = size - 1
+    lock.Unlock ()`,
+    // A semaphore whose count says how many wait.
+    `size = size - 1
+    if size < 0
+      ${wait}
+    endIf
+    lock.Unlock ()`,
+    // The one that signals leaves it taken.
+    `if size == 0
+      size = 1
+    else
+      ${wait}
+    endIf
+    lock.Unlock ()`,
+  ];
+  for (const body of cases) {
+    assert.deepEqual(take(body), [], body);
+  }
+  const wrong = [
+    `if size > 5\n ${wait}\n endIf\n size = size + 1`,
+    `if size > 5\n ${wait}\n endIf\n items[size] = 1`,
+    // The one that waited does not say that it is there now.
+    `if size > 5\n ${wait}\n else\n size = 6\n endIf\n items[0] = 1`,
+    // It only signals others.
+    `if size > 5\n ${wait}\n endIf\n size = 1\n hoare.Signal (& lock)`,
+  ];
+  for (const body of wrong) {
+    assert.deepEqual(take(`${body}\n lock.Unlock ()`), [early], body);
+  }
+});
+
 test("interrupts that stay disabled", () => {
   const off = "old = SetInterruptsTo (DISABLED)";
   const on = "old = SetInterruptsTo (old)";
@@ -442,6 +583,60 @@ test("interrupts that stay disabled", () => {
     ),
     []
   );
+  const old = "old: int";
+  // Something that gets the status, or that enables them, does it.
+  const restore =
+    "function Restore (s: int)\n s = SetInterruptsTo (s)\n endFunction";
+  const enable =
+    "function Enable ()\n var s: int\n s = SetInterruptsTo (ENABLED)\n endFunction";
+  const work = `${off}\n Work ()\n`;
+  assert.deepEqual(inFunction(`${work} Restore (old)`, old, restore), []);
+  assert.deepEqual(inFunction(`${work} Enable ()`, old, enable), []);
+  assert.deepEqual(
+    inFunction(
+      `${work} Balanced ()`,
+      old,
+      `function Balanced ()
+      var ${old}
+      ${off}
+      Work ()
+      ${on}
+    endFunction`
+    ),
+    [`SetInterruptsTo: ${never}`]
+  );
+  // It is there to disable them.
+  assert.deepEqual(inFunction(off, old), []);
+});
+
+test("interrupts whose status is kept for another routine", () => {
+  const off = "size = SetInterruptsTo (DISABLED)\n Work ()";
+  const leave = (from) => `function Leave (b: ptr to Buffer)
+      ${from} = SetInterruptsTo (${from})
+    endFunction`;
+  const never =
+    "SetInterruptsTo: Interrupts are disabled here, but may never be restored";
+  assert.deepEqual(inTake(`${off}\n return 1`, "", leave("b.size")), []);
+  assert.deepEqual(inTake(`${off}\n return 1`, "", leave("b.items[1]")), [
+    never,
+  ]);
+  // By way of a local variable, and only on one way out.
+  const enter = `old = SetInterruptsTo (DISABLED)
+    if items[0] == 0
+      size = old
+      return 1
+    endIf
+    old = SetInterruptsTo (old)
+    return 0`;
+  assert.deepEqual(inTake(enter, "old: int", leave("b.size")), []);
+  assert.deepEqual(inTake(enter, "old: int"), [
+    "return: Interrupts are still disabled at this 'return'",
+  ]);
+  const save = `function Enter (place: ptr to int)
+      *place = SetInterruptsTo (DISABLED)
+      Work ()
+    endFunction`;
+  assert.deepEqual(inFunction("Work ()", "", save), []);
 });
 
 test("an error that is thrown while something is locked", () => {
@@ -555,6 +750,10 @@ test("a pointer that is certainly null", () => {
     // A call can change a field, but not a variable of this function.
     ["p.next = null\n p.Touch ()\n p.next.count = 1", []],
     ["p = null\n Work ()\n p.count = 1", [isNull("p")]],
+    // The check cannot find anything else.
+    ["p = & it\n if p == null\n p.count = 1\n endIf", []],
+    ["p = null\n if ! p\n p = & it\n endIf\n p.count = 1", []],
+    ["p = null\n if p\n p = & it\n endIf\n p.count = 1", [isNull("p")]],
     [
       "try\n p = null\n g ()\n p = & it\n catch Empty ():\n endTry\n p.count = 1",
       [],
@@ -564,6 +763,63 @@ test("a pointer that is certainly null", () => {
   for (const [body, found] of cases) {
     const all = `it.Touch ()\n g ()\n ${String(body)}`;
     assert.deepEqual(inFunction(all, variables), found, all);
+  }
+});
+
+test("a field that another package can set", () => {
+  const texts = files(
+    "",
+    "method Take () returns int\n return items[2]\n endMethod",
+    "method Init ()\n endMethod\n method Clear ()\n endMethod"
+  );
+  texts["T.k"] = texts["T.k"].replace("next = null", "next.count = 1");
+  const inLibrary = {
+    ...texts,
+    "T.h": HEADER.replace("functions\n    main ()", ""),
+  };
+  const inProgram = {
+    ...texts,
+    "T.k": texts["T.k"].replace(
+      "code T",
+      "code T\n function main ()\n endFunction"
+    ),
+  };
+  const both = [
+    "'next' may be null: nothing in this package gives it a value",
+    "Nothing in this package creates 'items' with 'new'",
+  ];
+  const found = (all, ...nextToIt) =>
+    warnings(all, () => nextToIt).map(({ message }) => message);
+  assert.deepEqual(found(inProgram), both);
+  const use = "header Main\n uses T\n endHeader";
+  assert.deepEqual(found(inLibrary, use), both);
+  assert.deepEqual(found(inLibrary, use, "b.next == null"), both);
+  assert.deepEqual(found(inLibrary, use, "b.items = c"), [both[0]]);
+  assert.deepEqual(found(inLibrary, use, "Set (& b.next)"), [both[1]]);
+  // Whatever uses it is somewhere else.
+  assert.deepEqual(found(inLibrary, "b.items == c"), []);
+});
+
+test("a pointer in an array", () => {
+  const variables = `t: array [3] of ptr to Item = new array of ptr to Item {3 of p}
+    h: int = 1
+    i: int = 2`;
+  const isNull = ["t[h].next: 't[h].next' is null here"];
+  const cases = [
+    ["t[h].next = null\n t[h].next.count = 1", isNull],
+    ["t[h].next = null\n t[h] = p\n t[h].next.count = 1", []],
+    ["t[h].next = null\n t[i] = p\n t[h].next.count = 1", []],
+    [
+      "t[h].next.count = 1\n t[h] = p\n if t[h].next == null\n i = 1\n endIf",
+      [],
+    ],
+    // Another array.
+    ["t[h].next = null\n numbers[h] = 1\n t[h].next.count = 1", isNull],
+  ];
+  const numbers = "\n numbers: array [3] of int = new array of int {3 of 0}";
+  for (const [body, found] of cases) {
+    const use = "\n p.count = numbers[0] + i";
+    assert.deepEqual(inFunction(body + use, variables + numbers), found, body);
   }
 });
 
@@ -609,6 +865,18 @@ test("an index outside of the array", () => {
       "i: The index can get to 3, but 'a' only has elements 0 to 2",
     ],
     [`${loop("0 to 3", "Work ()")}\n i = 0\n ${get}`],
+    [loop("0 to 3", `isIn = i < 3\n if isIn\n ${get}\n endIf`)],
+    // A loop in it may not run for each of its values.
+    [loop("0 to 3", `for j = i to 2\n ${get}\n endFor`)],
+    [loop("0 to 3", `for j = 0 to i - 1\n n = n + a[i-1]\n endFor`)],
+    [
+      loop("0 to 3", `for j = 0 to 9\n ${get}\n endFor`),
+      "i: The index can get to 3, but 'a' only has elements 0 to 2",
+    ],
+    [
+      loop("0 to 3", `for j = 0 to i\n Work ()\n endFor\n ${get}`),
+      "i: The index can get to 3, but 'a' only has elements 0 to 2",
+    ],
     ["n = a[2]"],
     ["n = a[3]", "3: 'a' has no element 3, only 0 to 2"],
     [
@@ -621,13 +889,15 @@ test("an index outside of the array", () => {
       "i+1: The index can get to s arraySize, but 's' only has elements 0 to s arraySize - 1",
     ],
   ];
-  const variables = `i: int = 0
+  const variables = `i, j: int = 0
+    isIn: bool = false
     a: array [3] of int = new array of int {3 of 1}
     s: ptr to array of char = "abc"`;
   for (const [body, ...expected] of cases) {
     const found = inFunction(
-      `${body}\n p.count = n + i + a[0] + s[0]`,
-      variables
+      `${body}\n p.count = n + i + j + a[0] + s[0]\n g (isIn)`,
+      variables,
+      "function g (b: bool)\n endFunction"
     );
     assert.deepEqual(found, expected, body);
   }
@@ -641,6 +911,7 @@ test("a loop that never runs or never ends", () => {
       "for: This loop never runs, because 9 is more than 0",
     ],
     ["for i = 0 to -1\n Work ()\n endFor"],
+    ["for i = 0 to -1\n q = null\n q.Touch ()\n endFor"],
     ["while i < n\n Work ()\n endWhile", `while: ${never}`],
     ["do\n Work ()\n until i > n", `do: ${never}`],
     ["while i < n\n if n == 3\n i = i + 1\n endIf\n endWhile"],
@@ -648,6 +919,11 @@ test("a loop that never runs or never ends", () => {
     ["while i < n\n if p.count == 1\n break\n endIf\n endWhile"],
     ["while i < n\n if p.count == 1\n return\n endIf\n endWhile"],
     ['while i < n\n FatalError ("")\n endWhile'],
+    ["while i < n\n if p.count == 1\n Sys_Exit (0)\n endIf\n endWhile"],
+    ["while i < n\n Next (p)\n endWhile"],
+    ["while i < n\n p.Touch ()\n endWhile", `while: ${never}`],
+    // What another package runs can throw an error too.
+    ["try\n while i < n\n Work ()\n endWhile\n catch Empty ():\n endTry"],
     // Another thread can change it.
     ["while p.count < n\n Work ()\n endWhile"],
     ["while true\n Work ()\n endWhile"],
@@ -655,7 +931,18 @@ test("a loop that never runs or never ends", () => {
   for (const [body, ...expected] of cases) {
     const after = /true/.test(body) ? "" : "p.count = i";
     assert.deepEqual(
-      inFunction(`i = 1\n ${body}\n ${after}`, "i: int"),
+      inFunction(
+        `q = p.next\n i = 1\n ${body}\n ${after}`,
+        "i: int\n q: ptr to Item",
+        `function Next (q: ptr to Item)
+          Check (q)
+        endFunction
+        function Check (q: ptr to Item)
+          if ! q
+            throw Empty ()
+          endIf
+        endFunction`
+      ),
       expected,
       body
     );
@@ -695,6 +982,8 @@ test("a change to a parameter that is lost", () => {
   assert.deepEqual(inFunction("n = n + 1"), [lost]);
   assert.deepEqual(inFunction("n = 1\n p.count = n"), []);
   assert.deepEqual(inFunction("p.count = n\n n = 1"), [lost]);
+  // The compiler does not let the result of a call go.
+  assert.deepEqual(inFunction("n = SetInterruptsTo (n)"), []);
   // The next turn of the loop reads it.
   assert.deepEqual(
     inFunction("while p\n p.count = n\n n = n + 1\n p = p.next\n endWhile"),
@@ -711,6 +1000,19 @@ test("variables that do not fit on the stack of a thread", () => {
   const [found, ...more] = inFunction(use, variables(2100));
   assert.match(found, /^a: This needs 42\d\d bytes of the stack/);
   assert.deepEqual(more, []);
+  // An object without values is made in the variable.
+  const large = `class Large
+      superclass Object
+      fields
+        data: array [600] of int
+    endClass`;
+  const object = (value) =>
+    inFunction("o.data[0] = 1", `o: Large = new Large ${value}`, large);
+  assert.deepEqual(object(""), []);
+  assert.match(
+    object("{ data = new array of int { 600 of 0 } }")[0],
+    /^o: This needs 48\d\d bytes/
+  );
   // "main" runs on another stack.
   const main = `function main ()
       Fill ()

@@ -9,6 +9,7 @@ import {
   Case,
   Expression,
   ForStmt,
+  FunctionProto,
   IfStmt,
   Local,
   ReturnStmt,
@@ -23,6 +24,7 @@ import { Op } from "./compiler/symbols";
 import { getArrayType, getPtrType, isObjectType } from "./compiler/typeQueries";
 import {
   classOfReceiver,
+  holderOf,
   intValue,
   isLocal,
   isPrimitive,
@@ -34,7 +36,14 @@ import {
   variableOf,
 } from "./places";
 import { nameOf } from "./program";
-import { LockCall, Routine, Routines } from "./routines";
+import {
+  interruptCall,
+  isCall,
+  LockCall,
+  NEVER_RETURN,
+  Routine,
+  Routines,
+} from "./routines";
 
 // Follows every way through a function or method, and what is certain at each
 // point of it: at a point that several ways reach, only what they agree on.
@@ -78,6 +87,7 @@ type State =
   | "not null"
   | "not created"
   | "counts"
+  | "counts partly"
   | "locked"
   | "unlocked"
   | "disabled"
@@ -94,7 +104,6 @@ interface Fact {
 type Facts = Map<string, Fact>;
 
 const INTERRUPTS = "i";
-const SET_INTERRUPTS = "SetInterruptsTo";
 
 /** A way out of a routine. */
 interface Exit {
@@ -106,11 +115,6 @@ interface Jumps {
   toEnd?: Facts;
   toNextTurn?: Facts;
 }
-
-/** The functions of the course that do not come back to their caller. */
-const NEVER_RETURN = new Set([
-  ...["FatalError", "RuntimeExit", "ThreadFinish", "BecomeUserThread"],
-]);
 
 const COMPARISONS = new Set([Op.PRIMITIVE_I_EQ, Op.PRIMITIVE_I_NE]);
 const OBJECT_COMPARISONS = new Set([
@@ -145,6 +149,10 @@ export class PackageFacts {
   readonly withoutLock: { call: LockCall; routine: Routine }[] = [];
   /** Routines that return with a mutex that they locked. */
   readonly keptLocks: { name: string; finding: Finding }[] = [];
+  /** Routines that disable interrupts and keep the status, by where. */
+  readonly keptDisabled: { names: string[]; finding: Finding }[] = [];
+  /** Where a status comes from that a routine restores. */
+  readonly restoredFrom = new Set<string>();
   /** The mutexes that are locked at some call of a routine. */
   readonly lockedAtCalls = new Map<Routine, Set<string>>();
 }
@@ -155,16 +163,16 @@ export class RoutineWalk {
   /** Undefined where nothing gets to. */
   private facts: Facts | undefined = new Map();
   private exits: Exit[] = [];
-  /** The variable that has the result of a call of "SetInterruptsTo". */
-  private readonly savedIn = new Map<AstNode, string>();
+  /** The variables that have the result of a call of "SetInterruptsTo". */
+  private readonly savedIn = new Map<AstNode, Set<VarDecl>>();
   /** What was certain at the top of each loop the last time. */
   private readonly tops = new Map<Statement, Facts>();
   private readonly jumps = new Map<Statement, Jumps>();
   /** For each "try" around this point, what is certain in its "catch". */
   private readonly tries: { facts: Facts | undefined }[] = [];
   private loops = 0;
-  /** How many "if" statements are around this point. */
-  private branches = 0;
+  /** The "if" statements around this point. */
+  private readonly ifs: IfStmt[] = [];
   /** How often something left the routine so far. */
   private departures = 0;
 
@@ -194,6 +202,7 @@ export class RoutineWalk {
   private declare(local: Local): void {
     if (local.initExpr) {
       this.expression(local.initExpr);
+      this.saveStatus(local, local.initExpr);
       this.assign(local, this.places.ofVariable(local), local.initExpr);
     } else if (needsCreation(local)) {
       this.setValue(local, "not created", local);
@@ -222,13 +231,13 @@ export class RoutineWalk {
       case Op.IF_STMT: {
         const { expr, thenStmts, elseStmts } = stmt as IfStmt;
         const [ifTrue, ifFalse] = this.condition(expr);
-        this.branches++;
+        this.ifs.push(stmt as IfStmt);
         this.facts = ifTrue;
         this.statements(thenStmts);
         const afterThen = this.facts;
         this.facts = ifFalse;
         this.statements(elseStmts);
-        this.branches--;
+        this.ifs.pop();
         this.facts = both(afterThen, this.facts);
         return;
       }
@@ -300,6 +309,7 @@ export class RoutineWalk {
   private assignment(stmt: AssignStmt): void {
     const { lvalue, expr } = stmt;
     this.expression(expr);
+    this.saveStatus(holderOf(lvalue), expr);
     // A variable itself is not used here, but "p.next = q" uses "p".
     const def = variableOf(lvalue);
     if (def) {
@@ -307,17 +317,42 @@ export class RoutineWalk {
       this.assign(def, this.places.of(lvalue), expr);
     } else {
       this.expression(lvalue);
-      if (isPrimitive(lvalue, Op.PRIMITIVE_DEREF)) {
+      const array = holderOf(lvalue);
+      if (array && lvalue.op === Op.ARRAY_ACCESS) {
+        // Other expressions for the index can stand for the same element.
+        this.forgetIf((key) => this.places.isInElementOf(key, array));
+      } else {
         this.forgetShared();
+      }
+    }
+    if (isObjectType(lvalue.checkedType)) {
+      // A pointer to the object can be another name for its fields.
+      this.forgetShared();
+    }
+  }
+
+  private saveStatus(def: VarDecl | undefined, value: AstNode): void {
+    if (!def) {
+      return;
+    }
+    if (value.op === Op.CALL_EXPR && interruptCall(value as CallExpr)) {
+      this.savedIn.set(value, new Set([def]));
+    }
+    const from = variableOf(value);
+    for (const saved of from ? this.savedIn.values() : []) {
+      if (this.isAmong(saved, from as VarDecl)) {
+        saved.add(def);
       }
     }
   }
 
+  private isAmong(saved: ReadonlySet<VarDecl>, def: VarDecl): boolean {
+    const name = this.places.nameOf(def);
+    return [...saved].some((one) => this.places.nameOf(one) === name);
+  }
+
   private assign(def: VarDecl, path: Path | undefined, value: AstNode): void {
     const known = this.valueOf(value);
-    if ((value as CallExpr).id === SET_INTERRUPTS) {
-      this.savedIn.set(value, this.places.nameOf(def));
-    }
     this.forget(def);
     if (known && path && !this.routine.addressed.has(this.places.nameOf(def))) {
       this.facts?.set(`v${path}`, known);
@@ -359,8 +394,12 @@ export class RoutineWalk {
 
   /** After a variable gets a new value. */
   private forget(def: AstNode): void {
+    this.forgetIf((key) => this.places.isIn(key, def));
+  }
+
+  private forgetIf(isGone: (key: string) => boolean): void {
     for (const key of this.facts?.keys() ?? []) {
-      if (this.places.isIn(key, def)) {
+      if (isGone(key)) {
         this.facts?.delete(key);
       }
     }
@@ -368,11 +407,7 @@ export class RoutineWalk {
 
   /** After a call, which can change anything but the variables here. */
   private forgetShared(): void {
-    for (const key of this.facts?.keys() ?? []) {
-      if (key.startsWith("v") && !isOwn(key.slice(1))) {
-        this.facts?.delete(key);
-      }
-    }
+    this.forgetIf((key) => key.startsWith("v") && !isOwn(key.slice(1)));
   }
 
   // Loops, "switch", and "try"
@@ -477,15 +512,21 @@ export class RoutineWalk {
     }
     const from = intValue(expr1);
     const to = intValue(expr2);
-    // "for i = 0 to N - 1" is fine for an N of 0.
-    if (from !== undefined && to !== undefined && from > to + 1) {
-      this.find("neverRuns", stmt);
-    }
     this.expression(lvalue);
     const def = variableOf(lvalue);
     if (def) {
       this.forget(def);
     }
+    if (from !== undefined && to !== undefined && from > to) {
+      // "for i = 0 to N - 1" is fine for an N of 0.
+      if (from > to + 1) {
+        this.find("neverRuns", stmt);
+      }
+      return;
+    }
+    // In "for j = i to 9", the body does not run for every "i".
+    const partly = [expr1, expr2].flatMap((bound) => this.countsIn(bound));
+    this.changeCounts(partly, "counts", "counts partly");
     const top = this.repeat(stmt, (jumps) => {
       if (def) {
         this.forget(def);
@@ -500,6 +541,16 @@ export class RoutineWalk {
       }
     });
     this.facts = both(top, this.jumps.get(stmt)?.toEnd);
+    this.changeCounts(partly, "counts partly", "counts");
+  }
+
+  private changeCounts(keys: readonly string[], from: State, to: State): void {
+    for (const key of keys) {
+      const fact = this.facts?.get(key);
+      if (fact?.state === from) {
+        this.facts?.set(key, { ...fact, state: to });
+      }
+    }
   }
 
   private switch(stmt: SwitchStmt): void {
@@ -600,6 +651,7 @@ export class RoutineWalk {
       return;
     }
     this.useObject(receiver);
+    this.mayDepart(node);
     const lockCall = this.routines.lockCall(node);
     if (lockCall) {
       this.lock(lockCall);
@@ -619,15 +671,30 @@ export class RoutineWalk {
         this.find("isNull", node, fact.since);
       }
     }
-    if (id === SET_INTERRUPTS && argList) {
-      const state =
-        argList.expr.usedAt?.value === "DISABLED" ? "disabled" : "restored";
+    this.mayDepart(node);
+    this.afterCall(node);
+    const state = interruptCall(node);
+    if (state) {
+      const from = state === "restored" && holderOf(argList.expr);
+      if (from) {
+        this.inPackage.restoredFrom.add(this.places.nameOf(from));
+      }
       this.facts?.set(INTERRUPTS, { state, since: node });
     }
-    this.afterCall(node);
     if (NEVER_RETURN.has(id)) {
       this.departures++;
       this.facts = undefined;
+    }
+  }
+
+  /** Whether a call may be the last thing that the routine does. */
+  private mayDepart(node: CallExpr | SendExpr): void {
+    const { routines, tries } = this;
+    const called = [...routines.allCalled(node)];
+    const mayThrow =
+      !routines.called(node) && !!(tries.length || errorsOf(node));
+    if (mayThrow || called.some((one) => routines.mayNotReturn.has(one))) {
+      this.departures++;
     }
   }
 
@@ -697,6 +764,10 @@ export class RoutineWalk {
     const known = this.facts.get(key);
     if (known?.wasUsed) {
       this.find("checkedLate", since, known.since);
+    } else if (known && isOwn(key.slice(1))) {
+      return (known.state === "null") === test.isTrueForNull
+        ? [this.facts, undefined]
+        : [undefined, this.facts];
     }
     const ifNull = new Map(this.facts).set(key, { state: "null", since });
     const ifNot = new Map(this.facts).set(key, { state: "not null", since });
@@ -705,13 +776,29 @@ export class RoutineWalk {
 
   /** After "if i < 9", the values of "i" are no longer all those of the loop. */
   private forgetCounts(node: AstNode): void {
-    const key = this.keyOf(node);
-    if (key && this.facts?.get(key)?.state === "counts") {
-      this.facts.delete(key);
+    this.countsIn(node).forEach((key) => this.facts?.delete(key));
+  }
+
+  /** The loop variables that a value depends on, also through other ones. */
+  private countsIn(node: AstNode): string[] {
+    const { places, routine } = this;
+    const names = new Set<string>();
+    const add = (one: AstNode) => variablesIn(one, places, names);
+    add(node);
+    // Grows in the loop.
+    for (const name of names) {
+      for (const { lvalue, expr } of routine.assignments) {
+        const def = variableOf(lvalue);
+        // Not from "sum = sum + i", which hardly tells what "i" is.
+        const isFrom = def && isLocal(def) && places.nameOf(def) === name;
+        if (isFrom && !variablesIn(expr, places).has(name)) {
+          add(expr);
+        }
+      }
     }
-    for (const part of partsOf(node)) {
-      this.forgetCounts(part);
-    }
+    return [...names]
+      .map((name) => `v.${name}.`)
+      .filter((key) => /^counts/.test(this.facts?.get(key)?.state ?? ""));
   }
 
   // Mutexes
@@ -719,9 +806,8 @@ export class RoutineWalk {
   private lock(call: LockCall): void {
     const { does, mutex, name, node } = call;
     const { unlockedForOthers, lockedForOthers } = this.inPackage;
-    // Without an "if", a loop in a caller may check the condition.
-    if (does === "wait" && this.branches && !this.loops && !isHoare(node)) {
-      this.find("waitsOnce", node);
+    if (does === "wait" && !this.loops && !isHoare(node)) {
+      this.checkWaitsOnce(node);
     }
     if (mutex === undefined) {
       if (does === "lock" || does === "unlock") {
@@ -750,6 +836,56 @@ export class RoutineWalk {
         unlockedForOthers.add(name, this.isForAny(mutex, name));
       }
       this.facts?.set(key, { state: "unlocked", since: node });
+    }
+  }
+
+  /**
+   * Nothing but a signal wakes a thread, so "if" is right for one that waits
+   * for its turn and is done, as in a barrier.  It is not if the routine goes
+   * on to change what other threads that run first may change too.
+   */
+  private checkWaitsOnce(wait: SendExpr): void {
+    const { places, routines, routine } = this;
+    const around = this.ifs[this.ifs.length - 1];
+    if (!around) {
+      // A loop in a caller may check the condition.
+      return;
+    }
+    const tested = new Set<string>();
+    this.ifs.forEach(({ expr }) => variablesIn(expr, places, tested));
+    const start = around.tokn.tokenPos;
+    // It counts itself first, as in "count = count + 1".
+    const isCounted = routine.assignments.some(({ lvalue, tokn }) => {
+      const def = holderOf(lvalue);
+      return (
+        tokn.tokenPos < start &&
+        !!def &&
+        !isLocal(def) &&
+        tested.has(places.nameOf(def))
+      );
+    });
+    const condition = places.of(wait.receiver);
+    const signals = (node: AstNode): boolean =>
+      (node.op === Op.SEND_EXPR &&
+        routines.lockCall(node as SendExpr)?.does === "signal" &&
+        places.of((node as SendExpr).receiver) === condition) ||
+      partsOf(node).some(signals);
+    let isAfter = false;
+    const changes = (node: AstNode): boolean => {
+      if (node === around) {
+        isAfter = true;
+        return false;
+      }
+      const isChange =
+        node.op === Op.ASSIGN_STMT
+          ? !isLocal(variableOf((node as AssignStmt).lvalue) ?? node)
+          : node.op === Op.SEND_EXPR &&
+            isCall(node) &&
+            !routines.lockCall(node as SendExpr);
+      return partsOf(node).some(changes) || (isAfter && isChange);
+    };
+    if (!isCounted && !signals(around) && changes(routine.node)) {
+      this.find("waitsOnce", wait);
     }
   }
 
@@ -786,6 +922,13 @@ export class RoutineWalk {
     if (lockCall || !this.facts) {
       return;
     }
+    const all = [...routines.allCalled(node)];
+    if (
+      all.some((one) => routines.restoring.has(one)) ||
+      this.getsStatus(node)
+    ) {
+      this.facts.delete(INTERRUPTS);
+    }
     // Whatever gets a mutex can lock or unlock it.
     for (let arg = node.argList; arg; arg = arg.next) {
       const path = places.of(arg.expr);
@@ -793,9 +936,8 @@ export class RoutineWalk {
         this.facts.delete(`l${path}`);
       }
     }
-    const to = routines.called(node);
     const mutexes = [...this.facts.keys()].filter((key) => key[0] === "l");
-    if (!to || !mutexes.length) {
+    if (!all.length || !mutexes.length) {
       return;
     }
     const isLocked = (key: string) => this.facts?.get(key)?.state === "locked";
@@ -805,26 +947,51 @@ export class RoutineWalk {
         node.op === Op.SEND_EXPR
           ? places.of((node as SendExpr).receiver)
           : undefined;
-      for (const { mutex, node: inside } of routines.locksIn({
-        to,
-        receiver,
-      })) {
+      const to = routines.called(node);
+      for (const { mutex, node: inside } of to
+        ? routines.locksIn({ to, receiver })
+        : []) {
         const fact = this.facts.get(`l${mutex}`);
         if (fact?.state === "locked") {
           this.find("lockedInCall", node, fact.since, inside);
           break;
         }
       }
-      const names = inPackage.lockedAtCalls.get(to) ?? new Set();
-      locked.forEach((key) => names.add(lastName(key)));
-      inPackage.lockedAtCalls.set(to, names);
+      for (const one of all) {
+        const names = inPackage.lockedAtCalls.get(one) ?? new Set();
+        locked.forEach((key) => names.add(lastName(key)));
+        inPackage.lockedAtCalls.set(one, names);
+      }
     }
-    this.forgetMutexes(routines.uneven(to));
+    all.forEach((one) => this.forgetMutexes(routines.uneven(one)));
+  }
+
+  /** Whether a call gets the status that restores the interrupts. */
+  private getsStatus({ argList }: CallExpr | SendExpr): boolean {
+    const saved = this.savedIn.get(
+      this.facts?.get(INTERRUPTS)?.since as AstNode
+    );
+    for (let arg = saved ? argList : null; arg; arg = arg.next) {
+      const def = holderOf(arg.expr);
+      if (def && saved && this.isAmong(saved, def)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // Ways out
 
   private checkExits(): void {
+    // Also if it only locks it on some of the ways, as one that counts does.
+    for (const { does, mutex, name } of this.routine.lockCalls) {
+      const isUnlocked = this.routine.lockCalls.some(
+        (one) => one.does === "unlock" && one.name === name
+      );
+      if (does === "lock" && mutex && !isUnlocked) {
+        this.keepsLocked(mutex, name);
+      }
+    }
     const last = this.exits[this.exits.length - 1];
     const keys = new Set<string>();
     for (const { facts } of this.exits) {
@@ -844,9 +1011,14 @@ export class RoutineWalk {
         .map(({ facts }) => facts.get(key))
         .find((fact) => fact?.state === closed)?.since;
       if (!isOpen(last)) {
-        const kind = isLock ? "returnsLocked" : "returnsDisabled";
         for (const { stmt, facts } of other ? left : []) {
-          this.find(kind, stmt, facts.get(key)?.since, other);
+          const cause = facts.get(key)?.since as AstNode;
+          if (isLock) {
+            this.find("returnsLocked", stmt, cause, other);
+          } else {
+            const kind = "returnsDisabled";
+            this.keepDisabled(cause, { kind, node: stmt, cause, other });
+          }
         }
       } else {
         const since = last.facts.get(key)?.since as AstNode;
@@ -860,22 +1032,53 @@ export class RoutineWalk {
           this.keep(key.slice(1), finding);
         } else if (
           !NEVER_RETURN.has(nameOf(this.routine.node)) &&
-          !this.isStatusReturned(last.stmt, since)
+          !this.isStatusReturned(last.stmt, since) &&
+          !this.isLast(since)
         ) {
-          this.find("neverRestored", since, undefined, other);
+          const kind = "neverRestored";
+          this.keepDisabled(since, { kind, node: since, other });
         }
       }
     }
   }
 
+  private keepsLocked(mutex: Path, name: string): void {
+    this.inPackage.lockedForOthers.add(name, this.isForAny(mutex, name));
+  }
+
   private keep(mutex: Path, finding: Finding): void {
-    const { lockedForOthers, keptLocks } = this.inPackage;
     const name = lastName(mutex);
-    lockedForOthers.add(name, this.isForAny(mutex, name));
+    this.keepsLocked(mutex, name);
     // One that is itself a variable can have another name where it is unlocked.
     if (!isOwn(mutex)) {
-      keptLocks.push({ name, finding });
+      this.inPackage.keptLocks.push({ name, finding });
     }
+  }
+
+  private keepDisabled(call: AstNode, finding: Finding): void {
+    const saved = [...(this.savedIn.get(call) ?? [])];
+    const names = saved
+      .filter((def) => !isLocal(def))
+      .map((def) => this.places.nameOf(def));
+    // One behind a pointer that it was given is for the caller.
+    const isForCaller = this.routine.assignments.some(
+      ({ lvalue, expr }) =>
+        expr === call &&
+        !variableOf(lvalue) &&
+        isLocal(holderOf(lvalue) ?? lvalue)
+    );
+    if (!isForCaller) {
+      this.inPackage.keptDisabled.push({ names, finding });
+    }
+  }
+
+  /** Whether a routine does nothing after a call, so it is there for that. */
+  private isLast(call: AstNode): boolean {
+    let last: Statement | undefined;
+    for (let stmt = this.routine.node.stmts; stmt; stmt = stmt.next) {
+      last = stmt.op === Op.RETURN_STMT ? last : stmt;
+    }
+    return last?.op === Op.ASSIGN_STMT && (last as AssignStmt).expr === call;
   }
 
   /** Whether the caller gets what it needs to restore the interrupts. */
@@ -883,7 +1086,7 @@ export class RoutineWalk {
     const def = variableOf(node);
     return (
       node === call ||
-      (!!def && this.places.nameOf(def) === this.savedIn.get(call)) ||
+      (!!def && this.isAmong(this.savedIn.get(call) ?? new Set(), def)) ||
       [...partsOf(node)].some((part) => this.isStatusReturned(part, call))
     );
   }
@@ -983,6 +1186,35 @@ function rangeOfLoop(loop: ForStmt, places: Places): IndexRange | undefined {
   }
   const array = places.of((limit as ArraySizeExpr).expr);
   return array ? { low, high: { array, past }, loop } : undefined;
+}
+
+/** The names of the variables in an expression. */
+function variablesIn(
+  node: AstNode,
+  places: Places,
+  names = new Set<string>()
+): Set<string> {
+  const def = variableOf(node);
+  if (def) {
+    names.add(places.nameOf(def));
+  }
+  partsOf(node).forEach((part) => variablesIn(part, places, names));
+  return names;
+}
+
+/** Whether what a call runs is in a package with errors of its own to throw. */
+function errorsOf(node: CallExpr | SendExpr): boolean {
+  const header =
+    node.op === Op.SEND_EXPR
+      ? classOfReceiver(node as SendExpr)?.myHeader
+      : ((node as CallExpr).myDef as FunctionProto | null)?.myHeader;
+  for (let one = header?.errors; one; one = one.next) {
+    // The course declares this one for the runtime system.
+    if (one.id !== "UncaughtThrowError") {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether a variable holds an object or array, which "new" has to make. */

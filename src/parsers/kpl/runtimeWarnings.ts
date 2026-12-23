@@ -40,7 +40,11 @@ import { Routine, Routines } from "./routines";
  * Mistakes that the compiler accepts and that only show when the program runs.
  * An error can hide what the program does, so with any there are none of these.
  */
-export function runtimeWarnings(analysis: Analysis): KplDiagnostic[] {
+export function runtimeWarnings(
+  analysis: Analysis,
+  /** The files of the other packages next to it. */
+  textsNextToIt: () => readonly string[] = () => []
+): KplDiagnostic[] {
   const { state } = analysis;
   const hasErrors = state.reports.some(({ message }) => !UNUSED.test(message));
   if (hasErrors || state.incompleteAt !== undefined || !state.mainHeader) {
@@ -57,10 +61,15 @@ export function runtimeWarnings(analysis: Analysis): KplDiagnostic[] {
     }
   }
   findings.push(
-    ...neverGivenAValue(analysis, inPackage, places, routines),
+    ...neverGivenAValue(
+      ...([analysis, inPackage, places, routines, textsNextToIt] as const)
+    ),
     ...withoutLock(inPackage, routines),
     ...inPackage.keptLocks
       .filter(({ name }) => !inPackage.unlockedForOthers.has(name))
+      .map(({ finding }) => finding),
+    ...inPackage.keptDisabled
+      .filter(({ names }) => !names.some((n) => inPackage.restoredFrom.has(n)))
       .map(({ finding }) => finding),
     ...tooLargeForStack(analysis, routines)
   );
@@ -74,8 +83,12 @@ function neverGivenAValue(
   { state }: Analysis,
   { needed }: PackageFacts,
   places: Places,
-  { all }: Routines
+  { all }: Routines,
+  textsNextToIt: () => readonly string[]
 ): Finding[] {
+  // Nothing uses the package with "main".
+  const isProgram = all.some(({ node }) => nameOf(node) === "main");
+  const inHeader = new Set<VarDecl>();
   const variables: VarDecl[] = [];
   const { globals, classes } = state.mainHeader;
   for (let one = globals; one; one = one.next as Global) {
@@ -84,22 +97,40 @@ function neverGivenAValue(
       variables.push(one);
     }
   }
+  const isSet = new Set(
+    all.flatMap(({ assigned, addressed }) => [...assigned, ...addressed])
+  );
   for (let cl: ClassDef = classes; cl; cl = cl.next) {
     for (let one = cl.methods ? cl.fields : null; one; one = one.next) {
       // An inherited field can be set in the package that it comes from.
       if (!cl.superclassDef?.classMapping?.find(one.id)) {
         variables.push(one);
+        if (!cl.isPrivate && !isProgram) {
+          inHeader.add(one);
+        }
       }
     }
   }
-  const isSet = new Set(
-    all.flatMap(({ assigned, addressed }) => [...assigned, ...addressed])
-  );
+  let texts: readonly string[] | undefined;
+  const isSetElsewhere = ({ id }: VarDecl) => {
+    texts ??= textsNextToIt();
+    const uses = new RegExp(`\\b${state.mainHeader.packageName}\\b`);
+    const sets = new RegExp(`\\b${id}\\s*=(?!=)|&[^\\n]*\\b${id}\\b`);
+    // If none uses the package, those that do are somewhere else.
+    return (
+      !texts.some((text) => uses.test(text)) ||
+      texts.some((text) => sets.test(text))
+    );
+  };
   const findings: Finding[] = [];
   for (const cause of variables) {
     const name = places.nameOf(cause);
     const node = needed.get(name);
-    if (node && !isSet.has(name)) {
+    if (
+      node &&
+      !isSet.has(name) &&
+      !(inHeader.has(cause) && isSetElsewhere(cause))
+    ) {
       if (needsCreation(cause)) {
         findings.push({ kind: "notCreated", node, cause });
       } else if (getPtrType(cause.type)) {
@@ -113,25 +144,19 @@ function neverGivenAValue(
 /** Leaves out routines that are called with the mutex locked. */
 function withoutLock(
   { withoutLock: found, lockedAtCalls, lockedForOthers }: PackageFacts,
-  { all }: Routines
+  routines: Routines
 ): Finding[] {
-  if (!found.length) {
-    return [];
-  }
-  const callers = new Map<Routine, Set<Routine>>();
-  for (const caller of all) {
-    for (const { to } of caller.calls) {
-      callers.set(to, (callers.get(to) ?? new Set()).add(caller));
-    }
-  }
   const isLockedFor = (routine: Routine, name: string): boolean => {
     // Grows in the loop: the callers, their callers, and so on.
     const around = new Set([routine]);
     for (const one of around) {
-      if (lockedAtCalls.get(one)?.has(name)) {
+      if (
+        lockedAtCalls.get(one)?.has(name) ||
+        routines.isDeclaredElsewhere(one)
+      ) {
         return true;
       }
-      callers.get(one)?.forEach((caller) => around.add(caller));
+      routines.callersOf(one).forEach((caller) => around.add(caller));
     }
     return false;
   };

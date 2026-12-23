@@ -26,6 +26,8 @@ interface OpenPackage {
   /** Whether the diagnostics are from an older analysis. */
   unchecked: boolean;
   searchPrefix: string | undefined;
+  /** Whether the warnings depend on all other packages in the directory. */
+  looksAround: boolean;
   /** Where the analysis found files such as "List.h", or would have. */
   paths: ReadonlyMap<string, string>;
   /** The analysis that the diagnostics are from. */
@@ -179,6 +181,7 @@ export class KplLanguageService implements vscode.Disposable {
         stale: true,
         unchecked: true,
         searchPrefix: undefined,
+        looksAround: false,
         paths: new Map(),
         diagnosed: undefined,
         diagnostics: new Map(),
@@ -202,6 +205,9 @@ export class KplLanguageService implements vscode.Disposable {
       if (isMakefile(base) ? dir === open.directory : isUsedBy(open, file)) {
         open.stale = open.unchecked = true;
         isUsed = true;
+      } else if (open.looksAround && dir === open.directory) {
+        open.unchecked = isUsed = true;
+        open.diagnosed = undefined;
       }
     }
     if (isUsed) {
@@ -300,13 +306,17 @@ export class KplLanguageService implements vscode.Disposable {
     open.unchecked = false;
     if (open.diagnosed !== open.analysis) {
       open.diagnosed = open.analysis;
+      open.looksAround = false;
       open.diagnostics = new Map();
       this.checked.fire();
       try {
         if (open.analysis) {
           open.diagnostics = toDiagnostics(open.analysis, open.paths, [
             ...diagnosticsOf(open.analysis),
-            ...warningsOf(open.analysis),
+            ...warningsOf(open.analysis, () => {
+              open.looksAround = true;
+              return textsNextTo(open);
+            }),
           ]);
         }
       } catch (error) {
@@ -448,13 +458,24 @@ function notLookedFor(
     : undefined;
 }
 
-function warningsOf(analysis: Analysis): KplDiagnostic[] {
+/** The files of the other packages in a directory. */
+function textsNextTo({ directory, name }: OpenPackage): string[] {
+  return fs
+    .readdirSync(directory)
+    .filter((file) => /\.[kh]$/.test(file) && path.parse(file).name !== name)
+    .map((file) => readFile(path.join(directory, file)) ?? "");
+}
+
+function warningsOf(
+  analysis: Analysis,
+  textsNextToIt: () => readonly string[]
+): KplDiagnostic[] {
   const configuration = vscode.workspace.getConfiguration("kpl-linter");
   if (!configuration.get<boolean>("runtimeWarnings", true)) {
     return [];
   }
   try {
-    return runtimeWarnings(analysis);
+    return runtimeWarnings(analysis, textsNextToIt);
   } catch (error) {
     // The errors are still worth showing.
     console.error("kpl-linter: cannot look for runtime warnings:", error);

@@ -78,6 +78,49 @@ test("errors follow the text in the editor, not on disk", async () => {
   editor.close(code);
 });
 
+test("a warning goes away when another package sets the field", async () => {
+  const { write, at } = onDisk({
+    "Lib.h": `header Lib
+  class Object
+  endClass
+  class Request
+    superclass Object
+    fields
+      text: ptr to array of char
+    methods
+      First () returns char
+  endClass
+endHeader
+`,
+    "Lib.k": `code Lib
+  behavior Request
+    method First () returns char
+        return text[0]
+      endMethod
+  endBehavior
+endCode
+`,
+    "Main.h": "header Main\n  uses Lib\nendHeader\n",
+    "Main.k": "code Main\nendCode\n",
+  });
+  editor.configure("kpl-linter.runtimeWarnings", true);
+  const library = editor.open(
+    at("Lib.k"),
+    fs.readFileSync(at("Lib.k"), "utf8")
+  );
+  await settle();
+  assert.deepEqual(problems("Lib.k"), [
+    "'text' may be null: nothing in this package gives it a value",
+  ]);
+  editor.changedOnDisk(
+    write("Main.k", 'code Main\n -- r.text = "a"\nendCode\n')
+  );
+  await settle();
+  assert.deepEqual(problems("Lib.k"), []);
+  editor.configure("kpl-linter.runtimeWarnings", false);
+  editor.close(library);
+});
+
 test("warnings about the run time come and go with their setting", async () => {
   const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
   await settle();

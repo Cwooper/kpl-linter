@@ -139,6 +139,15 @@ export function withoutPointer(node: AstNode): AstNode {
   return node;
 }
 
+/** The variable or field at a place, or the one that has the array it is in. */
+export function holderOf(node: AstNode): VarDecl | undefined {
+  node = withoutPointer(node);
+  while (node.op === Op.ARRAY_ACCESS) {
+    node = withoutPointer((node as ArrayAccess).arrayExpr);
+  }
+  return variableOf(node);
+}
+
 /** The first token of an expression such as "self.fcb.lock.Lock ()". */
 export function firstToken(node: AstNode): Token {
   for (;;) {
@@ -230,6 +239,10 @@ export class Places {
 
   isIn(path: Path, def: AstNode): boolean {
     return path.includes(`.${this.nameOf(def)}.`);
+  }
+
+  isInElementOf(path: Path, array: AstNode): boolean {
+    return path.includes(`.${this.nameOf(array)}.[`);
   }
 }
 
