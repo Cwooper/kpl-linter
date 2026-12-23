@@ -217,6 +217,7 @@ const KPL = [
   [["Zoo.k", "self.next", "self.nxt"], "self.next"],
   [["Zoo.k", "method feed", "method fed"], "method feed"],
   [["Zoo.k", "endWhile", "end while"], "endWhile"],
+  [["Zoo.k", "endMethod", "end Method"], "endMethod"],
   [["Zoo.k", "endBehavior", "endbehavior"], "endBehavior"],
   [["Zoo.k", "ZooFull", "ZooFul"], "ZooFull"],
 

@@ -497,6 +497,16 @@ const KEYWORDS_BEFORE = new Set([Op.IF, Op.ELSE_IF, Op.WHILE, Op.UNTIL]);
 /** Between the parts of a type or of a "for" loop. */
 const LINKS = new Set([Op.TO, Op.OF, Op.BY, Op.UNTIL]);
 
+/** How many more "(" than ")" there are from one token to another. */
+function depthOf(source: SourceTokens, from: number, to: number): number {
+  let depth = 0;
+  for (let i = from; i <= to; i++) {
+    const text = source.textAt(i);
+    depth += text === "(" ? 1 : text === ")" ? -1 : 0;
+  }
+  return depth;
+}
+
 /** Adds the ")" or "]" that is missing before a token. */
 function closeFixes(source: SourceTokens, i: number, text: string): KplFix[] {
   let depth = 0;
@@ -511,8 +521,11 @@ function closeFixes(source: SourceTokens, i: number, text: string): KplFix[] {
     }
     hasOperator ||= source.type(open) === Op.OPERATOR;
   }
-  if (CLOSERS[source.textAt(open)] !== text) {
-    return [];
+  if (
+    CLOSERS[source.textAt(open)] !== text ||
+    (!source.startsLine(i) && depthOf(source, i, source.lineEnd(i)) < 0)
+  ) {
+    return []; // Or what is missing is not this one, but what it would close.
   }
   const add = (at: number): KplFix => ({
     ...addAfter(source, at, text),
@@ -540,10 +553,7 @@ export function parenthesesFixes(source: SourceTokens, name: number): KplFix[] {
   if (end === name || [Op.RETURNS, Op.COLON].includes(source.type(name + 1))) {
     return [addAfter(source, name, " ()")];
   }
-  const depth = source.tokens.slice(name + 1, end + 1).reduce((sum, _, n) => {
-    const text = source.textAt(name + 1 + n);
-    return sum + (text === "(" ? 1 : text === ")" ? -1 : 0);
-  }, 0);
+  const depth = depthOf(source, name + 1, end);
   const open = addBefore(source, name + 1, "(");
   return depth < 0
     ? [open]
@@ -562,7 +572,7 @@ export function expectedFixes(
   texts: readonly string[]
 ): KplFix[] {
   const found = source.textAt(i);
-  return texts.flatMap((text) => {
+  const fixes = texts.flatMap((text) => {
     if (areAlike(found, text)) {
       return [change(source, i, i, text)];
     } else if (i === 0) {
@@ -581,8 +591,11 @@ export function expectedFixes(
           {
             ...addAfter(source, i - 1, spaced),
             // The next line may be the start of something else.
-            isGuess: text === "," && source.startsLine(i),
+            ...(text === "," && source.startsLine(i)
+              ? { isGuess: true, isFallback: true }
+              : {}),
           },
         ];
   });
+  return fixes.sort((a, b) => Number(!!a.isFallback) - Number(!!b.isFallback));
 }

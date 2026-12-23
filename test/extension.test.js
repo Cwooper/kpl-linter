@@ -847,7 +847,7 @@ test("a quick fix is for the text as it is, also in a header", () => {
     {
       title: "Change to 'sum'",
       isPreferred: true,
-      edits: [["Zoo.k", 23, 22, 25, "sum"]],
+      edits: [["Zoo.k", 21, 22, 25, "sum"]],
     },
   ]);
   editor.edit(header, `-- Not saved\n${text("Zoo.h")}`);

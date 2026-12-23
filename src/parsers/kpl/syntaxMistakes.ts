@@ -276,7 +276,10 @@ function closeKeywords(
   }
   const close = (written: string, last: number) =>
     keywords
-      .filter((keyword) => isMisspelling(written, keyword))
+      .filter(
+        // Only the space is wrong in "end If".
+        (keyword) => keyword === written || isMisspelling(written, keyword)
+      )
       .map((keyword) => ({ keyword, last }));
   return [
     ...(/^end$/i.test(word) && !source.startsLine(i + 1)
