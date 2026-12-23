@@ -231,6 +231,7 @@ function createStub() {
       registerDefinitionProvider: register("definition"),
       registerDocumentSymbolProvider: register("symbols"),
       registerDocumentFormattingEditProvider: register("format"),
+      registerDocumentRangeFormattingEditProvider: register("format range"),
       registerReferenceProvider: register("references"),
       registerRenameProvider: register("rename"),
       registerDocumentHighlightProvider: register("highlights"),

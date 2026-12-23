@@ -18,6 +18,17 @@ const TABS = { tabSize: 4, insertSpaces: false };
 const format = (text, options = SPACES) =>
   applyEdits(text, formatKpl(text, options));
 
+/** Formats only some lines, which are counted from 1. */
+function formatLines(text, first, last, options = SPACES) {
+  const ends = [...text.matchAll(/\n|$/g)].map(({ index }) => index);
+  const [start, end] = [first > 1 ? ends[first - 2] + 1 : 0, ends[last - 1]];
+  const edits = formatKpl(text, options, (a, b) => start <= a && b <= end);
+  for (const edit of edits) {
+    assert.ok(start <= edit.start && edit.end <= end, "outside of the lines");
+  }
+  return applyEdits(text, edits);
+}
+
 /** The text without the margin that it has in this file. */
 function dedent([text]) {
   const lines = text.replace(/^\n/, "").trimEnd().split("\n");
@@ -863,6 +874,31 @@ test("programs keep their tokens, comments, and errors", () => {
   assert.ok(formatted > 500);
 });
 
+test("a formatted file stays the same when formatted in pieces", () => {
+  const cases = allCases();
+  let count = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const { files } = mutateCase(cases[seed % cases.length], seed);
+    for (const [name, text] of Object.entries(files)) {
+      const scrambled = scramble(text, seed);
+      const lines = scrambled.split("\n").length;
+      const first = 1 + (seed % lines);
+      const last = Math.min(lines, first + (seed % 7));
+      formatLines(scrambled, first, last);
+
+      const formatted = format(scrambled);
+      const end = formatted.split("\n").length;
+      for (let n = 1; n <= end; n += 5) {
+        const where = `${name} of seed ${seed}, line ${n}`;
+        const upTo = Math.min(n + 4, end);
+        assert.equal(formatLines(formatted, n, upTo), formatted, where);
+        count++;
+      }
+    }
+  }
+  assert.ok(count > 1000);
+});
+
 const LANGUAGE = JSON.parse(
   fs.readFileSync(
     path.join(__dirname, "..", "language-configuration-kpl.json"),
@@ -924,6 +960,72 @@ function wrongWhileTyping(text) {
   }
   return wrong;
 }
+
+test("selected lines get the indentation of the others", () => {
+  const original = dedent`
+    code T
+      function f ()
+        -- What it does
+        var x: int
+          x = 1
+          if x == 2
+            x = 3
+          endIf
+        endFunction
+
+      function g ()
+        -- What it does
+        var x: int
+          while x < 3
+            x = x + 1
+          endWhile
+        endFunction
+    endCode
+  `;
+  // Each line on its own, all together, and a function without the other one.
+  const count = original.trimEnd().split("\n").length;
+  const flat = original.replace(/^ +/gm, "");
+  for (let n = 1; n <= count; n++) {
+    assert.equal(formatLines(original, n, n), original);
+  }
+  assert.equal(formatLines(original, 11, 17), original);
+  const half = [
+    ...original.split("\n").slice(0, 10),
+    ...flat.split("\n").slice(10, 17),
+    ...original.split("\n").slice(17),
+  ].join("\n");
+  assert.equal(formatLines(half, 11, 17), original);
+  assert.equal(formatLines(flat, 1, count), format(flat));
+  assert.notEqual(format(original), original);
+});
+
+test("selected comments and columns stay in line with the others", () => {
+  const text = dedent`
+    code T
+      const
+        A      = 1      -- one
+        LONGER   =   22     -- two
+        B      = 3      -- three
+    endCode
+  `;
+  assert.equal(
+    formatLines(text, 4, 4),
+    text.replace("LONGER   =   22     --", "LONGER = 22     --")
+  );
+});
+
+test("only selected blank lines go", () => {
+  const text = "code T\n\n\n\n  const A = 1  \n\n\n\nendCode\n";
+  assert.equal(formatLines(text, 3, 3), text);
+  assert.equal(
+    formatLines(text, 2, 3),
+    "code T\n\n\n  const A = 1  \n\n\n\nendCode\n"
+  );
+  assert.equal(
+    formatLines(text, 5, 8),
+    "code T\n\n\n\n  const A = 1\n\nendCode\n"
+  );
+});
 
 test("a value goes under an operator only by chance", () => {
   const text = (condition, value) =>

@@ -80,7 +80,7 @@ export function activate(context: vscode.ExtensionContext) {
       new KplQuickFixProvider(kpl),
       KplQuickFixProvider.metadata
     ),
-    vscode.languages.registerDocumentFormattingEditProvider(
+    ...registerFormatter(
       "kpl",
       new FormattingProvider(formatKpl, { tabSize: 2, insertSpaces: true })
     )
@@ -126,7 +126,7 @@ export function activate(context: vscode.ExtensionContext) {
       new BlitzQuickFixProvider(blitz),
       BlitzQuickFixProvider.metadata
     ),
-    vscode.languages.registerDocumentFormattingEditProvider(
+    ...registerFormatter(
       "blitz-asm",
       new FormattingProvider(formatBlitz, { tabSize: 8, insertSpaces: false })
     )
@@ -143,6 +143,19 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerReferenceProvider(both, names),
     vscode.languages.registerRenameProvider(both, names)
   );
+}
+
+function registerFormatter(
+  language: string,
+  provider: FormattingProvider
+): vscode.Disposable[] {
+  return [
+    vscode.languages.registerDocumentFormattingEditProvider(language, provider),
+    vscode.languages.registerDocumentRangeFormattingEditProvider(
+      language,
+      provider
+    ),
+  ];
 }
 
 export function deactivate() {}

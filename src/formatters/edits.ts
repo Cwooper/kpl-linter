@@ -1,9 +1,15 @@
-/** One replacement of a part of the text. */
-export interface Edit {
+export interface Span {
   readonly start: number;
   readonly end: number;
+}
+
+/** One replacement of a part of the text. */
+export interface Edit extends Span {
   readonly text: string;
 }
+
+/** Whether a part of the text can change, given by its offsets. */
+export type IsSelected = (start: number, end: number) => boolean;
 
 /** Collects edits, in the order of the text, that are as small as possible. */
 export class EditList {
@@ -25,7 +31,14 @@ export class EditList {
       to--;
     }
     if (start < end || from < to) {
-      this.edits.push({ start, end, text: by.slice(from, to) });
+      const last = this.edits[this.edits.length - 1];
+      const text = by.slice(from, to);
+      if (last?.end === start) {
+        this.edits.pop();
+        this.edits.push({ start: last.start, end, text: last.text + text });
+      } else {
+        this.edits.push({ start, end, text });
+      }
     }
   }
 }

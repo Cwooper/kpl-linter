@@ -14,6 +14,17 @@ const SPACES = { tabSize: 4, insertSpaces: true };
 const format = (text, options = TABS) =>
   applyEdits(text, formatBlitz(text, options));
 
+/** Formats only some lines, which are counted from 1. */
+function formatLines(text, first, last, options = TABS) {
+  const ends = [...text.matchAll(/\n|$/g)].map(({ index }) => index);
+  const [start, end] = [first > 1 ? ends[first - 2] + 1 : 0, ends[last - 1]];
+  const edits = formatBlitz(text, options, (a, b) => start <= a && b <= end);
+  for (const edit of edits) {
+    assert.ok(start <= edit.start && edit.end <= end, "outside of the lines");
+  }
+  return applyEdits(text, edits);
+}
+
 /** The text without the margin that it has in this file. */
 function dedent([text]) {
   const lines = text.replace(/^\n/, "").trimEnd().split("\n");
@@ -526,6 +537,47 @@ test("a mistake in the layout does not change the program", (t) => {
     assert.equal(formatAs(operation, ...pieces), text);
     assert.equal(complaints.mock.callCount(), callsBefore + 1);
   }
+});
+
+test("selected lines get the columns of the others", () => {
+  const style = (...lines) => lines.map((line) => `${line}\n`).join("");
+  // One space behind the op-code, and comments at 32.
+  const text = style(
+    "f:",
+    "    add r1,1,r2     ! one",
+    "    sub  r1, 1, r2 ! two",
+    "    mul r1,1,r2     ! three",
+    "    ret"
+  );
+  assert.equal(
+    formatLines(text, 3, 3),
+    text.replace("sub  r1, 1, r2 !", "sub r1,1,r2     !")
+  );
+  // The usual columns, but for a line that is not selected.
+  assert.equal(
+    formatLines("\tadd\tr1,1,r2\n mul r1,1,r2\n\t\tret\n", 2, 2),
+    "\tadd\tr1,1,r2\n\tmul\tr1,1,r2\n\t\tret\n"
+  );
+});
+
+test("a formatted file stays the same when formatted in pieces", () => {
+  let restored = 0;
+  for (const [i, testCase] of allCases().entries()) {
+    const { text } = mutateCase(testCase, i);
+    const formatted = format(withOwnComments(text, randomNumbers(i)));
+    const lines = formatted.split("\n");
+    for (let n = 1; n <= lines.length; n += 3) {
+      const end = Math.min(n + 2, lines.length);
+      assert.equal(formatLines(formatted, n, end), formatted);
+      const messy = [...lines];
+      messy[n - 1] = messy[n - 1].replace(/^\t([a-z]+)\t/, "  $1  ");
+      if (format(messy[n - 1]) === lines[n - 1]) {
+        assert.equal(formatLines(messy.join("\n"), n, n), formatted);
+        restored++;
+      }
+    }
+  }
+  assert.ok(restored > 50);
 });
 
 test("the assembler says the same about formatted programs", (t) => {
