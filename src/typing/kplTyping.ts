@@ -44,6 +44,10 @@ const TELLING = new RegExp(
     `\\w+\\s*(?:[=(.:,]|\\(\\)))$`
 );
 const CLOSER = new RegExp(`^\\s*(?:${CLOSERS})$`);
+/** The comments above one of these are about the block and not about it. */
+const PART = new RegExp(
+  `^\\s*(?:${CLOSERS}|else|elseIf|catch|case|default)\\b`
+);
 
 /** Blocks that a header can have; the others are in the middle of code. */
 const IN_HEADERS = new Set([Op.CLASS, Op.INTERFACE, Op.RECORD]);
@@ -213,7 +217,7 @@ class KplCorrector {
         move(line, column);
         // What was said about it before it was known where it belongs.
         for (
-          let above = line - 1;
+          let above = PART.test(lines.at(line)) ? -1 : line - 1;
           typed.fresh.has(above) && /^\s*--/.test(lines.at(above));
           above--
         ) {

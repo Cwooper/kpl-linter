@@ -208,6 +208,10 @@ const PROGRAM = dedent`
           a = i
         endFor
       endMethod
+
+      method n ()
+        -- Nothing yet
+      endMethod
     endBehavior
   endCode
 `;
