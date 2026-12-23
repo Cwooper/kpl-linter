@@ -818,3 +818,78 @@ test("the answers for a Blitz file are from that file, as it is now", () => {
   editor.close(a);
   editor.close(b);
 });
+
+/** The quick fixes at a piece of a document, and what each would change. */
+function fixesAt(language, document, needle, within = 1) {
+  const at = document.positionAt(document.text.indexOf(needle) + within);
+  const provider = editor.providers[`${language} fixes`];
+  const range = { start: at, end: at };
+  return provider
+    .provideCodeActions(document, range, { diagnostics: [] })
+    .map((action) => {
+      const { title, isPreferred, edit } = provider.resolveCodeAction(action);
+      const edits = edit.edits.map(({ uri, range: r, newText, newEol }) => [
+        path.basename(uri.fsPath),
+        ...(newEol
+          ? [newEol]
+          : [r.start.line, r.start.character, r.end.character, newText]),
+      ]);
+      return { title, isPreferred, edits };
+    });
+}
+
+test("a quick fix is for the text as it is, also in a header", () => {
+  const code = text("Zoo.k").replace("sum + first", "/* \u00e9 */ smu + first");
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), text("Zoo.k"));
+  const header = editor.open(path.join(FIXTURES, "Zoo.h"), text("Zoo.h"));
+  editor.edit(zoo, code);
+  assert.deepEqual(fixesAt("kpl", zoo, "smu"), [
+    {
+      title: "Change to 'sum'",
+      isPreferred: true,
+      edits: [["Zoo.k", 23, 22, 25, "sum"]],
+    },
+  ]);
+  editor.edit(header, `-- Not saved\n${text("Zoo.h")}`);
+  editor.edit(zoo, text("Zoo.k").replace("method feed", "method play"));
+  const [list] = fixesAt("kpl", zoo, "play");
+  assert.equal(list.title, "Add 'play' to the class 'Animal'");
+  const line = header.text.split("\n").findIndex((l) => /feed/.test(l));
+  assert.deepEqual(list.edits, [["Zoo.h", line, 13, 13, "\n      play ()"]]);
+  editor.close(header);
+  editor.close(zoo);
+});
+
+test("one quick fix can be for all mistakes like it", () => {
+  const code = text("Zoo.k").replace(/^( +legs = .*)$/gm, "$1;");
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), code);
+  const [one, all, ...more] = fixesAt("kpl", zoo, ";");
+  assert.deepEqual([one.title, one.isPreferred], ["Remove ';'", true]);
+  assert.equal(one.edits.length, 1);
+  assert.equal(all.title, "Remove ';' everywhere in this file");
+  assert.equal(all.edits.length, 3);
+  assert.ok(!all.isPreferred);
+  assert.deepEqual(more, []);
+  editor.close(zoo);
+});
+
+test("the quick fix for CRLF line ends leaves the text alone", () => {
+  const code = text("Zoo.k").replace(/\n/g, "\r\n");
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), code);
+  const [{ title, edits }] = fixesAt("kpl", zoo, "code");
+  assert.equal(title, "Change the line ends to LF");
+  assert.deepEqual(edits, [["Zoo.k", "LF"]]);
+  editor.close(zoo);
+});
+
+test("there is no quick fix for what saving the file will do", () => {
+  const document = openBlitz("a.s", NOP);
+  const titles = () =>
+    fixesAt("blitz-asm", document, "ret", 3).map(({ title }) => title);
+  editor.edit(document, `${NOP}\tret`);
+  assert.deepEqual(titles(), ["Add a line break at the end"]);
+  editor.configure("files.insertFinalNewline", true);
+  assert.deepEqual(titles(), []);
+  editor.configure("files.insertFinalNewline", false);
+  editor.close(document);
+});

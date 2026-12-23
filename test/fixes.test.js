@@ -310,8 +310,10 @@ test("each mistake in KPL has one sure fix", () => {
       }
       assert.ok(fix, `${to || from}: ${finding.diagnostic.message}`);
       const after = changed(files, fix);
-      const whole = Object.values(after).join("").replace(/\r/g, "");
-      assert.ok(whole.includes(wanted), `${wanted}: ${whole}`);
+      const whole = [after["Zoo.h"], after["Zoo.k"]]
+        .join("\n")
+        .replace(/\r/g, "");
+      assert.ok(whole.includes(wanted), whole);
       if (lineEnd === "\n" && program.findings.length === 1) {
         assert.ok(isAccepted.kpl(after), JSON.stringify(kpl(after).findings));
       }
