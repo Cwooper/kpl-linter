@@ -1,4 +1,7 @@
-import { BLOCK_STATEMENTS, SPECIAL_STATEMENTS } from "../constants/kplStatements";
+import {
+  BLOCK_STATEMENTS,
+  SPECIAL_STATEMENTS,
+} from "../constants/kplStatements";
 import { blanks, Edit } from "../formatters/edits";
 import { plainText } from "../formatters/kplFormatter";
 import {
@@ -10,6 +13,8 @@ import {
 import { Op } from "../parsers/kpl/compiler/symbols";
 import { Block, SourceTokens } from "../parsers/kpl/sourceTokens";
 import {
+  Closer,
+  continueComment,
   Correction,
   indentOf,
   Lines,
@@ -20,12 +25,13 @@ import {
 } from "./correction";
 
 const CLOSERS =
-  "end(?:Behavior|Class|Code|For|Function|Header|If|Interface|Method|Record|Switch|Try|While)|until";
+  "until|end(?:Behavior|Class|Code|For|Function|Header|If|Interface|Method|" +
+  "Record|Switch|Try|While)";
 
 /** Words that stand at the start of a line, and never in a list above it. */
 const STARTERS =
-  "if|while|for|switch|do|try|return|break|continue|throw|free|debug|case|default|" +
-  "uses|const|var|type|enum|errors|functions|fields|methods|" +
+  "if|while|for|switch|do|try|return|break|continue|throw|free|debug|" +
+  "case|default|uses|const|var|type|enum|errors|functions|fields|methods|" +
   "function|method|class|interface|behavior|superclass|implements|extends";
 
 /**
@@ -85,7 +91,7 @@ class KplCorrector {
   /** Lines with the rest of a comment, and where the comment above starts. */
   private readonly comments = new Map<number, number>();
 
-  /** The doubles are lines that are not there, as far as the rest is concerned. */
+  /** The doubles are lines that will not be there. */
   constructor(
     private readonly text: string,
     private readonly typed: Typed,
@@ -97,7 +103,8 @@ class KplCorrector {
     let plain = plainText(text);
     for (const line of doubles) {
       const [start, end] = [lines.starts[line], lines.end(line)];
-      plain = plain.slice(0, start) + " ".repeat(end - start) + plain.slice(end);
+      const spaces = " ".repeat(end - start);
+      plain = plain.slice(0, start) + spaces + plain.slice(end);
     }
     this.source = new SourceTokens("", plain);
     const isCode = (line: number) => !this.isInside(lines.starts[line]);
@@ -145,8 +152,12 @@ class KplCorrector {
     columns.forEach((column, line) => indent(line, column));
     for (const [line, comment] of this.comments) {
       const above = line - 1;
-      const shift = (columns.get(above) ?? 0) - (columns.has(above) ? this.columnAt(above) : 0);
-      indent(line, layout.advance(0, lines.starts[above], comment) + shift, "-- ");
+      const now = this.columnAt(above);
+      const column =
+        layout.advance(0, lines.starts[above], comment) +
+        ((columns.get(above) ?? now) - now);
+      const mark = `${blanks(column, this.options)}-- `;
+      edits.push(...continueComment(lines, line, mark));
     }
     for (const line of this.doubles) {
       const isLast = line + 1 === lines.count;
@@ -168,15 +179,18 @@ class KplCorrector {
     const { layout, lines, typed } = this;
     const columns = new Map<number, number>();
     const move = (line: number, column: number) => {
-      const start = lines.starts[line];
-      const { length } = indentOf(lines.at(line));
-      if (column !== layout.advance(0, start, start + length)) {
+      columns.delete(line);
+      if (column !== this.columnAt(line)) {
         columns.set(line, column);
       }
     };
+    const isBlank = (line: number) => !lines.at(line).trim();
     for (const { line } of this.newLines) {
       move(line, layout.columnOfNewLine(lines.starts[line]));
-      if (typed.fresh.has(line - 1) && !lines.at(line - 1).trim()) {
+    }
+    // Only the last one has the cursor.
+    for (const { line } of this.newLines) {
+      if (typed.fresh.has(line - 1) && isBlank(line - 1)) {
         move(line - 1, 0);
       }
     }
@@ -193,8 +207,7 @@ class KplCorrector {
     ])) {
       const place = this.layoutLineAt(line);
       const isRest = rests.some((rest) => rest.line === line);
-      if (place && (isRest || !place.isRest)) {
-        columns.delete(line);
+      if (place && (isRest || !place.isRest || place.isSurelyRest)) {
         const [first] = place.pieces;
         const column = layout.columnOf(first);
         move(line, column);
@@ -233,7 +246,7 @@ class KplCorrector {
   private missingCloser({
     line,
     isRest,
-  }: NewLine): Correction["closers"][number] | undefined {
+  }: NewLine): Closer | undefined {
     const { source, layout, lines } = this;
     const next = source.firstFrom(lines.end(line - 1));
     const last = source.tokens[next - 1];
@@ -251,12 +264,13 @@ class KplCorrector {
     }
     const file = FILE_CLOSERS.get(source.type(0));
     if (file && next === 2) {
-      const isAlone = source.firstFrom(lines.end(below)) === source.tokens.length;
-      const hasEnd = source.tokens.some(({ type }) => type === file.end);
+      const { tokens } = source;
+      const isAlone = source.firstFrom(lines.end(below)) === tokens.length;
+      const hasEnd = tokens.some(({ type }) => type === file.end);
       return isAlone && !hasEnd ? { below, text: file.closer } : undefined;
     }
     const block = source.innermostBlock(next);
-    if (!block || !this.startsBlock(block, next) || !this.lacksEnd(block)) {
+    if (!block || !this.startsBlock(block, next) || !source.lacksEnd(block)) {
       return undefined;
     }
     const column = layout.columnOfEnd(block);
@@ -305,29 +319,6 @@ class KplCorrector {
     );
   }
 
-  /**
-   * An end further out than the start of a block belongs to one around it, which
-   * then has none.
-   */
-  private lacksEnd({ at, end, closer, outer }: Block): boolean {
-    if (end === undefined) {
-      return true;
-    }
-    let other = outer;
-    while (other && (other.closer !== closer || other.end !== undefined)) {
-      other = other.outer;
-    }
-    const start = this.layout.lineOf(at)?.pieces[0];
-    const last = this.layout.lineOf(end)?.pieces[0];
-    return (
-      !!other &&
-      !!start &&
-      !!last &&
-      last.token === end &&
-      last.column < this.layout.columnOf(start)
-    );
-  }
-
   /** Whether nothing that starts in its column is open where an end is. */
   isDouble(line: number): boolean {
     const { source, lines, layout } = this;
@@ -345,7 +336,7 @@ class KplCorrector {
       );
   }
 
-  /** Where a "--" comment at the end of a line starts, if the next line is not. */
+  /** Where a "--" comment starts that the next line has the rest of. */
   private commentAtEnd(line: number): number | undefined {
     const { source, lines } = this;
     const end = lines.end(line);

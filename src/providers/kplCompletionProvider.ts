@@ -41,6 +41,10 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
   ): vscode.CompletionItem[] {
     const items: vscode.CompletionItem[] = [];
     const analysis = this.service.analysisOf(document);
+    const code = document.getText().replace(/--.*|\/\*[^]*?\*\//g, "");
+    if (/^\s*\w*\s*$/.test(code)) {
+      return [this.skeletonCompletion(document)];
+    }
     // A period is also part of a number, and of the text of a C header.
     const isAfterPeriod = triggerCharacter === ".";
     if (!analysis) {
@@ -55,7 +59,7 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     }
 
     const file = path.basename(document.uri.fsPath);
-    const { context, names } = completionsAt(
+    const { context, names, localCount, words } = completionsAt(
       analysis,
       file,
       document.offsetAt(position)
@@ -68,6 +72,9 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
     items.push(
       ...names.map((named) => this.nameCompletion(named, hasArguments))
     );
+    for (const item of items.slice(localCount)) {
+      item.sortText = `0b-${item.label as string}`;
+    }
     if (context === "package") {
       for (const name of this.service.packagesNextTo(document)) {
         items.push(
@@ -82,8 +89,41 @@ export class KPLCompletionProvider implements vscode.CompletionItemProvider {
       this.addTypeCompletions(items, false);
       this.addSpecialStatementCompletions(items);
       this.addOtherKeywords(items);
+      return items
+        .slice(names.length)
+        .filter((item) => words?.allows(item.label as string) ?? true)
+        .map((item) => {
+          if (item.label === words?.missingEnd) {
+            item.sortText = "0";
+          }
+          return item;
+        })
+        .concat(items.slice(0, names.length));
     }
     return items;
+  }
+
+  /** All that a new file needs, with the name that it has to have. */
+  private skeletonCompletion(
+    document: vscode.TextDocument
+  ): vscode.CompletionItem {
+    const { name, ext } = path.parse(document.uri.fsPath);
+    const word = ext === ".h" ? "header" : "code";
+    const end = ext === ".h" ? "endHeader" : "endCode";
+    const uses =
+      ext === ".h" && this.service.packagesNextTo(document).includes("System")
+        ? "\tuses System\n\n"
+        : "";
+    const packageName = /^\w+$/.test(name) ? name : "${1:Name}";
+    const item = new vscode.CompletionItem(
+      word,
+      vscode.CompletionItemKind.Snippet
+    );
+    item.insertText = new vscode.SnippetString(
+      `${word} ${packageName}\n\n${uses}\t$0\n\n${end}\n`
+    );
+    item.detail = `${word} ${/^\w+$/.test(name) ? name : "Name"} ... ${end}`;
+    return item;
   }
 
   private nameCompletion(

@@ -71,14 +71,15 @@ export function formatBlitz(
     : edits;
 }
 
-/** Where the last part of a line belongs, if the other lines stay. */
+/** Where the last part of a line belongs, if only some lines can move. */
 export function lastColumn(
   text: string,
   line: number,
-  options: FormatOptions
+  options: FormatOptions,
+  moving: ReadonlySet<number>
 ): number | undefined {
   const { bytes, lines } = readLines(new SourceText(text).forCompiler);
-  const layout = new BlitzLayout(bytes, lines, options, (i) => i === line);
+  const layout = new BlitzLayout(bytes, lines, options, (i) => moving.has(i));
   const pieces = layout.placed()[line];
   return pieces?.[pieces.length - 1]?.column;
 }

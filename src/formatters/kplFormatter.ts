@@ -157,7 +157,8 @@ function editsFor(
 
   for (const line of layout.lines) {
     const { above, isFixed } = line;
-    let end = trimLines(above, line.pieces[0].start, above ? MAX_BLANK_LINES : 0);
+    const most = above ? MAX_BLANK_LINES : 0;
+    let end = trimLines(above, line.pieces[0].start, most);
     for (const piece of isFixed ? [] : line.pieces) {
       const space = piece.previous
         ? " ".repeat(layout.gapBefore(piece))

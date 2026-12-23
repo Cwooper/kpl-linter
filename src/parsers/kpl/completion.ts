@@ -27,11 +27,16 @@ import {
   typeParmsOf,
 } from "./program";
 import { sourceTokens } from "./sourceTokens";
+import { WordsHere, wordsBefore } from "./wordsHere";
 
 export interface Completion {
   /** What belongs here; the editor adds keywords to "any" and "type". */
   readonly context: "member" | "type" | "error" | "package" | "any" | "none";
   readonly names: readonly Named[];
+  /** How many of the names, the first ones, are those of a function. */
+  readonly localCount?: number;
+  /** Which keywords belong here; only for "any". */
+  readonly words?: WordsHere;
 }
 
 const NONE: Completion = { context: "none", names: [] };
@@ -118,7 +123,12 @@ export function completionsAt(
       names: [...parameters, ...names.filter(isTypeName)],
     };
   }
-  return { context: "any", names: [...locals, ...names] };
+  return {
+    context: "any",
+    names: [...locals, ...names],
+    localCount: locals.length,
+    words: wordsBefore(sourceTokens(analysis, file), before.length),
+  };
 }
 
 function fileIndexOf(state: CompilerState, file: string): number {

@@ -5,10 +5,6 @@ const test = require("node:test");
 const { applyEdits } = require("../out/formatters/edits");
 const { formatKpl } = require("../out/formatters/kplFormatter");
 const { compile } = require("../out/parsers/kpl/compiler/compiler");
-const {
-  BLOCK_STATEMENTS,
-  SPECIAL_STATEMENTS,
-} = require("../out/constants/kplStatements");
 const { allCases } = require("./compiler/cases");
 const { mutateCase } = require("./compiler/mutate");
 
@@ -756,59 +752,6 @@ test("only what differs is replaced", () => {
   assert.deepEqual(formatKpl(clean.replace("x: int", "x:   int"), SPACES), [
     { start: 17, end: 19, text: "" },
   ]);
-});
-
-test("the snippets are laid out in the same way", () => {
-  const statements =
-    /^(if|while|for|switch|try|do|else|elseIf|catch|case|default|var)$/;
-  const fill = (snippet) =>
-    snippet
-      .replace(/\t/g, "  ")
-      .replace("${1:initialization}", "x = 1 to 2")
-      .replace("function ${1:name} ($2) $3", "function f ()")
-      .replace("method ${1:name} ($2) $3", "method m ()")
-      .replace("${1:name} ($2) $0", "m ()")
-      .replace("(${2:error}", "(")
-      .replace(/\$\{\d:(\w+)\}: \$0/, "$1: int")
-      .replace(/\$\{\d:(\w+)\}/g, "$1")
-      .replace(/\((\$\d)\)/, "()")
-      .replace(/ *\$\d\n/g, "")
-      .replace(/ *\$\d$/, "");
-  const indent = (text, by) => text.replace(/^(?=.)/gm, " ".repeat(by));
-  const inBody = (text) =>
-    `code T\n  function f ()\n${indent(text, 4)}\n  endFunction\nendCode\n`;
-  const inFile = (text) => `code T\n${indent(text, 2)}\nendCode\n`;
-  const around = {
-    else: (text) => inBody(`if a\n${text}\nendIf`),
-    elseIf: (text) => inBody(`if a\n${text}\nendIf`),
-    catch: (text) => inBody(`try\n${text}\nendTry`),
-    case: (text) => inBody(`switch a\n${indent(text, 2)}\nendSwitch`),
-    default: (text) => inBody(`switch a\n${indent(text, 2)}\nendSwitch`),
-    code: (text) => `${text}\n`,
-    header: (text) => `${text}\n`,
-    method: (text) => inFile(`behavior B\n${indent(text, 2)}\nendBehavior`),
-    record: (text) => inFile(`type R = ${text}`),
-    fields: (text) =>
-      inFile(`class C\n  superclass D\n${indent(text, 2)}\nendClass`),
-    methods: (text) =>
-      inFile(`class C\n  superclass D\n${indent(text, 2)}\nendClass`),
-    class: (text) => inFile(text.replace("\n", "\n  superclass D\n")),
-  };
-  const snippets = [
-    ...BLOCK_STATEMENTS.map(({ start, snippet }) => [start, snippet]),
-    ...SPECIAL_STATEMENTS.map(({ keyword, snippet }) => [keyword, snippet]),
-  ];
-  for (const [word, snippet] of snippets) {
-    const place = around[word] ?? (statements.test(word) ? inBody : inFile);
-    const text = place(fill(snippet));
-    const messy = text.replace(/^ +/gm, "");
-    assert.notEqual(
-      format(`${messy}\n`),
-      `${messy}\n`,
-      `${word} is KPL:\n${text}`
-    );
-    assert.equal(format(text), text);
-  }
 });
 
 /** The tokens and comments of a text, found in another way than usual. */

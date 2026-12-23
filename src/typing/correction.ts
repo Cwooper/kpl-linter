@@ -23,11 +23,16 @@ export interface Typed {
   readonly isIndented: boolean;
 }
 
+/** A line with the end of a block, to insert below another line. */
+export interface Closer {
+  readonly below: number;
+  readonly text: string;
+}
+
 export interface Correction {
   /** In the order of the text. */
   readonly edits: readonly Edit[];
-  /** Lines to insert, each below another. */
-  readonly closers: readonly { readonly below: number; readonly text: string }[];
+  readonly closers: readonly Closer[];
 }
 
 /** What the editor does with the text of one language while it is typed. */
@@ -42,22 +47,35 @@ export interface TypingRules {
   correct(text: string, typed: Typed, options: FormatOptions): Correction;
 }
 
-/** Combines edits in any order; those with a "mark" put the cursor behind it. */
-export function sortedEdits(
-  text: string,
-  edits: readonly (Edit & { readonly hasMark?: boolean })[]
-): Edit[] {
+/** Combines edits in any order. */
+export function sortedEdits(text: string, edits: readonly Edit[]): Edit[] {
   const list = new EditList(text);
-  for (const { start, end, text: by, hasMark } of [...edits].sort(
-    (a, b) => a.start - b.start
-  )) {
-    if (hasMark) {
-      list.replaceAll(start, end, by);
-    } else {
-      list.replace(start, end, by);
-    }
-  }
+  [...edits]
+    .sort((a, b) => a.start - b.start)
+    .forEach((edit) => list.replace(edit.start, edit.end, edit.text));
   return list.edits;
+}
+
+/** Makes the rest of a comment on a new line one as well. */
+export function continueComment(
+  lines: Lines,
+  line: number,
+  text: string
+): Edit[] {
+  // The cursor is behind the spaces that are the same as on the line above, and
+  // it only gets behind the new ones if they are inserted there.
+  const { length } = indentOf(lines.at(line));
+  const copied = Math.min(indentOf(lines.at(line - 1)).length, length);
+  const start = lines.starts[line];
+  const cursor = start + copied;
+  const [before, mark] = text.startsWith(lines.at(line).slice(0, copied))
+    ? [[], text.slice(copied)]
+    : [[{ start, end: cursor, text: "" }], text];
+  return [
+    ...before,
+    { start: cursor, end: cursor, text: mark },
+    { start: cursor, end: start + length, text: "" },
+  ];
 }
 
 /** The text by lines, without the line breaks. */

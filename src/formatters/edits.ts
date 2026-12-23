@@ -19,11 +19,6 @@ export class EditList {
 
   constructor(private readonly text: string) {}
 
-  /** For a cursor that has to end up behind all of the new text. */
-  replaceAll(start: number, end: number, text: string): void {
-    this.edits.push({ start, end, text });
-  }
-
   /** Leaves out what stays the same, so that the cursor does not move. */
   replace(start: number, end: number, by: string): void {
     const { text } = this;
@@ -40,7 +35,8 @@ export class EditList {
     if (start < end || from < to) {
       const last = this.edits[this.edits.length - 1];
       const text = by.slice(from, to);
-      if (last?.end === start) {
+      // An insertion stays one, or else it could end up behind the cursor.
+      if (last?.end === start && last.start < last.end) {
         this.edits.pop();
         this.edits.push({ start: last.start, end, text: last.text + text });
       } else {
@@ -60,7 +56,7 @@ export function applyEdits(text: string, edits: readonly Edit[]): string {
   return result + text.slice(at);
 }
 
-/** The tabs and spaces up to a column, from the start of the line if not told. */
+/** The tabs and spaces up to a column, from another or the first one. */
 export function blanks(
   column: number,
   { tabSize, insertSpaces }: FormatOptions,

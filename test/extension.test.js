@@ -373,7 +373,7 @@ test("arguments are not inserted before those that are there", () => {
   editor.close(zoo);
 });
 
-test("a statement can start with any keyword, each offered once", () => {
+test("keywords are offered once, and only where they can be", () => {
   const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
   const marked = text("Zoo.k").replace("return sum", "| return sum");
   editor.edit(zoo, marked.replace("|", ""));
@@ -385,10 +385,48 @@ test("a statement can start with any keyword, each offered once", () => {
       {}
     )
     .map(({ label }) => label);
+  const elsewhere =
+    /^(behavior|break|case|catch|class|code|const|continue|default|else|elseIf|end(?!Function).*|enum|errors|extends|external|fields|functions|header|implements|infix|interface|messages|methods?|prefix|renaming|superclass|type|until|uses)$/;
   for (const keyword of keywords) {
-    assert.equal(labels.filter((l) => l === keyword).length, 1, keyword);
+    const count = elsewhere.test(keyword) ? 0 : 1;
+    assert.equal(labels.filter((l) => l === keyword).length, count, keyword);
   }
   editor.close(zoo);
+});
+
+test("what is closest comes first", () => {
+  const zoo = editor.open(path.join(FIXTURES, "Zoo.k"), "");
+  const body = (code) => text("Zoo.k").replace("return sum", code);
+  const first = (marked, count) =>
+    [...complete(zoo, marked).values()]
+      .sort((a, b) => (a.sortText < b.sortText ? -1 : 1))
+      .slice(0, count)
+      .map(({ label }) => label);
+  assert.deepEqual(first(body("|"), 2), ["first", "sum"]);
+  const open = "while true\n if true\n sum = 1\n |";
+  assert.equal(first(body(`${open}\n endWhile`), 1)[0], "endIf");
+  assert.equal(first(body(`${open}\n endIf`), 1)[0], "first");
+  // The end of the outer one is there, but taken by the inner one.
+  const nested = "if true\n   if true\n     sum = 1\n     |\n endIf";
+  assert.equal(first(body(nested), 1)[0], "endIf");
+  editor.close(zoo);
+});
+
+test("an empty file is offered all that it needs", () => {
+  const { at } = onDisk({ "System.h": "header System endHeader" });
+  for (const [name, expected] of [
+    ["New.k", "code New\n\n\t$0\n\nendCode\n"],
+    ["New.h", "header New\n\n\tuses System\n\n\t$0\n\nendHeader\n"],
+    ["not-a-name.k", "code ${1:Name}\n\n\t$0\n\nendCode\n"],
+  ]) {
+    const document = editor.open(at(name), "");
+    const items = [...complete(document, "-- mine\nco|").values()];
+    assert.deepEqual(
+      items.map(({ insertText }) => insertText.value),
+      [expected]
+    );
+    editor.close(document);
+  }
 });
 
 test("a type can start with a keyword as well", () => {
